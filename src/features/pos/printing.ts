@@ -8,6 +8,7 @@
  * Printer choices live on this device only (localStorage).
  */
 import type { Order } from '@/features/owner/orderTypes'
+import { qrModules, qrSvg, upiPayLink, type UpiPayee } from './upi'
 
 export type PaperWidth = 58 | 80
 export type PrintMode = 'browser' | 'bluetooth'
@@ -26,6 +27,8 @@ export interface ShopInfo {
   name: string
   address?: string | null
   phone?: string | null
+  /** Set when unpaid bills carry a pay-by-UPI QR. */
+  upi?: UpiPayee | null
 }
 
 const KEY = 'listee.printer.v1'
@@ -63,6 +66,7 @@ type Line =
   | { kind: 'text'; text: string; bold?: boolean }
   | { kind: 'rule' }
   | { kind: 'gap' }
+  | { kind: 'qr'; data: string }
 
 const rupees = (n: number) => `Rs ${n % 1 === 0 ? n.toFixed(0) : n.toFixed(2)}`
 
@@ -99,8 +103,19 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
   lines.push(
     { kind: 'row', left: 'TOTAL', right: rupees(order.total), bold: true },
     { kind: 'text', text: order.paymentLabel ? `Paid: ${order.paymentLabel}` : order.status === 'paid' || order.status === 'completed' ? 'Paid' : 'Payment due' },
-    { kind: 'rule' },
   )
+  // Not paid yet: a QR the customer scans to pay the shop by UPI.
+  const due = order.amountDue ?? order.total
+  if (shop.upi && (order.status === 'placed' || order.status === 'confirmed') && !order.paymentLabel && due > 0) {
+    lines.push(
+      { kind: 'rule' },
+      { kind: 'center', text: 'SCAN & PAY BY UPI', bold: true },
+      { kind: 'qr', data: upiPayLink(shop.upi, due, `Bill ${order.invoiceNo ?? order.token}`) },
+      { kind: 'center', text: `Pay ${rupees(due)}`, bold: true },
+      { kind: 'center', text: `UPI: ${shop.upi.vpa}` },
+    )
+  }
+  lines.push({ kind: 'rule' })
   if (footer.trim()) lines.push({ kind: 'center', text: footer.trim() })
   lines.push({ kind: 'center', text: 'Powered by Listee' }, { kind: 'gap' })
   return lines
@@ -145,6 +160,8 @@ function receiptHtml(pages: Line[][], paper: PaperWidth): string {
                 return '<hr>'
               case 'gap':
                 return '<p>&nbsp;</p>'
+              case 'qr':
+                return `<div class="qr">${qrSvg(l.data, 168)}</div>`
             }
           })
           .join('')}</section>`,
@@ -160,6 +177,7 @@ section:last-child { page-break-after: auto }
 p { margin: 0; word-break: break-word }
 .c { text-align: center } .b { font-weight: 700 } .big { font-size: 17px }
 .row { display: flex; justify-content: space-between; gap: 6px } .row span:last-child { white-space: nowrap }
+.qr { display: flex; justify-content: center; margin: 2mm 0 } .qr svg { width: 34mm; height: 34mm }
 hr { border: 0; border-top: 1px dashed #000; margin: 4px 0 }
 </style></head><body>${body}</body></html>`
 }
@@ -231,6 +249,9 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
         case 'gap':
           write('')
           break
+        case 'qr':
+          cmd(...rasterQr(l.data, paper))
+          break
       }
     }
     cmd(0x1b, 0x45, 0)
@@ -238,6 +259,36 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
     cmd(0x1d, 0x56, 0x42, 0x00) // cut (ignored by printers without a cutter)
   }
   return new Uint8Array(out)
+}
+
+/**
+ * A QR as a centred raster image (GS v 0): every thermal printer prints those,
+ * unlike the QR command cheap ones lack.
+ */
+function rasterQr(data: string, paper: PaperWidth): number[] {
+  const m = qrModules(data)
+  const n = m.length
+  const dots = paper === 80 ? 576 : 384
+  const scale = Math.min(10, Math.max(3, Math.floor((paper === 80 ? 360 : 260) / n)))
+  const widthBytes = dots / 8
+  const side = n * scale
+  const left = Math.floor((dots - side) / 2)
+  const top = 4 * scale
+  const height = side + 2 * top
+  const raster = new Array<number>(widthBytes * height).fill(0)
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!m[r][c]) continue
+      for (let dy = 0; dy < scale; dy++) {
+        const row = (top + r * scale + dy) * widthBytes
+        for (let dx = 0; dx < scale; dx++) {
+          const x = left + c * scale + dx
+          raster[row + (x >> 3)] |= 0x80 >> (x & 7)
+        }
+      }
+    }
+  }
+  return [0x1b, 0x61, 0, 0x1d, 0x76, 0x30, 0x00, widthBytes & 0xff, widthBytes >> 8, height & 0xff, height >> 8, ...raster]
 }
 
 /** Services common BLE receipt printers expose a write characteristic on. */

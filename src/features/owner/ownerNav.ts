@@ -24,6 +24,7 @@ import {
   Link2,
   Settings,
   Printer,
+  Boxes,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -50,6 +51,7 @@ export type OwnerModuleId =
   | 'qr'
   | 'notifications'
   | 'whatsapp'
+  | 'inventory'
 
 export interface OwnerNavItem {
   to: string
@@ -87,6 +89,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
 
   { to: ROUTES.owner.products, label: 'Products', shortLabel: 'Product', icon: Package, bottomNav: true, module: 'products', group: 'Menu' },
   { to: ROUTES.owner.combos, label: 'Combos', shortLabel: 'Combo', icon: Layers, bottomNav: true, module: 'combos', group: 'Menu' },
+  { to: ROUTES.owner.rawStock, label: 'Raw stock & recipes', shortLabel: 'Stock', icon: Boxes, module: 'inventory', group: 'Menu' },
 
   { to: ROUTES.owner.aiAdvisor, label: 'AI growth advisor', shortLabel: 'AI ideas', icon: Sparkles, group: 'Grow' },
   { to: ROUTES.owner.rewards, label: 'Rewards & coupons', shortLabel: 'Rewards', icon: Gift, module: 'rewards', group: 'Grow' },

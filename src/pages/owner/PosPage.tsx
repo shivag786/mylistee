@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bluetooth, Minus, Plus, Printer, Search, Settings2, ShoppingCart, Ticket, Trash2, X } from 'lucide-react'
+import { Bluetooth, Minus, Plus, Printer, QrCode, Search, Settings2, ShoppingCart, Ticket, Trash2, X } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,6 +33,16 @@ import {
   savePrinter,
   type PrinterSettings,
 } from '@/features/pos/printing'
+import {
+  getBillingSettings,
+  qrSvg,
+  saveUpiSettings,
+  UPI_ID_PATTERN,
+  upiPayee,
+  upiPayLink,
+  type BillingSettings,
+  type UpiPayee,
+} from '@/features/pos/upi'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
 import { ApiError } from '@/types/api'
@@ -113,6 +123,15 @@ export function PosPage() {
   const [printer, setPrinter] = useState<PrinterSettings>(loadPrinter)
   const [cartOpen, setCartOpen] = useState(false)
   const [last, setLast] = useState<Order | null>(null)
+  const [upiOpen, setUpiOpen] = useState(false)
+  // The shop's UPI ID, for the pay-by-UPI QR on unpaid bills.
+  const { data: billing } = useQuery({
+    queryKey: ['pos-billing'],
+    queryFn: () => getBillingSettings().catch(() => null),
+  })
+  const shopName = business?.name ?? 'Bill'
+  const payee = upiPayee(billing ?? undefined, shopName)
+  const lastDue = last && (last.status === 'placed' || last.status === 'confirmed') && !last.paymentLabel ? (last.amountDue ?? last.total) : 0
 
   useEffect(() => {
     if (!modes.includes(mode)) setMode(modes.includes('pickup') ? 'pickup' : modes[0])
@@ -133,6 +152,8 @@ export function PosPage() {
   const cartKey = JSON.stringify(cart.map((l) => [l.key, l.quantity]))
   useEffect(() => {
     if (cart.length === 0) {
+      // A price check still on its way must not refill an emptied bill.
+      seq.current++
       setQuote(null)
       return
     }
@@ -219,7 +240,12 @@ export function PosPage() {
   async function doPrint(order: Order, what: 'bill' | 'kot' | 'both') {
     try {
       await printPages(
-        orderPages(order, { name: business?.name ?? 'Bill', address: business?.address, phone: business?.phone }, printer, what),
+        orderPages(
+          order,
+          { name: shopName, address: business?.address, phone: business?.phone, upi: billing?.upiQrOnBill ? payee : null },
+          printer,
+          what,
+        ),
         printer,
       )
     } catch (err) {
@@ -360,6 +386,11 @@ export function PosPage() {
             Reprint #{last.token}
           </Button>
         )}
+        {last && payee && lastDue > 0 && (
+          <Button variant="outline" size="sm" leftIcon={<QrCode className="size-4" />} onClick={() => setUpiOpen(true)}>
+            UPI QR #{last.token}
+          </Button>
+        )}
         <Button variant="outline" size="sm" leftIcon={<Settings2 className="size-4" />} onClick={() => setPrinterOpen(true)}>
           Printer
         </Button>
@@ -448,9 +479,15 @@ export function PosPage() {
           setPicking(null)
         }}
       />
+      {last && payee && (
+        <UpiQrDialog open={upiOpen} onClose={() => setUpiOpen(false)} order={last} amount={lastDue} payee={payee} />
+      )}
       <PrinterDialog
         open={printerOpen}
         settings={printer}
+        billing={billing ?? null}
+        shopName={shopName}
+        onBillingSaved={(b) => qc.setQueryData(['pos-billing'], b)}
         onClose={() => setPrinterOpen(false)}
         onChange={(s) => {
           setPrinter(s)
@@ -604,15 +641,120 @@ function OptionsDialog({ product, onClose, onAdd }: { product: Product | null; o
   )
 }
 
+/** A big UPI QR to turn the screen towards the customer. */
+function UpiQrDialog({ open, onClose, order, amount, payee }: { open: boolean; onClose: () => void; order: Order; amount: number; payee: UpiPayee }) {
+  const src = useMemo(
+    () => `data:image/svg+xml;utf8,${encodeURIComponent(qrSvg(upiPayLink(payee, amount, `Bill ${order.invoiceNo ?? order.token}`), 300))}`,
+    [payee, amount, order.invoiceNo, order.token],
+  )
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-sm text-center">
+        <DialogHeader>
+          <DialogTitle>Scan &amp; pay by UPI</DialogTitle>
+          <DialogDescription>Order #{order.token}</DialogDescription>
+        </DialogHeader>
+        <img src={src} alt={`UPI QR to pay ₹${amount} to ${payee.name}`} className="mx-auto size-64 rounded-xl border border-border bg-white p-2" />
+        <p className="text-display font-bold">₹{amount % 1 === 0 ? amount : amount.toFixed(2)}</p>
+        <p className="text-caption font-semibold">{payee.name}</p>
+        <p className="text-small text-text-secondary">{payee.vpa}</p>
+        <p className="text-small text-text-secondary">When the money shows in your UPI app, mark the order paid by UPI.</p>
+        <DialogFooter>
+          <Button onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The shop's UPI ID and the pay-by-UPI QR switch — saved on the server, for every device. */
+function UpiSettings({ billing, shopName, onSaved }: { billing: BillingSettings | null; shopName: string; onSaved: (b: BillingSettings) => void }) {
+  const [upiId, setUpiId] = useState(billing?.upiId ?? '')
+  const [upiName, setUpiName] = useState(billing?.upiName ?? '')
+  const [onBill, setOnBill] = useState(billing?.upiQrOnBill ?? false)
+  const [withAmount, setWithAmount] = useState(billing?.upiQrWithAmount ?? true)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setUpiId(billing?.upiId ?? '')
+    setUpiName(billing?.upiName ?? '')
+    setOnBill(billing?.upiQrOnBill ?? false)
+    setWithAmount(billing?.upiQrWithAmount ?? true)
+  }, [billing])
+
+  const id = upiId.trim().toLowerCase()
+  const error = id && !UPI_ID_PATTERN.test(id) ? 'Enter a UPI ID like shopname@okaxis' : onBill && !id ? 'Add your UPI ID to print the QR' : null
+  const changed =
+    id !== (billing?.upiId ?? '') ||
+    upiName.trim() !== (billing?.upiName ?? '') ||
+    onBill !== (billing?.upiQrOnBill ?? false) ||
+    withAmount !== (billing?.upiQrWithAmount ?? true)
+
+  async function save() {
+    setSaving(true)
+    try {
+      onSaved(await saveUpiSettings({ upiId: id || null, upiName: upiName.trim() || null, upiQrOnBill: onBill, upiQrWithAmount: withAmount }))
+      toast.success('UPI settings saved')
+    } catch (err) {
+      fail(err)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-xl border border-border p-3">
+      <label className="flex items-center justify-between gap-3">
+        <span>
+          <span className="block text-caption font-semibold">Print UPI QR on unpaid bills</span>
+          <span className="block text-small text-text-secondary">Customer scans and pays you directly. No fee.</span>
+        </span>
+        <Switch checked={onBill} onCheckedChange={setOnBill} />
+      </label>
+      <div className="space-y-1.5">
+        <Label htmlFor="pr-upi">Your UPI ID</Label>
+        <Input
+          id="pr-upi"
+          value={upiId}
+          autoComplete="off"
+          placeholder="e.g. shopname@okaxis"
+          aria-invalid={Boolean(error)}
+          onChange={(e) => setUpiId(e.target.value.replace(/\s/g, ''))}
+        />
+        <p className={cn('text-small', error ? 'text-destructive' : 'text-text-secondary')}>
+          {error ?? 'Written under your PhonePe / Paytm / GPay QR sticker.'}
+        </p>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="pr-upi-name">Name the customer sees</Label>
+        <Input id="pr-upi-name" value={upiName} maxLength={60} placeholder={`Optional, e.g. ${shopName}`} onChange={(e) => setUpiName(e.target.value)} />
+      </div>
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-caption font-semibold">Fill the bill amount in the QR</span>
+        <Switch checked={withAmount} onCheckedChange={setWithAmount} />
+      </label>
+      <Button size="sm" className="w-full" disabled={!changed || Boolean(error)} isLoading={saving} onClick={() => void save()}>
+        Save UPI settings
+      </Button>
+    </div>
+  )
+}
+
 function PrinterDialog({
   open,
   settings,
+  billing,
+  shopName,
+  onBillingSaved,
   onClose,
   onChange,
   onTest,
 }: {
   open: boolean
   settings: PrinterSettings
+  billing: BillingSettings | null
+  shopName: string
+  onBillingSaved: (b: BillingSettings) => void
   onClose: () => void
   onChange: (s: PrinterSettings) => void
   onTest: () => void
@@ -635,7 +777,7 @@ function PrinterDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Receipt printer</DialogTitle>
           <DialogDescription>Saved on this computer or phone.</DialogDescription>
@@ -702,6 +844,7 @@ function PrinterDialog({
             <Label htmlFor="pr-footer">Message at the bottom of the bill</Label>
             <Input id="pr-footer" value={settings.footer} maxLength={80} onChange={(e) => onChange({ ...settings, footer: e.target.value })} />
           </div>
+          <UpiSettings billing={billing} shopName={shopName} onSaved={onBillingSaved} />
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" leftIcon={<Printer className="size-4" />} onClick={onTest}>

@@ -56,6 +56,7 @@ export const ROUTES = {
     orders: '/business/orders',
     pos: '/business/pos',
     products: '/business/products',
+    rawStock: '/business/raw-stock',
     tables: '/business/tables',
     /** Table bookings: day view, floor plan editor, booking rules. */
     bookings: '/business/bookings',
