@@ -25,6 +25,8 @@ import {
   Settings,
   Printer,
   Boxes,
+  NotebookPen,
+  UserCog,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -84,6 +86,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
 
   { to: ROUTES.owner.orders, label: 'Orders', shortLabel: 'Order', icon: ClipboardList, bottomNav: true, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.pos, label: 'POS · New bill', shortLabel: 'POS', icon: Printer, module: 'orders', group: 'Orders' },
+  { to: ROUTES.owner.khata, label: 'Khata (udhaar)', shortLabel: 'Khata', icon: NotebookPen, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.bookings, label: 'Table bookings', shortLabel: 'Bookings', icon: CalendarCheck, module: 'tables', group: 'Orders' },
   { to: ROUTES.owner.tables, label: 'Tables & service', shortLabel: 'Tables', icon: Armchair, module: 'tables', group: 'Orders' },
 
@@ -112,6 +115,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.analytics, label: 'Analytics', shortLabel: 'Stats', icon: BarChart3, module: 'analytics', group: 'Insights' },
 
   { to: ROUTES.owner.profile, label: 'Business profile', shortLabel: 'Profile', icon: Store, bottomNav: true, group: 'Account' },
+  { to: ROUTES.owner.staff, label: 'Staff', shortLabel: 'Staff', icon: UserCog, group: 'Account' },
   { to: ROUTES.owner.settings, label: 'Settings', shortLabel: 'Settings', icon: Settings, group: 'Account' },
   { to: ROUTES.owner.subscription, label: 'Plan & billing', shortLabel: 'Plan', icon: CreditCard, group: 'Account' },
 ]

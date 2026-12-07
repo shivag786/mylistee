@@ -10,7 +10,15 @@ export type OrderStatusKey =
   | 'completed'
   | 'cancelled'
 
-export type PaymentMethodKey = 'cod' | 'online'
+/** cod = cash, credit = put on the customer's khata (udhaar). */
+export type PaymentMethodKey = 'cod' | 'online' | 'upi' | 'card' | 'credit'
+
+/** One part of a bill paid in parts. */
+export interface PaymentPart {
+  method: PaymentMethodKey
+  label?: string
+  amount: number
+}
 
 export interface OrderItemLine {
   /** The line's id, for changing it (shop side). */
@@ -24,6 +32,8 @@ export interface OrderItemLine {
   addons?: string[]
   /** GST rate on this line (%), when the shop bills GST. */
   taxRate?: number | null
+  /** The kitchen's note on this dish ("less spicy", "Jain"). */
+  note?: string | null
 }
 
 /** The GST part of a bill. */
@@ -65,6 +75,8 @@ export interface Order {
   /** How the order was paid (set when marked paid), else null. */
   paymentMethod: PaymentMethodKey | null
   paymentLabel: string | null
+  /** A bill paid in parts (cash + UPI...), biggest first. */
+  paymentSplit?: PaymentPart[] | null
   tableLabel: string | null
   serviceAddress: string | null
   /** Home delivery: the number to call, and the map pin when one was set. */
@@ -107,6 +119,13 @@ export interface Order {
   /** Whether the customer has already reviewed this shop (drives the review nudge). */
   reviewed?: boolean
   customerName?: string
+  /** Shop side: who took the order (the waiter / cashier). */
+  createdBy?: string | null
+  cancelReason?: string | null
+  /** A bill merged into another: that bill's token. */
+  mergedInto?: string | null
+  source?: 'app' | 'counter'
+  kitchenStatus?: 'queued' | 'preparing' | 'ready' | null
   placedAt: string | null
   confirmedAt: string | null
   paidAt: string | null
@@ -120,7 +139,16 @@ export interface OrderEditInput {
   table?: string | null
   /** Order line id -> new quantity (0 removes). */
   quantities?: Record<string, number>
-  add?: { type: 'product' | 'combo'; id: string; quantity: number; variant?: string }[]
+  add?: { type: 'product' | 'combo'; id: string; quantity: number; variant?: string; note?: string }[]
+}
+
+/** How a bill is settled: one way (`paid`), or in parts (`payments`). */
+export interface PaymentInput {
+  paid?: PaymentMethodKey
+  payments?: { method: PaymentMethodKey; amount: number }[]
+  /** For khata: whose khata, when the order has no mobile yet. */
+  customerPhone?: string
+  customerName?: string
 }
 
 export const ORDER_STATUS_TONE: Record<OrderStatusKey, 'info' | 'warning' | 'success' | 'neutral' | 'danger'> = {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Armchair, Bluetooth, Minus, Plus, Printer, QrCode, Search, Settings2, ShoppingCart, Ticket, Trash2, X } from 'lucide-react'
+import { Armchair, Bluetooth, MessageSquareText, Minus, Plus, Printer, QrCode, Search, Settings2, ShoppingCart, Split, Ticket, Trash2, X } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,7 +21,8 @@ import { useProducts } from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import type { Product } from '@/features/owner/productTypes'
-import type { Order } from '@/features/owner/orderTypes'
+import type { Order, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
+import { PaymentDialog } from '@/features/pos/PaymentDialog'
 import { apiClient } from '@/services/apiClient'
 import {
   bluetoothSupported,
@@ -49,6 +50,9 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 
 interface Line {
+  /** This line on screen (stays put while its note is typed). */
+  uid: string
+  /** The dish and its picks: a tap on the same dish adds to its plain line. */
   key: string
   type: 'product' | 'combo'
   id: string
@@ -58,7 +62,12 @@ interface Line {
   variant?: string
   addons?: string[]
   quantity: number
+  /** The kitchen's note on this dish ("less spicy", "Jain"). */
+  note?: string
 }
+
+/** Notes cashiers reach for most, one tap each. */
+const QUICK_NOTES = ['Less spicy', 'Extra spicy', 'No onion, no garlic', 'Jain', 'Less oil', 'Parcel']
 
 interface QuoteCoupon {
   code: string
@@ -172,6 +181,9 @@ export function PosPage() {
   const [cartOpen, setCartOpen] = useState(false)
   const [last, setLast] = useState<Order | null>(null)
   const [upiOpen, setUpiOpen] = useState(false)
+  // The cart line whose kitchen note is open for editing.
+  const [noteFor, setNoteFor] = useState<string | null>(null)
+  const [payOpen, setPayOpen] = useState(false)
   // The shop's UPI ID, for the pay-by-UPI QR on unpaid bills.
   const { data: billing } = useQuery({
     queryKey: ['pos-billing'],
@@ -235,17 +247,23 @@ export function PosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartKey, mode, phone, coupon])
 
-  function add(line: Omit<Line, 'key' | 'quantity'> & { quantity?: number }) {
+  function add(line: Omit<Line, 'key' | 'uid' | 'quantity'> & { quantity?: number }) {
     const key = [line.type, line.id, line.variant ?? '', [...(line.addons ?? [])].sort().join(',')].join('|')
     setCart((c) => {
-      const found = c.find((l) => l.key === key)
-      if (found) return c.map((l) => (l.key === key ? { ...l, quantity: l.quantity + (line.quantity ?? 1) } : l))
-      return [...c, { ...line, key, quantity: line.quantity ?? 1 }]
+      const found = c.find((l) => l.key === key && !l.note)
+      if (found) return c.map((l) => (l.uid === found.uid ? { ...l, quantity: l.quantity + (line.quantity ?? 1) } : l))
+      return [...c, { ...line, key, uid: `${key}#${Date.now()}${Math.random().toString(36).slice(2, 6)}`, quantity: line.quantity ?? 1 }]
     })
   }
 
-  function change(key: string, by: number) {
-    setCart((c) => c.flatMap((l) => (l.key !== key ? [l] : l.quantity + by > 0 ? [{ ...l, quantity: l.quantity + by }] : [])))
+  /** A noted line stands apart: the next tap on the dish starts a plain one. */
+  function setLineNote(uid: string, note: string) {
+    const clean = note.replace(/\s+/g, ' ').trimStart().slice(0, 120)
+    setCart((c) => c.map((l) => (l.uid === uid ? { ...l, note: clean || undefined } : l)))
+  }
+
+  function change(uid: string, by: number) {
+    setCart((c) => c.flatMap((l) => (l.uid !== uid ? [l] : l.quantity + by > 0 ? [{ ...l, quantity: l.quantity + by }] : [])))
   }
 
   function tapProduct(p: Product) {
@@ -267,24 +285,27 @@ export function PosPage() {
     setTable(null)
   }
 
-  async function save(paid: 'cod' | 'online' | null, print: boolean) {
+  async function save(paid: PaymentMethodKey | null, print: boolean, payment?: PaymentInput) {
     // The mobile is optional: walk-ins often don't share it. When typed, it must be whole.
-    if (phone && !mobileOk(phone)) return toast.error('Check the mobile number (10 digits), or leave it empty.')
+    const mobile = payment?.customerPhone || phone
+    if (mobile && !mobileOk(mobile)) return toast.error('Check the mobile number (10 digits), or leave it empty.')
     if (mode === 'delivery' && !address.trim()) return toast.error('Add the delivery address.')
     setSaving(true)
     try {
       const order = await apiClient.post<Order>('business/orders', {
         items: cart.map(apiLine),
         serviceType: mode,
-        customerPhone: phone || undefined,
+        customerPhone: mobile || undefined,
         couponCode: coupon ?? undefined,
-        customerName: name.trim() || undefined,
+        customerName: name.trim() || payment?.customerName || undefined,
         note: note.trim() || undefined,
         serviceAddress: mode === 'delivery' ? address.trim() : undefined,
         table: mode === 'dine_in' && table ? table : undefined,
-        paid: paid ?? undefined,
+        paid: paid ?? payment?.paid ?? undefined,
+        payments: payment?.payments,
       })
       toast.success(`Order #${order.token} saved`)
+      setPayOpen(false)
       setLast(order)
       reset()
       setCartOpen(false)
@@ -351,29 +372,68 @@ export function PosPage() {
       ) : (
         <ul className="max-h-[38vh] space-y-2 overflow-y-auto pr-1 lg:max-h-none lg:flex-none">
           {cart.map((l) => (
-            <li key={l.key} className="flex items-center gap-2">
+            <li key={l.uid} className="flex flex-wrap items-center gap-2">
               <Thumb src={l.imageUrl} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-caption font-semibold text-foreground">{l.name}</p>
-                <p className="text-small text-text-secondary">{money(l.unitPrice * l.quantity)}</p>
+                <p className="flex items-center gap-2 text-small text-text-secondary">
+                  {money(l.unitPrice * l.quantity)}
+                  <button
+                    type="button"
+                    onClick={() => setNoteFor(noteFor === l.uid ? null : l.uid)}
+                    className={cn('inline-flex min-w-0 items-center gap-1 rounded-full px-1.5 font-semibold', l.note ? 'bg-warning-soft text-warning' : 'text-primary hover:underline')}
+                    aria-expanded={noteFor === l.uid}
+                  >
+                    <MessageSquareText className="size-3 shrink-0" aria-hidden />
+                    <span className="truncate">{l.note ?? 'Note'}</span>
+                  </button>
+                </p>
               </div>
               <div className="flex items-center rounded-lg border border-primary">
-                <button type="button" aria-label="One less" onClick={() => change(l.key, -1)} className="grid size-7 place-items-center text-primary">
+                <button type="button" aria-label="One less" onClick={() => change(l.uid, -1)} className="grid size-7 place-items-center text-primary">
                   <Minus className="size-3.5" />
                 </button>
                 <span className="w-6 text-center text-caption font-bold">{l.quantity}</span>
-                <button type="button" aria-label="One more" onClick={() => change(l.key, 1)} className="grid size-7 place-items-center text-primary">
+                <button type="button" aria-label="One more" onClick={() => change(l.uid, 1)} className="grid size-7 place-items-center text-primary">
                   <Plus className="size-3.5" />
                 </button>
               </div>
               <button
                 type="button"
                 aria-label={`Remove ${l.name}`}
-                onClick={() => change(l.key, -l.quantity)}
+                onClick={() => change(l.uid, -l.quantity)}
                 className="ml-1.5 grid size-8 place-items-center rounded-full text-text-muted hover:bg-danger-soft hover:text-danger"
               >
                 <Trash2 className="size-4" />
               </button>
+              {noteFor === l.uid && (
+                <div className="basis-full space-y-1.5 rounded-xl bg-surface-muted p-2">
+                  <Input
+                    autoFocus
+                    value={l.note ?? ''}
+                    maxLength={120}
+                    placeholder="Note for the kitchen, e.g. less spicy"
+                    aria-label={`Kitchen note for ${l.name}`}
+                    onChange={(e) => setLineNote(l.uid, e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && setNoteFor(null)}
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {QUICK_NOTES.map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => {
+                          setLineNote(l.uid, n)
+                          setNoteFor(null)
+                        }}
+                        className="rounded-full border border-border bg-surface px-2 py-0.5 text-small font-medium text-text-secondary hover:border-primary hover:text-primary"
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -445,14 +505,14 @@ export function PosPage() {
         <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('cod', true)} leftIcon={<Printer className="size-4" />}>
           Cash · print
         </Button>
-        <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('online', true)} leftIcon={<Printer className="size-4" />}>
+        <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('upi', true)} leftIcon={<Printer className="size-4" />}>
           UPI · print
         </Button>
         <Button variant="outline" disabled={!cart.length || saving} onClick={() => void save(null, false)}>
           Pay later
         </Button>
-        <Button variant="outline" disabled={!cart.length || saving} onClick={() => void save('cod', false)}>
-          Cash · no print
+        <Button variant="outline" disabled={!cart.length || saving} onClick={() => setPayOpen(true)} leftIcon={<Split className="size-4" />}>
+          Split / card / khata
         </Button>
       </div>
     </div>
@@ -555,6 +615,16 @@ export function PosPage() {
         </DialogContent>
       </Dialog>
 
+      <PaymentDialog
+        open={payOpen}
+        amount={total}
+        busy={saving}
+        printable
+        phone={phone}
+        name={name}
+        onClose={() => setPayOpen(false)}
+        onConfirm={(payment, print) => void save(null, print, payment)}
+      />
       <OptionsDialog
         product={picking}
         onClose={() => setPicking(null)}
@@ -595,7 +665,7 @@ export function PosPage() {
 }
 
 function apiLine(l: Line) {
-  return { type: l.type, id: l.id, quantity: l.quantity, variant: l.variant, addons: l.addons?.length ? l.addons : undefined }
+  return { type: l.type, id: l.id, quantity: l.quantity, variant: l.variant, addons: l.addons?.length ? l.addons : undefined, note: l.note?.trim() || undefined }
 }
 
 function Row({ label, value, green }: { label: string; value: string; green?: boolean }) {
@@ -642,7 +712,7 @@ function ItemTile({ name, price, from, image, badge, qty, onTap }: { name: strin
   )
 }
 
-function OptionsDialog({ product, onClose, onAdd }: { product: Product | null; onClose: () => void; onAdd: (line: Omit<Line, 'key'>) => void }) {
+function OptionsDialog({ product, onClose, onAdd }: { product: Product | null; onClose: () => void; onAdd: (line: Omit<Line, 'key' | 'uid'>) => void }) {
   const [variant, setVariant] = useState<string | undefined>()
   const [addons, setAddons] = useState<string[]>([])
   const [qty, setQty] = useState(1)

@@ -1,30 +1,39 @@
 import { useState } from 'react'
-import { Coins, Check, X, CheckCheck, Utensils, MapPin, Banknote, Smartphone, Phone, Navigation, Pencil, Armchair } from 'lucide-react'
+import { Coins, Check, X, CheckCheck, Utensils, MapPin, Banknote, Smartphone, Phone, Navigation, Pencil, Armchair, UserRound, Combine, Split, MessageSquareText, Wallet } from 'lucide-react'
 import { EditOrderDialog } from './EditOrderDialog'
+import { MergeBillDialog, SplitBillDialog } from './MergeSplitDialogs'
+import { PaymentDialog } from '@/features/pos/PaymentDialog'
 import { directionsUrl } from '@/features/orders/delivery/addressLookup'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ORDER_STATUS_TONE, type Order, type OrderStatusKey, type PaymentMethodKey } from '../orderTypes'
+import { ORDER_STATUS_TONE, type Order, type OrderStatusKey, type PaymentInput, type PaymentMethodKey } from '../orderTypes'
 import { SERVICE_META, SERVICE_TONE } from '@/features/orders/serviceTypes'
 import { PaymentBreakdown } from '@/features/orders/PaymentBreakdown'
 import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
 
 interface OrderCardProps {
   order: Order
-  onAction: (id: string, status: Exclude<OrderStatusKey, 'placed'>, paymentMethod?: PaymentMethodKey) => void
+  onAction: (id: string, status: Exclude<OrderStatusKey, 'placed'>, paymentMethod?: PaymentMethodKey, payment?: PaymentInput) => void
   busy?: boolean
+  /** Other open bills, to merge this one into. */
+  openBills?: Order[]
 }
 
 /** Owner order card (Phase 7.5) — token, items, totals, and the next action(s). */
-export function OrderCard({ order, onAction, busy }: OrderCardProps) {
+export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardProps) {
   // Only an advance leaves a specific sum to collect; a cash order has no
   // online share, so its due is just the total and the old labels still fit.
   const hasOnlineShare = (order.onlineAmount ?? 0) > 0
   const due = hasOnlineShare ? (order.amountDue ?? null) : null
   const fullyPrepaid = hasOnlineShare && Boolean(order.paidOnline) && (order.amountDue ?? 1) <= 0
   const [editing, setEditing] = useState(false)
+  const [paying, setPaying] = useState(false)
+  const [merging, setMerging] = useState(false)
+  const [splitting, setSplitting] = useState(false)
   const editable = order.status === 'placed' || order.status === 'confirmed'
+  const dueNow = order.amountDue ?? order.total
+  const lineCount = order.items.reduce((s, i) => s + i.quantity, 0)
 
   return (
     <Card className="flex h-full flex-col gap-3" padding="md">
@@ -57,8 +66,17 @@ export function OrderCard({ order, onAction, busy }: OrderCardProps) {
             </Badge>
           )}
           <p className="text-caption text-text-secondary">{order.customerName ?? 'Customer'}</p>
+          {/* Who took it: the waiter or cashier (owner and managers see everyone's). */}
+          {order.createdBy && (
+            <p className="inline-flex items-center gap-1 text-small font-semibold text-text-secondary">
+              <UserRound className="size-3" aria-hidden /> By {order.createdBy}
+            </p>
+          )}
         </div>
       </div>
+      {order.status === 'cancelled' && order.cancelReason && (
+        <p className="rounded-lg bg-surface-muted px-2 py-1 text-caption text-text-secondary">{order.cancelReason}</p>
+      )}
 
       {order.tableLabel && (
         <div className="flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-primary">
@@ -111,6 +129,11 @@ export function OrderCard({ order, onAction, busy }: OrderCardProps) {
                 {/* The kitchen needs the extras on the ticket. */}
                 {item.addons && item.addons.length > 0 && (
                   <span className="block truncate text-small font-medium text-primary">+ {item.addons.join(', ')}</span>
+                )}
+                {item.note && (
+                  <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-warning-soft px-1.5 text-small font-semibold text-warning">
+                    <MessageSquareText className="size-3" aria-hidden /> {item.note}
+                  </span>
                 )}
               </span>
             </span>
@@ -188,10 +211,13 @@ export function OrderCard({ order, onAction, busy }: OrderCardProps) {
         {order.status === 'confirmed' && !fullyPrepaid && (
           <>
             <Button size="sm" variant="success" leftIcon={<Banknote className="size-4" />} onClick={() => onAction(order.id, 'paid', 'cod')} disabled={busy}>
-              {due !== null ? `Cash ₹${due} collected` : 'COD collected'}
+              {due !== null ? `Cash ₹${due} collected` : 'Cash'}
             </Button>
-            <Button size="sm" leftIcon={<Smartphone className="size-4" />} onClick={() => onAction(order.id, 'paid', 'online')} disabled={busy}>
-              Online paid
+            <Button size="sm" leftIcon={<Smartphone className="size-4" />} onClick={() => onAction(order.id, 'paid', order.source === 'counter' ? 'upi' : 'online')} disabled={busy}>
+              UPI
+            </Button>
+            <Button size="sm" variant="outline" leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
+              Split / card / khata
             </Button>
             <Button size="sm" variant="outline" leftIcon={<X className="size-4" />} onClick={() => onAction(order.id, 'cancelled')} disabled={busy}>
               Cancel
@@ -208,9 +234,33 @@ export function OrderCard({ order, onAction, busy }: OrderCardProps) {
             Edit order
           </Button>
         )}
+        {order.status === 'confirmed' && !order.paidOnline && openBills.length > 0 && (
+          <Button size="sm" variant="outline" leftIcon={<Combine className="size-4" />} onClick={() => setMerging(true)} disabled={busy}>
+            Merge
+          </Button>
+        )}
+        {order.status === 'confirmed' && !order.paidOnline && lineCount > 1 && (
+          <Button size="sm" variant="outline" leftIcon={<Split className="size-4" />} onClick={() => setSplitting(true)} disabled={busy}>
+            Split bill
+          </Button>
+        )}
         {order.status !== 'cancelled' && <PrintOrderButton order={order} />}
       </div>
       {editing && <EditOrderDialog order={order} onClose={() => setEditing(false)} />}
+      <PaymentDialog
+        open={paying}
+        amount={dueNow}
+        busy={busy}
+        phone={order.deliveryPhone}
+        name={order.customerName}
+        onClose={() => setPaying(false)}
+        onConfirm={(payment) => {
+          onAction(order.id, 'paid', undefined, payment)
+          setPaying(false)
+        }}
+      />
+      {merging && <MergeBillDialog order={order} openBills={openBills} onClose={() => setMerging(false)} />}
+      {splitting && <SplitBillDialog order={order} onClose={() => setSplitting(false)} />}
     </Card>
   )
 }

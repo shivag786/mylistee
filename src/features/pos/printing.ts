@@ -94,6 +94,7 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
   for (const item of order.items) {
     lines.push({ kind: 'row', left: `${item.quantity} x ${item.name}`, right: rupees(item.lineTotal) })
     if (item.addons?.length) lines.push({ kind: 'text', text: `   + ${item.addons.join(', ')}` })
+    if (item.note) lines.push({ kind: 'text', text: `   * ${item.note}` })
   }
   lines.push({ kind: 'rule' }, { kind: 'row', left: 'Subtotal', right: rupees(order.subtotal) })
   if (order.billDiscount) lines.push({ kind: 'row', left: 'Shop discount', right: `-${rupees(order.billDiscount)}` })
@@ -128,11 +129,15 @@ export function kotLines(order: Order): Line[] {
     { kind: 'center', text: `#${order.token}`, big: true, bold: true },
     { kind: 'center', text: [order.serviceLabel, order.tableLabel && `Table ${order.tableLabel}`].filter(Boolean).join(' · ') },
     { kind: 'center', text: when(order) },
-    { kind: 'rule' },
   ]
+  // Who took it, so the kitchen knows whom to call.
+  if (order.createdBy) lines.push({ kind: 'center', text: `By ${order.createdBy}` })
+  lines.push({ kind: 'rule' })
   for (const item of order.items) {
     lines.push({ kind: 'text', text: `${item.quantity} x ${item.name}`, bold: true })
     if (item.addons?.length) lines.push({ kind: 'text', text: `   + ${item.addons.join(', ')}` })
+    // The dish's own note, loud: "less spicy", "Jain".
+    if (item.note) lines.push({ kind: 'text', text: `   >> ${item.note.toUpperCase()}`, bold: true })
   }
   if (order.note) lines.push({ kind: 'rule' }, { kind: 'text', text: `Note: ${order.note}`, bold: true })
   lines.push({ kind: 'gap' })

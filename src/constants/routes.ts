@@ -57,6 +57,10 @@ export const ROUTES = {
     pos: '/business/pos',
     products: '/business/products',
     rawStock: '/business/raw-stock',
+    /** Staff and what each may do. */
+    staff: '/business/staff',
+    /** Khata (udhaar book). */
+    khata: '/business/khata',
     tables: '/business/tables',
     /** Table bookings: day view, floor plan editor, booking rules. */
     bookings: '/business/bookings',

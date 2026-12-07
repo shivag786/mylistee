@@ -5,7 +5,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ownerOrderService } from '../services/orderService'
-import type { Order, OrderEditInput, OrderStatusKey, PaymentMethodKey } from '../orderTypes'
+import type { Order, OrderEditInput, OrderStatusKey, PaymentInput, PaymentMethodKey } from '../orderTypes'
 
 export const orderKeys = {
   list: (status: string) => ['owner', 'orders', status] as const,
@@ -33,8 +33,28 @@ export function useEditOrder() {
 export function useOrderStatus() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: Exclude<OrderStatusKey, 'placed'>; paymentMethod?: PaymentMethodKey }) =>
-      ownerOrderService.setStatus(v.id, v.status, v.paymentMethod),
+    mutationFn: (v: { id: string; status: Exclude<OrderStatusKey, 'placed'>; paymentMethod?: PaymentMethodKey; payment?: PaymentInput }) =>
+      ownerOrderService.setStatus(v.id, v.status, v.paymentMethod, v.payment),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
+    },
+  })
+}
+
+export function useMergeOrder() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; into: string }) => ownerOrderService.merge(v.id, v.into),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
+    },
+  })
+}
+
+export function useSplitOrder() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; items: Record<string, number> }) => ownerOrderService.split(v.id, v.items),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
     },

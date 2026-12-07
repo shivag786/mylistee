@@ -15,7 +15,7 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { armBeep, beep } from '@/utils/beep'
 import { cn } from '@/utils/cn'
-import type { Order, OrderStatusKey, PaymentMethodKey } from '@/features/owner/orderTypes'
+import type { Order, OrderStatusKey, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
 
 const TABS = [
@@ -54,9 +54,9 @@ export function OrdersPage() {
     return range === 'today' ? list.filter(isToday) : list
   }, [data, range])
 
-  function handleAction(id: string, next: Exclude<OrderStatusKey, 'placed'>, paymentMethod?: PaymentMethodKey) {
+  function handleAction(id: string, next: Exclude<OrderStatusKey, 'placed'>, paymentMethod?: PaymentMethodKey, payment?: PaymentInput) {
     status.mutate(
-      { id, status: next, paymentMethod },
+      { id, status: next, paymentMethod, payment },
       { onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic) },
     )
   }
@@ -146,7 +146,12 @@ export function OrdersPage() {
         <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((order) => (
             <StaggerItem key={order.id}>
-              <OrderCard order={order} onAction={handleAction} busy={status.isPending} />
+              <OrderCard
+                order={order}
+                onAction={handleAction}
+                busy={status.isPending}
+                openBills={tab === 'active' ? orders.filter((o) => o.id !== order.id && o.status === 'confirmed' && !o.paidOnline) : []}
+              />
             </StaggerItem>
           ))}
         </Stagger>
