@@ -4,10 +4,10 @@ import {
   Sparkles,
   Gift,
   BadgeCheck,
-  QrCode,
-  Store,
-  Tag,
-  ScanLine,
+  ClipboardList,
+  NotebookPen,
+  Printer,
+  UserCog,
   type LucideIcon,
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
@@ -22,6 +22,7 @@ import { useDashboard, useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { OnboardingChecklist } from '@/features/owner/components/OnboardingChecklist'
 import { PersonalLinkCard } from '@/features/owner/components/PersonalLinkCard'
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
+import { TodayBoard } from '@/features/owner/dashboard/TodayBoard'
 import type { DashboardMetrics } from '@/features/owner/types'
 
 interface MetricDef {
@@ -70,13 +71,25 @@ export function OwnerDashboardPage() {
 
       <MenuOnlyBanner />
 
+      <TodayBoard />
+
       <OnboardingChecklist items={data.onboarding} />
+
+      <section aria-label="Quick actions" className="space-y-3">
+        <h2 className="text-body-lg font-semibold text-foreground">Quick actions</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <QuickAction to={ROUTES.owner.pos} icon={Printer} label="New bill (POS)" />
+          <QuickAction to={ROUTES.owner.orders} icon={ClipboardList} label="Orders" />
+          <QuickAction to={ROUTES.owner.khata} icon={NotebookPen} label="Khata (udhaar)" />
+          <QuickAction to={ROUTES.owner.staff} icon={UserCog} label="Staff" />
+        </div>
+      </section>
 
       <PersonalLinkCard />
 
-      <section aria-label="Today at a glance" className="space-y-3">
-        <h2 className="text-body-lg font-semibold text-foreground">Today at a glance</h2>
-        <div className="grid grid-cols-2 gap-3">
+      <section aria-label="Rewards and visits" className="space-y-3">
+        <h2 className="text-body-lg font-semibold text-foreground">Rewards & visits today</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {METRICS.map((m) => (
             <MetricCard
               key={m.key}
@@ -87,16 +100,6 @@ export function OwnerDashboardPage() {
               hint={m.soon ? 'Available soon' : undefined}
             />
           ))}
-        </div>
-      </section>
-
-      <section aria-label="Quick actions" className="space-y-3">
-        <h2 className="text-body-lg font-semibold text-foreground">Quick actions</h2>
-        <div className="grid grid-cols-2 gap-3">
-          <QuickAction to={ROUTES.owner.redeem} icon={ScanLine} label="Redeem reward" />
-          <QuickAction to={ROUTES.owner.offers} icon={Tag} label="Manage offers" />
-          <QuickAction to={ROUTES.owner.qr} icon={QrCode} label="Download QR" />
-          <QuickAction to={ROUTES.owner.profile} icon={Store} label="Edit profile" />
         </div>
       </section>
 

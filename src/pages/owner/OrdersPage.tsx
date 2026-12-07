@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Bell, BellOff, ClipboardList } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -42,7 +43,12 @@ function isToday(order: Order): boolean {
 
 export function OrdersPage() {
   usePageTitle('Orders')
-  const [tab, setTab] = useState<string>('active')
+  // The dashboard links straight to a tab: /business/orders?tab=completed
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<string>(() => {
+    const wanted = params.get('tab')
+    return TABS.some((t) => t.value === wanted) ? (wanted as string) : 'active'
+  })
   const [range, setRange] = useState<Range>('today')
   const soundOn = useOrderSound()
   const { data, isLoading, isError, refetch } = useOwnerOrders(tab)
