@@ -20,12 +20,19 @@ export const queryClient = new QueryClient({
       refetchOnMount: 'always',
       refetchOnReconnect: 'always',
       retry: (failureCount, error) => {
-        // Don't retry auth/validation errors; retry transient ones once.
+        // The server briefly unreachable (its database restarting, a dropped
+        // connection): keep trying for about a minute. While a query retries
+        // it keeps showing what it already had, so the screen doesn't flip to
+        // "Something went wrong" over a hiccup the server recovers from.
+        if (error instanceof ApiError && error.isTransient) return failureCount < 8
+        // Auth/validation errors won't change on a retry.
         if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
           return false
         }
         return failureCount < 1
       },
+      // 1s, 2s, 4s, 8s, then every 10s.
+      retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 10_000),
       refetchOnWindowFocus: true,
     },
     mutations: {

@@ -5,6 +5,7 @@ import { ErrorBoundary } from '@/app/ErrorBoundary'
 import { ConnectionStatus } from '@/components/system/ConnectionStatus'
 import { SkipToContent } from '@/components/a11y/SkipToContent'
 import { OfflineBanner } from '@/components/feedback/OfflineBanner'
+import { ReconnectingBanner } from '@/components/feedback/ReconnectingBanner'
 import { InstallBanner } from '@/features/pwa/InstallBanner'
 import { PwaController } from '@/features/pwa/PwaController'
 import { PwaDisabledGate } from '@/features/pwa/PwaDisabledGate'
@@ -22,6 +23,7 @@ export default function App() {
           <PwaDisabledGate>
             <SkipToContent />
             <OfflineBanner />
+            <ReconnectingBanner />
             <AppRouter />
             {/* After the router so its head tags win over the page's own title. */}
             <SeoManager />

@@ -7,6 +7,7 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { getAuthToken, setAuthToken, setUnauthorizedHandler } from '@/services/apiClient'
+import { storage } from '@/utils/storage'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import type { UserRole } from '@/types/common'
@@ -14,9 +15,36 @@ import { authService } from '../services/authService'
 import { clearPostLoginTarget } from '../postLoginTarget'
 import type { AuthSession, AuthStatus, AuthUser } from '../types'
 
+/**
+ * The last profile auth/me returned, so a refresh while the server is briefly
+ * down still opens the app (as the vendor app does) instead of signing out.
+ * Same device and lifetime as the token itself; cleared with it.
+ */
+const CACHED_USER_KEY = 'listee.auth.user'
+
+function readCachedUser(): AuthUser | null {
+  const raw = storage.get(CACHED_USER_KEY)
+  if (!raw) return null
+  try {
+    const user = JSON.parse(raw) as AuthUser
+    return user && typeof user.id === 'string' && typeof user.role === 'string' ? user : null
+  } catch {
+    return null
+  }
+}
+
+function writeCachedUser(user: AuthUser | null): void {
+  if (user) storage.set(CACHED_USER_KEY, JSON.stringify(user))
+  else storage.remove(CACHED_USER_KEY)
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
 interface AuthContextValue {
   user: AuthUser | null
   status: AuthStatus
+  /** The server isn't answering right now; the session is kept and retried. */
+  reconnecting: boolean
   isAuthenticated: boolean
   signInWithGoogle: () => Promise<AuthUser>
   pinLogin: (identifier: string, pin: string) => Promise<AuthUser>
@@ -34,6 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [user, setUser] = useState<AuthUser | null>(null)
   const [status, setStatus] = useState<AuthStatus>('initializing')
+  /** Restoring the session is waiting on a server that isn't answering. */
+  const [reconnecting, setReconnecting] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -44,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const redirected = await authService.completeRedirectSignIn()
         if (redirected) {
           if (!active) return
+          writeCachedUser(redirected.user)
           setUser(redirected.user)
           setStatus('authenticated')
           return
@@ -66,15 +97,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) setStatus('unauthenticated')
         return
       }
-      try {
-        const me = await authService.fetchMe()
-        if (!active) return
-        setUser(me)
-        setStatus('authenticated')
-      } catch {
-        if (!active) return
-        setAuthToken(null)
-        setStatus('unauthenticated')
+      // Only the server saying "this token is no good" (401/403) ends the
+      // session. A 500/503 or no answer at all means the server is having a
+      // moment — the live database restarts now and then — and signing people
+      // out for that is what kept logging them out on refresh. Instead, open
+      // the app with the last known profile and keep asking until it answers.
+      const cached = readCachedUser()
+      for (let attempt = 0; active; attempt++) {
+        try {
+          const me = await authService.fetchMe()
+          if (!active) return
+          writeCachedUser(me)
+          setUser(me)
+          setReconnecting(false)
+          setStatus('authenticated')
+          return
+        } catch (err) {
+          if (!active) return
+          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+            setAuthToken(null)
+            writeCachedUser(null)
+            setReconnecting(false)
+            setStatus('unauthenticated')
+            return
+          }
+          setReconnecting(true)
+          if (cached && attempt === 0) {
+            setUser(cached)
+            setStatus('authenticated')
+          }
+          await wait(Math.min(1000 * 2 ** attempt, 15_000))
+        }
       }
     }
 
@@ -87,6 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // React to a 401 on any authenticated request (expired/revoked token).
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      writeCachedUser(null)
       setUser(null)
       setStatus('unauthenticated')
       queryClient.clear()
@@ -100,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // user always fetches fresh data (fixes e.g. a stale "no business" result
       // sending a real owner to registration).
       queryClient.clear()
+      writeCachedUser(session.user)
       setUser(session.user)
       setStatus('authenticated')
       return session.user
@@ -134,6 +189,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const updated = await authService.becomeOwner()
     // Role changed — drop cached customer-scoped queries so owner data is fresh.
     queryClient.clear()
+    writeCachedUser(updated)
     setUser(updated)
     return updated
   }, [queryClient])
@@ -149,6 +205,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Otherwise the next person to sign in on this device inherits wherever the
     // last one was headed.
     clearPostLoginTarget()
+    writeCachedUser(null)
     setUser(null)
     setStatus('unauthenticated')
     queryClient.clear()
@@ -158,6 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       status,
+      reconnecting,
       isAuthenticated: status === 'authenticated',
       signInWithGoogle,
       pinLogin,
@@ -167,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       devLogin,
       signOut,
     }),
-    [user, status, signInWithGoogle, pinLogin, registerOwner, registerCustomer, becomeOwner, devLogin, signOut],
+    [user, status, reconnecting, signInWithGoogle, pinLogin, registerOwner, registerCustomer, becomeOwner, devLogin, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

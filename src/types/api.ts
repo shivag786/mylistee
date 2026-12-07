@@ -49,4 +49,13 @@ export class ApiError extends Error {
   get isUnauthorized(): boolean {
     return this.status === 401
   }
+
+  /**
+   * Worth trying again: no answer at all (offline, timeout), too many requests,
+   * or the server saying it is briefly unavailable (503 is what the API sends
+   * while its database restarts). Nothing about the request itself was wrong.
+   */
+  get isTransient(): boolean {
+    return [0, 429, 502, 503, 504].includes(this.status)
+  }
 }
