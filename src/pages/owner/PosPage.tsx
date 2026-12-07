@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bluetooth, Minus, Plus, Printer, QrCode, Search, Settings2, ShoppingCart, Ticket, Trash2, X } from 'lucide-react'
+import { Armchair, Bluetooth, Minus, Plus, Printer, QrCode, Search, Settings2, ShoppingCart, Ticket, Trash2, X } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -81,6 +81,29 @@ interface Quote {
   customer: { name: string } | null
 }
 
+/** A table and what is on it right now (business/tables/live). */
+interface LiveTable {
+  id: string
+  label: string
+  capacity: number | null
+  sortOrder: number
+  status: 'active' | 'inactive'
+  areaId: string | null
+  live: {
+    state: 'free' | 'busy' | 'booked' | 'off'
+    token?: string
+    amount?: number
+    name?: string
+    guests?: number
+    time?: string
+  }
+}
+
+interface LiveTables {
+  areas: { id: string; name: string; kind: string }[]
+  tables: LiveTable[]
+}
+
 const SERVICE_LABELS: Record<string, string> = { pickup: 'Pickup', takeaway: 'Takeaway', dine_in: 'Dine-in', delivery: 'Delivery' }
 
 const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -103,9 +126,31 @@ export function PosPage() {
   const { data: business } = useOwnerBusiness()
   const { data: service } = useQuery({
     queryKey: ['pos-service-settings'],
-    queryFn: () => apiClient.get<{ modes?: string[] }>('business/service-settings').catch(() => ({ modes: ['pickup'] })),
+    queryFn: () =>
+      apiClient
+        .get<{ modes?: string[]; defaultMode?: string }>('business/service-settings')
+        .catch(() => ({ modes: ['pickup'], defaultMode: 'pickup' })),
   })
   const modes = useMemo(() => (service?.modes?.length ? service.modes : ['pickup']), [service])
+  // Every new bill starts on the shop's default (Tables & service), the same
+  // one customers see first at checkout.
+  const defaultMode =
+    service?.defaultMode && modes.includes(service.defaultMode)
+      ? service.defaultMode
+      : modes.includes('pickup')
+        ? 'pickup'
+        : modes[0]
+  const { data: liveTables } = useQuery({
+    queryKey: ['pos-tables-live'],
+    queryFn: () => apiClient.get<LiveTables>('business/tables/live'),
+    enabled: modes.includes('dine_in'),
+    // A table frees up when its bill is paid, on this screen or another.
+    refetchInterval: 20_000,
+  })
+  const tables = useMemo(
+    () => (liveTables?.tables ?? []).filter((t) => t.status === 'active' && t.live.state !== 'off'),
+    [liveTables],
+  )
 
   const [query, setQuery] = useState('')
   const [section, setSection] = useState('All')
@@ -114,6 +159,9 @@ export function PosPage() {
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
   const [mode, setMode] = useState<string>('pickup')
+  // Has the cashier picked a mode for this bill? Until then it follows the default.
+  const modePicked = useRef(false)
+  const [table, setTable] = useState<string | null>(null)
   const [address, setAddress] = useState('')
   const [coupon, setCoupon] = useState<string | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
@@ -134,8 +182,14 @@ export function PosPage() {
   const lastDue = last && (last.status === 'placed' || last.status === 'confirmed') && !last.paymentLabel ? (last.amountDue ?? last.total) : 0
 
   useEffect(() => {
-    if (!modes.includes(mode)) setMode(modes.includes('pickup') ? 'pickup' : modes[0])
-  }, [modes, mode])
+    if (!modePicked.current || !modes.includes(mode)) setMode(defaultMode)
+  }, [modes, mode, defaultMode])
+
+  function pickMode(m: string) {
+    modePicked.current = true
+    setMode(m)
+    if (m !== 'dine_in') setTable(null)
+  }
 
   const sellable = products.filter((p) => p.isVisible && p.inStock)
   const liveCombos = combos.filter((c) => c.isVisible && c.isActiveNow)
@@ -207,6 +261,10 @@ export function PosPage() {
     setAddress('')
     setCoupon(null)
     setQuote(null)
+    // The next bill starts fresh: default mode, no table.
+    modePicked.current = false
+    setMode(defaultMode)
+    setTable(null)
   }
 
   async function save(paid: 'cod' | 'online' | null, print: boolean) {
@@ -222,6 +280,7 @@ export function PosPage() {
         customerName: name.trim() || undefined,
         note: note.trim() || undefined,
         serviceAddress: mode === 'delivery' ? address.trim() : undefined,
+        table: mode === 'dine_in' && table ? table : undefined,
         paid: paid ?? undefined,
       })
       toast.success(`Order #${order.token} saved`)
@@ -229,6 +288,18 @@ export function PosPage() {
       reset()
       setCartOpen(false)
       void qc.invalidateQueries({ queryKey: ['owner'] })
+      // Its table is taken from now on; the server's view follows.
+      if (mode === 'dine_in' && table) {
+        qc.setQueryData<LiveTables>(['pos-tables-live'], (old) =>
+          old && {
+            ...old,
+            tables: old.tables.map((t) =>
+              t.id === table ? { ...t, live: { state: 'busy', token: order.token, amount: order.total } } : t,
+            ),
+          },
+        )
+      }
+      void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
       if (print || printer.autoPrint) await doPrint(order, 'both')
     } catch (err) {
       fail(err)
@@ -259,7 +330,14 @@ export function PosPage() {
   const cartPanel = (
     <div className="flex h-full flex-col gap-3">
       <div className="flex items-center justify-between">
-        <p className="text-body font-bold text-foreground">Bill ({count} items)</p>
+        <p className="text-body font-bold text-foreground">
+          Bill ({count} items)
+          {mode === 'dine_in' && table && (
+            <span className="ml-2 text-caption font-semibold text-primary">
+              · Table {tables.find((t) => t.id === table)?.label ?? ''}
+            </span>
+          )}
+        </p>
         {cart.length > 0 && (
           <Button variant="ghost" size="sm" onClick={reset}>
             Clear
@@ -337,11 +415,14 @@ export function PosPage() {
       {modes.length > 1 && (
         <div className="flex flex-wrap gap-1.5">
           {modes.map((m) => (
-            <button key={m} type="button" onClick={() => setMode(m)} className={cn('rounded-full border px-3 py-1 text-small font-semibold', mode === m ? 'border-primary bg-primary-soft text-primary' : 'border-border text-text-secondary')}>
+            <button key={m} type="button" onClick={() => pickMode(m)} aria-pressed={mode === m} className={cn('rounded-full border px-3 py-1 text-small font-semibold', mode === m ? 'border-primary bg-primary-soft text-primary' : 'border-border text-text-secondary')}>
               {SERVICE_LABELS[m] ?? m}
             </button>
           ))}
         </div>
+      )}
+      {mode === 'dine_in' && tables.length > 0 && (
+        <TablePicker tables={tables} areas={liveTables?.areas ?? []} selected={table} onPick={setTable} />
       )}
       {mode === 'delivery' && <Input value={address} placeholder="Delivery address *" onChange={(e) => setAddress(e.target.value)} />}
       <Input value={note} placeholder="Note for kitchen (optional)" maxLength={300} onChange={(e) => setNote(e.target.value)} />
@@ -856,5 +937,141 @@ function PrinterDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** "20:30" → "8:30 pm". */
+function clock(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
+}
+
+/**
+ * Pick the dine-in table: free tables as big tap targets (fingers and mouse
+ * alike), booked ones marked with their time, busy ones (an open bill or
+ * seated guests) kept out of the way behind "Show busy". Optional: a bill
+ * without a table still goes through. Refreshes on its own, so a table shows
+ * again as soon as its bill is paid.
+ */
+function TablePicker({
+  tables,
+  areas,
+  selected,
+  onPick,
+}: {
+  tables: LiveTable[]
+  areas: { id: string; name: string }[]
+  selected: string | null
+  onPick: (id: string | null) => void
+}) {
+  const [showBusy, setShowBusy] = useState(false)
+  const busy = tables.filter((t) => t.live.state === 'busy')
+  const free = tables.length - busy.length
+  const shown = tables
+    .filter((t) => t.live.state !== 'busy' || showBusy || t.id === selected)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label, undefined, { numeric: true }))
+
+  // Tables grouped by area (Indoor, Rooftop…) when the shop has more than one.
+  const areaName = new Map(areas.map((a) => [a.id, a.name]))
+  const usedAreas = new Set(shown.map((t) => (t.areaId ? areaName.get(t.areaId) : undefined) ?? 'Other'))
+  const groups =
+    usedAreas.size > 1
+      ? [...usedAreas].map((name) => ({
+          name,
+          tables: shown.filter((t) => ((t.areaId ? areaName.get(t.areaId) : undefined) ?? 'Other') === name),
+        }))
+      : [{ name: null, tables: shown }]
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-small font-semibold text-foreground">
+          <Armchair className="size-3.5 text-primary" aria-hidden />
+          Table
+          <span className="font-normal text-text-secondary">
+            · {free} free{selected ? '' : ' · optional'}
+          </span>
+        </p>
+        <div className="flex items-center gap-3">
+          {selected && (
+            <button type="button" onClick={() => onPick(null)} className="text-small font-semibold text-text-secondary hover:text-foreground">
+              No table
+            </button>
+          )}
+          {busy.length > 0 && (
+            <button type="button" onClick={() => setShowBusy((v) => !v)} className="text-small font-semibold text-primary">
+              {showBusy ? 'Hide busy' : `Show busy (${busy.length})`}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="rounded-xl bg-surface-muted px-3 py-2 text-small text-text-secondary">
+          Every table is busy right now. Save the bill without a table, or tap “Show busy” to add one more bill to a table.
+        </p>
+      ) : (
+        <div role="radiogroup" aria-label="Table" className="max-h-44 space-y-2 overflow-y-auto pr-1">
+          {groups.map((g) => (
+            <div key={g.name ?? 'all'}>
+              {g.name && <p className="mb-1 text-small font-semibold text-text-muted">{g.name}</p>}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1.5">
+                {g.tables.map((t) => {
+                  const on = t.id === selected
+                  const isBusy = t.live.state === 'busy'
+                  const booked = t.live.state === 'booked'
+                  const sub = isBusy
+                    ? t.live.token
+                      ? `#${t.live.token}`
+                      : 'Seated'
+                    : booked
+                      ? `Booked ${t.live.time ? clock(t.live.time) : ''}`.trim()
+                      : t.capacity
+                        ? `${t.capacity} seats`
+                        : 'Free'
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => onPick(on ? null : t.id)}
+                      title={
+                        isBusy
+                          ? `Busy${t.live.token ? ` · order #${t.live.token}` : ''}${t.live.amount ? ` · ${money(t.live.amount)}` : ''}. A new bill here is added to this table.`
+                          : booked
+                            ? `Booked${t.live.name ? ` by ${t.live.name}` : ''}${t.live.time ? ` for ${clock(t.live.time)}` : ''}`
+                            : undefined
+                      }
+                      className={cn(
+                        'flex min-h-11 flex-col items-center justify-center rounded-xl border px-1.5 py-1 text-center leading-tight transition-colors',
+                        on
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : isBusy
+                            ? 'border-dashed border-border bg-surface-muted text-text-secondary'
+                            : booked
+                              ? 'border-warning/50 bg-surface text-foreground hover:border-primary'
+                              : 'border-border bg-surface text-foreground hover:border-primary',
+                      )}
+                    >
+                      <span className="max-w-full truncate text-caption font-bold">{t.label}</span>
+                      <span
+                        className={cn(
+                          'max-w-full truncate text-[11px]',
+                          on ? 'text-primary-foreground/80' : booked ? 'text-warning' : 'text-text-muted',
+                        )}
+                      >
+                        {sub}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
