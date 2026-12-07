@@ -268,14 +268,15 @@ export function PosPage() {
   }
 
   async function save(paid: 'cod' | 'online' | null, print: boolean) {
-    if (!mobileOk(phone)) return toast.error('Enter the customer’s 10-digit mobile number.')
+    // The mobile is optional: walk-ins often don't share it. When typed, it must be whole.
+    if (phone && !mobileOk(phone)) return toast.error('Check the mobile number (10 digits), or leave it empty.')
     if (mode === 'delivery' && !address.trim()) return toast.error('Add the delivery address.')
     setSaving(true)
     try {
       const order = await apiClient.post<Order>('business/orders', {
         items: cart.map(apiLine),
         serviceType: mode,
-        customerPhone: phone,
+        customerPhone: phone || undefined,
         couponCode: coupon ?? undefined,
         customerName: name.trim() || undefined,
         note: note.trim() || undefined,
@@ -380,7 +381,9 @@ export function PosPage() {
 
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
-          <Label htmlFor="pos-phone">Mobile *</Label>
+          <Label htmlFor="pos-phone">
+            Mobile <span className="font-normal text-text-secondary">(optional)</span>
+          </Label>
           <Input id="pos-phone" inputMode="numeric" value={phone} placeholder="10 digits" onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />
         </div>
         <div className="space-y-1">
