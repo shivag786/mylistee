@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { LogOut, Heart, Store, Bell, FileText, ShieldCheck, RotateCcw } from 'lucide-react'
+import { LogOut, Heart, Store, Bell, FileText, ShieldCheck, RotateCcw, CakeSlice, CalendarCheck } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -69,6 +69,8 @@ export function ProfilePage() {
           label="Favorite businesses"
           onClick={() => navigate(ROUTES.favorites)}
         />
+        <ProfileRow icon={<CakeSlice className="size-5" />} label="My cake orders" onClick={() => navigate(ROUTES.cakeOrders)} />
+        <ProfileRow icon={<CalendarCheck className="size-5" />} label="My table bookings" onClick={() => navigate(ROUTES.bookings)} />
         <ProfileRow icon={<Store className="size-5" />} label="Visit history" />
         <ProfileRow
           icon={<Bell className="size-5" />}

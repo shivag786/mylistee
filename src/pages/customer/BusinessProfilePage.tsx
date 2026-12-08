@@ -248,6 +248,14 @@ export function BusinessProfilePage() {
             <span aria-hidden>🪑</span> Book a table
           </a>
         )}
+        {business.customCakes && (
+          <a
+            href={`/b/${business.slug}/cake`}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-600 to-fuchsia-600 px-4 py-1.5 text-caption font-bold text-white shadow-md shadow-pink-500/30"
+          >
+            <span aria-hidden>🎂</span> Custom cake
+          </a>
+        )}
         {business.phone && (
           <ActionButton icon={<Phone className="size-4" />} label="Call" href={`tel:${business.phone}`} />
         )}
@@ -269,6 +277,20 @@ export function BusinessProfilePage() {
           </button>
         )}
       </div>
+
+      {business.customCakes && (
+        <a
+          href={`/b/${business.slug}/cake`}
+          className="mt-3 flex items-center gap-3 rounded-2xl bg-gradient-to-r from-pink-50 to-amber-50 p-3 ring-1 ring-pink-200 transition hover:ring-pink-400"
+        >
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white text-2xl shadow-sm" aria-hidden>🎂</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-heading font-extrabold text-pink-900">Design your own cake</span>
+            <span className="block text-caption text-text-secondary">Pick a design or send a photo · flavour, size, message · see the price</span>
+          </span>
+          <span className="shrink-0 rounded-full bg-pink-700 px-3 py-1.5 text-caption font-bold text-white">Start</span>
+        </a>
+      )}
 
       {/* Tabs */}
       <Tabs value={tab} onValueChange={setTab}>

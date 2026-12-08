@@ -94,6 +94,10 @@ const BookTablePage = lazyPage(() => import('@/pages/customer/BookTablePage'), '
 const MyBookingsPage = lazyPage(() => import('@/pages/customer/MyBookingsPage'), 'MyBookingsPage')
 const BookingDetailPage = lazyPage(() => import('@/pages/customer/MyBookingsPage'), 'BookingDetailPage')
 const OwnerBookingsPage = lazyPage(() => import('@/pages/owner/OwnerBookingsPage'), 'OwnerBookingsPage')
+const CakeBuilderPage = lazyPage(() => import('@/pages/customer/CakeBuilderPage'), 'CakeBuilderPage')
+const MyCakeOrdersPage = lazyPage(() => import('@/pages/customer/MyCakeOrdersPage'), 'MyCakeOrdersPage')
+const CakeOrderPage = lazyPage(() => import('@/pages/customer/MyCakeOrdersPage'), 'CakeOrderPage')
+const OwnerCakesPage = lazyPage(() => import('@/pages/owner/OwnerCakesPage'), 'OwnerCakesPage')
 const JoinPage = lazyPage(() => import('@/pages/marketing/JoinPage'), 'JoinPage')
 const GuideHubPage = lazyPage(() => import('@/pages/marketing/GuidePages'), 'GuideHubPage')
 const GuidePage = lazyPage(() => import('@/pages/marketing/GuidePages'), 'GuidePage')
@@ -240,6 +244,16 @@ export function AppRouter() {
         }
       />
 
+      {/* Design a custom cake: full screen, its own header and price bar. */}
+      <Route
+        path={ROUTES.cakeBuilder()}
+        element={
+          <SuspenseOutlet>
+            <CakeBuilderPage />
+          </SuspenseOutlet>
+        }
+      />
+
       {/* Public marketing site: join page, guides, city and shop-type pages, contact.
           Pre-rendered to static HTML at build time (scripts/prerender.tsx). */}
       {(
@@ -282,6 +296,8 @@ export function AppRouter() {
           <Route path={ROUTES.orders} element={<OrdersHistoryPage />} />
           <Route path={ROUTES.bookings} element={<MyBookingsPage />} />
           <Route path={ROUTES.booking()} element={<BookingDetailPage />} />
+          <Route path={ROUTES.cakeOrders} element={<MyCakeOrdersPage />} />
+          <Route path={ROUTES.cakeOrder()} element={<CakeOrderPage />} />
           <Route path={ROUTES.wallet} element={<WalletPage />} />
           <Route path={ROUTES.notifications} element={<NotificationsPage />} />
           <Route path={ROUTES.profile} element={<ProfilePage />} />
@@ -306,6 +322,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.cash} element={<OwnerModuleGuard module="orders"><CashDrawerPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.alerts} element={<AlertsPage />} />
             <Route path={ROUTES.owner.bookings} element={<OwnerModuleGuard module="tables"><OwnerBookingsPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.cakes} element={<OwnerModuleGuard module="custom_cakes"><OwnerCakesPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.combos} element={<OwnerModuleGuard module="combos"><CombosPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.growSales} element={<OwnerModuleGuard module="grow_sales"><GrowSalesPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.aiAdvisor} element={<AiAdvisorPage />} />

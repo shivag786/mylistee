@@ -389,7 +389,7 @@ export function useCategoryActions() {
       onSuccess: done,
     }),
     setVisibility: useMutation({
-      mutationFn: (v: { id: string; payload: { showOnHomepage?: boolean; showInSearch?: boolean } }) =>
+      mutationFn: (v: { id: string; payload: { showOnHomepage?: boolean; showInSearch?: boolean; customCakes?: boolean } }) =>
         adminService.setCategoryVisibility(v.id, v.payload),
       onSuccess: done,
     }),

@@ -152,11 +152,12 @@ export const adminService = {
     apiClient.patch<AdminCategory[]>('admin/categories/reorder', { order }),
   setCategoryVisibility: (
     id: string,
-    payload: { showOnHomepage?: boolean; showInSearch?: boolean },
+    payload: { showOnHomepage?: boolean; showInSearch?: boolean; customCakes?: boolean },
   ) => {
     const body: Record<string, boolean> = {}
     if (payload.showOnHomepage !== undefined) body.show_on_homepage = payload.showOnHomepage
     if (payload.showInSearch !== undefined) body.show_in_search = payload.showInSearch
+    if (payload.customCakes !== undefined) body.custom_cakes = payload.customCakes
     return apiClient.patch<AdminCategory>(`admin/categories/${id}/visibility`, body)
   },
 

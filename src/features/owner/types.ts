@@ -51,6 +51,8 @@ export interface OwnerBusiness {
   storeMode?: boolean
   /** Customers can pay this shop online (plan + gateway + not hidden by admin). */
   onlinePayAvailable?: boolean
+  /** Custom cakes: allowed for this shop's category; owner has cake orders on. */
+  customCakes?: { available: boolean; enabled: boolean }
   phone: string | null
   email: string | null
   website: string | null

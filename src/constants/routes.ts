@@ -33,6 +33,11 @@ export const ROUTES = {
   /** The customer's table bookings. */
   bookings: '/bookings',
   booking: (id = ':id') => `/bookings/${id}`,
+  /** Design a custom cake at a shop. */
+  cakeBuilder: (slug = ':slug') => `/b/${slug}/cake`,
+  /** The customer's custom cake orders. */
+  cakeOrders: '/cake-orders',
+  cakeOrder: (id = ':id') => `/cake-orders/${id}`,
   /** A shop's public review link — shared by the owner, no sign-in needed. */
   reviewLink: (slug = ':slug') => `/review/${slug}`,
 
@@ -68,6 +73,8 @@ export const ROUTES = {
     tables: '/business/tables',
     /** Table bookings: day view, floor plan editor, booking rules. */
     bookings: '/business/bookings',
+    /** Custom cakes: orders, design gallery, rates and rules. */
+    cakes: '/business/cakes',
     combos: '/business/combos',
     growSales: '/business/grow-sales',
     aiAdvisor: '/business/ai-advisor',

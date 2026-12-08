@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Grid3x3, Home, Search, Power } from 'lucide-react'
+import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Grid3x3, Home, Search, Power, CakeSlice } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -41,7 +41,7 @@ export function AdminCategoriesPage() {
 
   function toggleVisibility(
     category: AdminCategory,
-    payload: { showOnHomepage?: boolean; showInSearch?: boolean },
+    payload: { showOnHomepage?: boolean; showInSearch?: boolean; customCakes?: boolean },
   ) {
     setVisibility.mutate(
       { id: category.id, payload },
@@ -179,6 +179,17 @@ export function AdminCategoriesPage() {
                       onCheckedChange={(v) => toggleVisibility(category, { showInSearch: v })}
                       disabled={setVisibility.isPending}
                       aria-label={`Show ${category.name} in search`}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-caption font-medium text-text-secondary">
+                      <CakeSlice className="size-3.5" aria-hidden /> Custom cakes
+                    </span>
+                    <Switch
+                      checked={(category as AdminCategory & { customCakes?: boolean }).customCakes !== false}
+                      onCheckedChange={(v) => toggleVisibility(category, { customCakes: v })}
+                      disabled={setVisibility.isPending}
+                      aria-label={`Custom cakes for shops in ${category.name}`}
                     />
                   </label>
                 </div>

@@ -33,7 +33,10 @@ export function OwnerLayout() {
   const { user, signOut } = useAuth()
   const { data: business, isLoading, isError } = useOwnerBusiness()
   const { data: config } = useAppConfig()
-  const nav = visibleOwnerNav(OWNER_NAV, config?.ownerModules)
+  // Custom cakes show only where the admin allows it for the shop's category.
+  const nav = visibleOwnerNav(OWNER_NAV, config?.ownerModules).filter(
+    (item) => item.to !== ROUTES.owner.cakes || business?.customCakes?.available !== false,
+  )
   // "Listee for Business": a dark sidebar/top bar when the admin set a panel colour.
   const darkPanel = Boolean(config?.theme?.business)
 
