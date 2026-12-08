@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Armchair, Bluetooth, MessageSquareText, Minus, Plus, Printer, QrCode, Search, Settings2, ShoppingCart, Split, Ticket, Trash2, X } from 'lucide-react'
+import { Armchair, Banknote, Bluetooth, ChefHat, ClipboardList, MessageSquareText, Minus, Plus, Printer, QrCode, Search, Settings2, ShoppingCart, Smartphone, Split, Ticket, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { getPosSound, setPosSound, usePosSound } from '@/features/owner/orderSound'
+import { armBeep, tick } from '@/utils/beep'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -20,6 +22,9 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { useProducts } from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
+import { useOwnerOrders } from '@/features/owner/hooks/useOrders'
+import { Link } from 'react-router-dom'
+import { ROUTES } from '@/constants/routes'
 import type { Product } from '@/features/owner/productTypes'
 import type { Order, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { PaymentDialog } from '@/features/pos/PaymentDialog'
@@ -184,6 +189,10 @@ export function PosPage() {
   // The cart line whose kitchen note is open for editing.
   const [noteFor, setNoteFor] = useState<string | null>(null)
   const [payOpen, setPayOpen] = useState(false)
+  const posSoundOn = usePosSound()
+  // The order queue, for the Orders shortcut in the header (same poll as the alerts).
+  const { data: activeOrders } = useOwnerOrders('active')
+  const waiting = (activeOrders ?? []).filter((o) => o.status === 'placed' && o.source !== 'counter').length
   // The shop's UPI ID, for the pay-by-UPI QR on unpaid bills.
   const { data: billing } = useQuery({
     queryKey: ['pos-billing'],
@@ -285,7 +294,7 @@ export function PosPage() {
     setTable(null)
   }
 
-  async function save(paid: PaymentMethodKey | null, print: boolean, payment?: PaymentInput) {
+  async function save(paid: PaymentMethodKey | null, print: boolean | 'kot', payment?: PaymentInput) {
     // The mobile is optional: walk-ins often don't share it. When typed, it must be whole.
     const mobile = payment?.customerPhone || phone
     if (mobile && !mobileOk(mobile)) return toast.error('Check the mobile number (10 digits), or leave it empty.')
@@ -304,7 +313,10 @@ export function PosPage() {
         paid: paid ?? payment?.paid ?? undefined,
         payments: payment?.payments,
       })
-      toast.success(`Order #${order.token} saved`)
+      if (getPosSound()) tick()
+      toast.success(
+        paid || payment ? `Order #${order.token} saved · paid` : `Order #${order.token} sent to the kitchen · pay at the end`,
+      )
       setPayOpen(false)
       setLast(order)
       reset()
@@ -322,7 +334,10 @@ export function PosPage() {
         )
       }
       void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
-      if (print || printer.autoPrint) await doPrint(order, 'both')
+      // A table that pays at the end needs only the kitchen's ticket now;
+      // its bill prints when it pays.
+      if (print === 'kot') await doPrint(order, 'kot')
+      else if (print || printer.autoPrint) await doPrint(order, 'both')
     } catch (err) {
       fail(err)
     } finally {
@@ -501,20 +516,43 @@ export function PosPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('cod', true)} leftIcon={<Printer className="size-4" />}>
-          Cash · print
-        </Button>
-        <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('upi', true)} leftIcon={<Printer className="size-4" />}>
-          UPI · print
-        </Button>
-        <Button variant="outline" disabled={!cart.length || saving} onClick={() => void save(null, false)}>
-          Pay later
-        </Button>
-        <Button variant="outline" disabled={!cart.length || saving} onClick={() => setPayOpen(true)} leftIcon={<Split className="size-4" />}>
-          Split / card / khata
-        </Button>
-      </div>
+      {mode === 'dine_in' ? (
+        // Dine-in pays at the end: send the order now, take the money when
+        // the table asks for the bill (Orders → Collect).
+        <div className="space-y-2">
+          <Button className="w-full" size="lg" disabled={!cart.length} isLoading={saving} onClick={() => void save(null, 'kot')} leftIcon={<ChefHat className="size-5" />}>
+            Send to kitchen · pay at the end
+          </Button>
+          <button
+            type="button"
+            disabled={!cart.length || saving}
+            onClick={() => setPayOpen(true)}
+            className="w-full text-center text-caption font-semibold text-text-secondary underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+          >
+            Paying now instead? Collect {money(total)}
+          </button>
+        </div>
+      ) : (
+        // Pickup, takeaway, delivery: the customer pays before leaving.
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('cod', true)} leftIcon={<Banknote className="size-4" />}>
+              Cash · print
+            </Button>
+            <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('upi', true)} leftIcon={<Smartphone className="size-4" />}>
+              UPI · print
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" size="sm" disabled={!cart.length || saving} onClick={() => setPayOpen(true)} leftIcon={<Split className="size-4" />}>
+              Card / khata / split
+            </Button>
+            <Button variant="ghost" size="sm" disabled={!cart.length || saving} onClick={() => void save(null, false)}>
+              Pay later
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 
@@ -525,6 +563,16 @@ export function PosPage() {
           <h1 className="text-title font-bold text-foreground">POS · New bill</h1>
           <p className="text-caption text-text-secondary">Bill a walk-in customer and print the receipt.</p>
         </div>
+        <Link
+          to={ROUTES.owner.orders}
+          className={cn(
+            'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-caption font-bold',
+            waiting > 0 ? 'animate-pulse bg-primary text-primary-foreground' : 'bg-foreground text-background',
+          )}
+        >
+          <ClipboardList className="size-4" aria-hidden />
+          {waiting > 0 ? `${waiting} new ${waiting === 1 ? 'order' : 'orders'}` : `Orders${activeOrders?.length ? ` · ${activeOrders.length} open` : ''}`}
+        </Link>
         {last && (
           <Button variant="outline" size="sm" leftIcon={<Printer className="size-4" />} onClick={() => void doPrint(last, 'bill')}>
             Reprint #{last.token}
@@ -535,6 +583,22 @@ export function PosPage() {
             UPI QR #{last.token}
           </Button>
         )}
+        <Button
+          variant="outline"
+          size="sm"
+          title="A short tick on this screen when a bill is saved. Customer orders ring separately (Orders page)."
+          leftIcon={posSoundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          onClick={() => {
+            const next = !posSoundOn
+            setPosSound(next)
+            if (next) {
+              armBeep()
+              tick()
+            }
+          }}
+        >
+          POS sound {posSoundOn ? 'on' : 'off'}
+        </Button>
         <Button variant="outline" size="sm" leftIcon={<Settings2 className="size-4" />} onClick={() => setPrinterOpen(true)}>
           Printer
         </Button>

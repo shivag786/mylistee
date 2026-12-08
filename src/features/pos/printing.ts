@@ -61,9 +61,10 @@ export function savePrinter(settings: PrinterSettings): void {
 /* --------------------------------------------------------- the content -- */
 
 type Line =
-  | { kind: 'center'; text: string; big?: boolean; bold?: boolean }
-  | { kind: 'row'; left: string; right: string; bold?: boolean }
-  | { kind: 'text'; text: string; bold?: boolean }
+  // `dim`: printed lighter — there for reference, not what the eye should catch.
+  | { kind: 'center'; text: string; big?: boolean; bold?: boolean; dim?: boolean }
+  | { kind: 'row'; left: string; right: string; bold?: boolean; dim?: boolean }
+  | { kind: 'text'; text: string; bold?: boolean; big?: boolean; dim?: boolean }
   | { kind: 'rule' }
   | { kind: 'gap' }
   | { kind: 'qr'; data: string }
@@ -73,7 +74,15 @@ const rupees = (n: number) => `Rs ${n % 1 === 0 ? n.toFixed(0) : n.toFixed(2)}`
 function when(order: Order): string {
   const iso = order.placedAt ?? order.createdAt
   const d = iso ? new Date(iso) : new Date()
-  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  // Always Indian time, whatever the computer's own clock zone is set to.
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Kolkata',
+  })
 }
 
 /** The customer's bill, top to bottom. */
@@ -122,24 +131,32 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
   return lines
 }
 
-/** The kitchen's ticket: token, how it's served, items and the note — no prices. */
+/**
+ * The kitchen's ticket — no prices. What the cook acts on is big and dark
+ * (token, table, dishes, notes); who/when is printed light for reference.
+ */
 export function kotLines(order: Order): Line[] {
+  const where = order.tableLabel ? `TABLE ${order.tableLabel}` : (order.serviceLabel ?? '').toUpperCase()
+  const count = order.items.reduce((s, i) => s + i.quantity, 0)
   const lines: Line[] = [
-    { kind: 'center', text: 'KITCHEN', bold: true },
-    { kind: 'center', text: `#${order.token}`, big: true, bold: true },
-    { kind: 'center', text: [order.serviceLabel, order.tableLabel && `Table ${order.tableLabel}`].filter(Boolean).join(' · ') },
-    { kind: 'center', text: when(order) },
+    { kind: 'center', text: 'KOT', bold: true },
+    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, big: true, bold: true },
+    { kind: 'center', text: where, big: true, bold: true },
   ]
+  if (order.tableLabel) lines.push({ kind: 'center', text: order.serviceLabel, dim: true })
+  lines.push({ kind: 'center', text: when(order), dim: true })
   // Who took it, so the kitchen knows whom to call.
-  if (order.createdBy) lines.push({ kind: 'center', text: `By ${order.createdBy}` })
+  if (order.createdBy) lines.push({ kind: 'center', text: `Order by ${order.createdBy}`, dim: true })
+  if (order.customerName) lines.push({ kind: 'center', text: `For ${order.customerName}`, dim: true })
   lines.push({ kind: 'rule' })
   for (const item of order.items) {
-    lines.push({ kind: 'text', text: `${item.quantity} x ${item.name}`, bold: true })
-    if (item.addons?.length) lines.push({ kind: 'text', text: `   + ${item.addons.join(', ')}` })
+    lines.push({ kind: 'text', text: `${item.quantity} x ${item.name}`, bold: true, big: true })
+    if (item.addons?.length) lines.push({ kind: 'text', text: `   + ${item.addons.join(', ')}`, bold: true })
     // The dish's own note, loud: "less spicy", "Jain".
     if (item.note) lines.push({ kind: 'text', text: `   >> ${item.note.toUpperCase()}`, bold: true })
   }
-  if (order.note) lines.push({ kind: 'rule' }, { kind: 'text', text: `Note: ${order.note}`, bold: true })
+  lines.push({ kind: 'rule' }, { kind: 'row', left: `${count} ${count === 1 ? 'item' : 'items'}`, right: order.paymentLabel ? 'Paid' : '', dim: true })
+  if (order.note) lines.push({ kind: 'rule' }, { kind: 'text', text: `NOTE: ${order.note}`, bold: true, big: true })
   lines.push({ kind: 'gap' })
   return lines
 }
@@ -156,11 +173,11 @@ function receiptHtml(pages: Line[][], paper: PaperWidth): string {
           .map((l) => {
             switch (l.kind) {
               case 'center':
-                return `<p class="c${l.big ? ' big' : ''}${l.bold ? ' b' : ''}">${esc(l.text)}</p>`
+                return `<p class="c${l.big ? ' big' : ''}${l.bold ? ' b' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
               case 'row':
-                return `<p class="row${l.bold ? ' b' : ''}"><span>${esc(l.left)}</span><span>${esc(l.right)}</span></p>`
+                return `<p class="row${l.bold ? ' b' : ''}${l.dim ? ' dim' : ''}"><span>${esc(l.left)}</span><span>${esc(l.right)}</span></p>`
               case 'text':
-                return `<p class="${l.bold ? 'b' : ''}">${esc(l.text)}</p>`
+                return `<p class="${l.bold ? 'b' : ''}${l.big ? ' big' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
               case 'rule':
                 return '<hr>'
               case 'gap':
@@ -180,7 +197,7 @@ body { margin: 0; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; colo
 section { width: ${width}; margin: 0 auto; padding: 2mm 0; page-break-after: always }
 section:last-child { page-break-after: auto }
 p { margin: 0; word-break: break-word }
-.c { text-align: center } .b { font-weight: 700 } .big { font-size: 17px }
+.c { text-align: center } .b { font-weight: 700 } .big { font-size: 17px } .dim { color: #555; font-size: 11px }
 .row { display: flex; justify-content: space-between; gap: 6px } .row span:last-child { white-space: nowrap }
 .qr { display: flex; justify-content: center; margin: 2mm 0 } .qr svg { width: 34mm; height: 34mm }
 hr { border: 0; border-top: 1px dashed #000; margin: 4px 0 }
@@ -246,7 +263,10 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           break
         }
         case 'text':
+          // Big text is double height only, so a dish name keeps its full width.
+          cmd(0x1d, 0x21, l.big ? 0x01 : 0x00)
           for (const part of wrap(l.text, cols)) write(part)
+          cmd(0x1d, 0x21, 0x00)
           break
         case 'rule':
           write('-'.repeat(cols))

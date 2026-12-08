@@ -53,7 +53,9 @@ export function useOwnerOrderAlerts() {
       seen.current = ids
       return
     }
-    const hasNew = data.some((o) => !seen.current!.has(o.id))
+    // Only orders customers place (app, link, table QR) ring. A bill made at
+    // the counter was made by the person at this screen; ringing for it is noise.
+    const hasNew = data.some((o) => !seen.current!.has(o.id) && o.source !== 'counter')
     seen.current = ids
     if (hasNew && getOrderSound()) {
       beep()
@@ -61,5 +63,5 @@ export function useOwnerOrderAlerts() {
     }
   }, [data])
 
-  return { activeCount: newCount }
+  return { activeCount: newCount, openCount: data?.length ?? 0 }
 }

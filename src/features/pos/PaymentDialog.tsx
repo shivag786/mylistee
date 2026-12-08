@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Banknote, CreditCard, NotebookPen, Smartphone, Split } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -6,6 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/utils/cn'
 import type { PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
+import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
+import { getBillingSettings, qrSvg, upiPayee, upiPayLink } from '@/features/pos/upi'
 
 type Way = 'cod' | 'upi' | 'card' | 'credit'
 
@@ -32,13 +35,15 @@ interface PaymentDialogProps {
   /** The customer's mobile and name, when already known (for khata). */
   phone?: string | null
   name?: string | null
+  /** Token or invoice no., written on the UPI payment. */
+  billRef?: string
 }
 
 /**
  * Take a bill's payment: one way (cash / UPI / card / khata), or split
  * between them ("₹300 cash + rest UPI"). Khata needs the customer's mobile.
  */
-export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printable, phone, name }: PaymentDialogProps) {
+export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printable, phone, name, billRef }: PaymentDialogProps) {
   const [split, setSplit] = useState(false)
   const [one, setOne] = useState<Way | null>(null)
   const [parts, setParts] = useState<Record<Way, string>>({ cod: '', upi: '', card: '', credit: '' })
@@ -60,6 +65,16 @@ export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printabl
   const khata = split ? values.credit > 0 : one === 'credit'
   const phoneOk = mobileOk(kPhone)
   const ready = (split ? given > 0 && Math.abs(left) < 0.01 : one !== null) && (!khata || phoneOk)
+
+  // The shop's UPI QR, shown as soon as UPI is picked, for the customer to scan.
+  const { data: billing } = useQuery({ queryKey: ['pos-billing'], queryFn: () => getBillingSettings().catch(() => null), enabled: open, staleTime: 60_000 })
+  const { data: business } = useOwnerBusiness()
+  const payee = upiPayee(billing ?? undefined, business?.name ?? 'Shop')
+  const upiAmount = split ? values.upi : one === 'upi' ? amount : 0
+  const qr = useMemo(
+    () => (payee && upiAmount > 0 ? `data:image/svg+xml;utf8,${encodeURIComponent(qrSvg(upiPayLink(payee, upiAmount, billRef ? `Bill ${billRef}` : undefined), 220))}` : null),
+    [payee?.vpa, payee?.name, payee?.withAmount, upiAmount, billRef], // eslint-disable-line react-hooks/exhaustive-deps
+  )
 
   function fillRest(way: Way) {
     const others = round(given - values[way])
@@ -137,6 +152,18 @@ export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printabl
         >
           <Split className="size-4" aria-hidden /> {split ? 'Pay one way instead' : 'Split between cash / UPI / card / khata'}
         </button>
+
+        {qr && payee && (
+          <div className="flex items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+            <img src={qr} alt={`UPI QR to pay ${money(upiAmount)}`} className="size-28 shrink-0 rounded-lg border border-border bg-white p-1" />
+            <div className="min-w-0 text-caption">
+              <p className="font-bold text-indigo-900">Scan & pay {payee.withAmount ? money(upiAmount) : ''} by UPI</p>
+              <p className="truncate text-indigo-800">{payee.name}</p>
+              <p className="truncate text-small text-indigo-700">{payee.vpa}</p>
+              <p className="mt-1 text-small text-text-secondary">Save once the money shows in your UPI app.</p>
+            </div>
+          </div>
+        )}
 
         {khata && (
           <div className="space-y-2 rounded-xl border border-warning/40 bg-warning-soft p-3">

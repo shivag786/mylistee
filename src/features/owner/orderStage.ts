@@ -1,0 +1,68 @@
+import { BellRing, ChefHat, CircleCheckBig, CircleX, Clock3, Flame, HandPlatter, Wallet, type LucideIcon } from 'lucide-react'
+import type { Order } from './orderTypes'
+
+export type StageTone = 'new' | 'kitchen' | 'cooking' | 'ready' | 'serving' | 'paid' | 'cancelled'
+
+export interface Stage {
+  label: string
+  tone: StageTone
+  icon: LucideIcon
+}
+
+/**
+ * Where an order stands, as one word a busy floor reads at a glance:
+ * New → In kitchen → Cooking → Ready → Paid. Kitchen stages win while the
+ * food is still being made, even on a bill paid up front.
+ */
+export function orderStage(order: Order): Stage {
+  if (order.status === 'cancelled') return { label: 'Cancelled', tone: 'cancelled', icon: CircleX }
+  if (order.status === 'placed') return { label: 'New · accept', tone: 'new', icon: BellRing }
+  if (order.kitchenStatus === 'queued') return { label: 'In kitchen', tone: 'kitchen', icon: ChefHat }
+  if (order.kitchenStatus === 'preparing') return { label: 'Cooking', tone: 'cooking', icon: Flame }
+  if (order.status === 'paid' || order.status === 'completed') return { label: 'Paid', tone: 'paid', icon: CircleCheckBig }
+  if (order.kitchenStatus === 'ready') return { label: 'Ready', tone: 'ready', icon: HandPlatter }
+  return { label: 'Serving', tone: 'serving', icon: Clock3 }
+}
+
+/** Still to pay: an accepted bill nobody has settled. */
+export function isUnpaid(order: Order): boolean {
+  return (order.status === 'placed' || order.status === 'confirmed') && !order.paidOnline
+}
+
+export const UNPAID_STAGE: Stage = { label: 'Unpaid', tone: 'serving', icon: Wallet }
+
+export const STAGE_CLASS: Record<StageTone, string> = {
+  new: 'bg-warning text-warning-foreground animate-pulse',
+  kitchen: 'bg-info-soft text-info ring-1 ring-info/30',
+  cooking: 'bg-[#FFE7D1] text-[#B3470B] ring-1 ring-[#F5A35C]/50',
+  ready: 'bg-success text-white',
+  serving: 'bg-surface-muted text-text-secondary ring-1 ring-border',
+  paid: 'bg-success-soft text-success ring-1 ring-success/30',
+  cancelled: 'bg-destructive-soft text-destructive',
+}
+
+const IST = 'Asia/Kolkata'
+
+/** "11:42 am", always in Indian time whatever the computer's zone. */
+export function timeIST(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: IST })
+}
+
+/** "8 min", "1 h 5 min" since the order came in. */
+export function since(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return ''
+  const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min`
+  const h = Math.floor(mins / 60)
+  if (h >= 24) return `${Math.floor(h / 24)} d`
+  return mins % 60 && h < 3 ? `${h} h ${mins % 60} min` : `${h} h`
+}
+
+/** YYYY-MM-DD of a moment in Indian time (for the API's from/to). */
+export function istDate(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: IST, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+}

@@ -7,10 +7,12 @@ import { directionsUrl } from '@/features/orders/delivery/addressLookup'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ORDER_STATUS_TONE, type Order, type OrderStatusKey, type PaymentInput, type PaymentMethodKey } from '../orderTypes'
+import { type Order, type OrderStatusKey, type PaymentInput, type PaymentMethodKey } from '../orderTypes'
 import { SERVICE_META, SERVICE_TONE } from '@/features/orders/serviceTypes'
 import { PaymentBreakdown } from '@/features/orders/PaymentBreakdown'
 import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
+import { STAGE_CLASS, UNPAID_STAGE, isUnpaid, orderStage, since, timeIST, type Stage } from '../orderStage'
+import { cn } from '@/utils/cn'
 
 interface OrderCardProps {
   order: Order
@@ -34,12 +36,21 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
   const editable = order.status === 'placed' || order.status === 'confirmed'
   const dueNow = order.amountDue ?? order.total
   const lineCount = order.items.reduce((s, i) => s + i.quantity, 0)
+  const stage = orderStage(order)
+  const placedAt = order.placedAt ?? order.createdAt
 
   return (
     <Card className="flex h-full flex-col gap-3" padding="md">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-caption text-text-muted">Token</p>
+          <p className="text-caption text-text-muted">
+            Token
+            {placedAt && (
+              <span className="ml-1.5 font-semibold text-text-secondary" title="Order time (IST)">
+                · {timeIST(placedAt)} · {since(placedAt)}
+              </span>
+            )}
+          </p>
           <p className="flex items-baseline gap-2">
             <span className="font-mono text-2xl font-bold tracking-widest text-foreground">{order.token}</span>
             {order.serial ? (
@@ -50,7 +61,8 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <Badge tone={ORDER_STATUS_TONE[order.status]}>{order.status}</Badge>
+          <StageTag stage={stage} />
+          {stage.tone !== 'new' && stage.tone !== 'paid' && isUnpaid(order) && <StageTag stage={UNPAID_STAGE} small />}
           {(() => {
             const Icon = SERVICE_META[order.serviceType]?.icon ?? Utensils
             return (
@@ -209,17 +221,13 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
           </Button>
         )}
         {order.status === 'confirmed' && !fullyPrepaid && (
+          // One compact button: cash, UPI (with its QR), card, khata or split all
+          // live in the dialog, so the card stays about the food, not the till.
           <>
-            <Button size="sm" variant="success" leftIcon={<Banknote className="size-4" />} onClick={() => onAction(order.id, 'paid', 'cod')} disabled={busy}>
-              {due !== null ? `Cash ₹${due} collected` : 'Cash'}
+            <Button size="sm" variant="success" leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
+              Collect ₹{due ?? dueNow}
             </Button>
-            <Button size="sm" leftIcon={<Smartphone className="size-4" />} onClick={() => onAction(order.id, 'paid', order.source === 'counter' ? 'upi' : 'online')} disabled={busy}>
-              UPI
-            </Button>
-            <Button size="sm" variant="outline" leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
-              Split / card / khata
-            </Button>
-            <Button size="sm" variant="outline" leftIcon={<X className="size-4" />} onClick={() => onAction(order.id, 'cancelled')} disabled={busy}>
+            <Button size="sm" variant="ghost" className="text-destructive" leftIcon={<X className="size-4" />} onClick={() => onAction(order.id, 'cancelled')} disabled={busy}>
               Cancel
             </Button>
           </>
@@ -253,6 +261,7 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
         busy={busy}
         phone={order.deliveryPhone}
         name={order.customerName}
+        billRef={order.invoiceNo ?? order.token}
         onClose={() => setPaying(false)}
         onConfirm={(payment) => {
           onAction(order.id, 'paid', undefined, payment)
@@ -262,6 +271,22 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
       {merging && <MergeBillDialog order={order} openBills={openBills} onClose={() => setMerging(false)} />}
       {splitting && <SplitBillDialog order={order} onClose={() => setSplitting(false)} />}
     </Card>
+  )
+}
+
+/** The order's stage as a solid tag: New, In kitchen, Cooking, Ready, Paid. */
+function StageTag({ stage, small }: { stage: Stage; small?: boolean }) {
+  const Icon = stage.icon
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full font-bold uppercase tracking-wide',
+        small ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-caption',
+        STAGE_CLASS[stage.tone],
+      )}
+    >
+      <Icon className={small ? 'size-3' : 'size-3.5'} aria-hidden /> {stage.label}
+    </span>
   )
 }
 

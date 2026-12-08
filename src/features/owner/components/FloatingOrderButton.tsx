@@ -13,14 +13,19 @@ import { useOwnerOrderAlerts } from '../hooks/useOwnerOrderAlerts'
  * Tapping jumps straight to the queue.
  */
 export function FloatingOrderButton() {
-  const { activeCount } = useOwnerOrderAlerts()
+  const { activeCount, openCount } = useOwnerOrderAlerts()
   const { data: config } = useAppConfig()
   const location = useLocation()
   const reduce = useReducedMotion()
 
   const ordersEnabled = isOwnerModuleEnabled(config?.ownerModules, 'orders')
   const onOrdersPage = location.pathname.startsWith(ROUTES.owner.orders)
-  const show = ordersEnabled && activeCount > 0 && !onOrdersPage
+  // Always there as a way to Orders besides the sidebar; it lights up and
+  // pulses when customers' orders are waiting to be accepted.
+  // The POS has its own Orders button in the header; the pill would sit on the bill.
+  const onPos = location.pathname.startsWith(ROUTES.owner.pos)
+  const show = ordersEnabled && !onOrdersPage && !onPos
+  const fresh = activeCount > 0
 
   return (
     <AnimatePresence>
@@ -34,12 +39,14 @@ export function FloatingOrderButton() {
         >
           <Link
             to={ROUTES.owner.orders}
-            aria-label={`${activeCount} new ${activeCount === 1 ? 'order' : 'orders'} today — view queue`}
-            className="relative flex h-14 items-center gap-2 rounded-full bg-primary pl-4 pr-5 text-primary-foreground shadow-floating transition-transform hover:scale-105 active:scale-95"
+            aria-label={fresh ? `${activeCount} new ${activeCount === 1 ? 'order' : 'orders'} — view queue` : `Orders — ${openCount} open`}
+            className={`relative flex items-center gap-2 rounded-full shadow-floating transition-transform hover:scale-105 active:scale-95 ${
+              fresh ? 'h-14 bg-primary pl-4 pr-5 text-primary-foreground' : 'h-12 bg-foreground pl-3.5 pr-4 text-background'
+            }`}
           >
             <span className="relative grid size-9 place-items-center">
               <ClipboardList className="size-6" aria-hidden />
-              {!reduce && (
+              {!reduce && fresh && (
                 <motion.span
                   className="absolute inset-0 rounded-full bg-primary-foreground/30"
                   animate={{ scale: [1, 1.6], opacity: [0.5, 0] }}
@@ -49,14 +56,16 @@ export function FloatingOrderButton() {
               )}
             </span>
             <span className="text-caption font-semibold">
-              {activeCount} new today
+              {fresh ? `${activeCount} new` : openCount > 0 ? `Orders · ${openCount} open` : 'Orders'}
             </span>
-            <span
-              className="absolute -right-1 -top-1 grid min-w-6 place-items-center rounded-full bg-destructive px-1.5 py-0.5 text-[11px] font-bold text-white shadow-soft"
-              aria-hidden
-            >
-              {activeCount > 99 ? '99+' : activeCount}
-            </span>
+            {fresh && (
+              <span
+                className="absolute -right-1 -top-1 grid min-w-6 place-items-center rounded-full bg-destructive px-1.5 py-0.5 text-[11px] font-bold text-white shadow-soft"
+                aria-hidden
+              >
+                {activeCount > 99 ? '99+' : activeCount}
+              </span>
+            )}
           </Link>
         </motion.div>
       )}

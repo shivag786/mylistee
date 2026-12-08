@@ -3,11 +3,40 @@
  * directly.
  */
 import { apiClient } from '@/services/apiClient'
+import type { Paginated } from '@/types/api'
 import type { Order, OrderEditInput, OrderStatusKey, PaymentInput, PaymentMethodKey } from '../orderTypes'
+
+/** What the Orders page can narrow history down by. */
+export interface OrderFilters {
+  /** completed, cancelled or all. */
+  status: string
+  from?: string
+  to?: string
+  payment?: 'cash' | 'upi' | 'card' | 'credit' | 'online' | 'unpaid'
+  service?: string
+  source?: 'counter' | 'customer'
+  q?: string
+}
 
 export const ownerOrderService = {
   list: (params?: { status?: string }): Promise<Order[]> =>
     apiClient.get<Order[]>('business/orders', { query: { status: params?.status || undefined } }),
+
+  /** Orders page history: filtered on the server and fetched a page at a time. */
+  search: (filters: OrderFilters, page: number): Promise<Paginated<Order>> =>
+    apiClient.getPage<Order>('business/orders', {
+      query: {
+        status: filters.status,
+        from: filters.from,
+        to: filters.to,
+        payment: filters.payment,
+        service: filters.service,
+        source: filters.source,
+        q: filters.q?.trim() || undefined,
+        page,
+        perPage: 30,
+      },
+    }),
 
   edit: (id: string, input: OrderEditInput): Promise<Order> => apiClient.patch<Order>(`business/orders/${id}`, input),
 

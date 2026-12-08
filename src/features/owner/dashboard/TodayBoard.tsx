@@ -27,6 +27,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { SERVICE_META, SERVICE_TYPES } from '@/features/orders/serviceTypes'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { ROUTES } from '@/constants/routes'
@@ -41,7 +42,11 @@ const time = (iso: string | null) =>
 const weekday = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short' })
 
 const ORDERS = ROUTES.owner.orders
-const ordersTab = (tab: 'active' | 'completed' | 'cancelled') => `${ORDERS}?tab=${tab}`
+/** The Orders page, already filtered: `ordersTab('completed', { payment: 'cash' })` is "cash today". */
+const ordersTab = (tab: 'active' | 'completed' | 'cancelled' | 'all', filters: Record<string, string> = {}) => {
+  const q = new URLSearchParams(tab === 'active' ? filters : { tab, ...filters }).toString()
+  return q ? `${ORDERS}?${q}` : ORDERS
+}
 
 /** One colour per way of paying, used on tiles and on each bill. */
 const PAY: Record<string, { label: string; icon: LucideIcon; tile: string; chip: string; bar: string }> = {
@@ -201,7 +206,7 @@ function PaymentTiles({ money: m }: { money: NonNullable<TodayData['money']> }) 
         return (
           <Link
             key={t.key}
-            to={t.key === 'credit' ? ROUTES.owner.khata : ordersTab('completed')}
+            to={t.key === 'credit' ? ROUTES.owner.khata : ordersTab('completed', { payment: t.key })}
             className={cn('rounded-2xl border bg-gradient-to-br p-3.5 transition-transform hover:-translate-y-0.5 hover:shadow-soft', s.tile)}
           >
             <span className="flex items-center gap-1.5 text-small font-bold">
@@ -212,7 +217,7 @@ function PaymentTiles({ money: m }: { money: NonNullable<TodayData['money']> }) 
           </Link>
         )
       })}
-      <div className="rounded-2xl border border-slate-700 bg-slate-800 p-3.5 text-white">
+      <Link to={ROUTES.owner.cash} className="rounded-2xl border border-slate-700 bg-slate-800 p-3.5 text-white transition-transform hover:-translate-y-0.5 hover:shadow-soft">
         <span className="flex items-center gap-1.5 text-small font-bold text-slate-300">
           <Wallet className="size-4" aria-hidden /> Cash in drawer
         </span>
@@ -220,7 +225,7 @@ function PaymentTiles({ money: m }: { money: NonNullable<TodayData['money']> }) 
         <span className="text-small text-slate-300" title="Opening + cash sales + cash in − cash out">
           {m.closed ? 'Day closed' : `Opening ${money(m.cash.opening)}${m.cash.out > 0 ? ` · out ${money(m.cash.out)}` : ''}`}
         </span>
-      </div>
+      </Link>
     </section>
   )
 }
@@ -233,7 +238,7 @@ function LiveRow({ data }: { data: TodayData }) {
   return (
     <section aria-label="Right now" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
       <LiveTile
-        to={ORDERS}
+        to={ordersTab('active', { source: 'customer' })}
         icon={BellRing}
         tone="rose"
         label="Waiting to accept"
@@ -241,7 +246,7 @@ function LiveRow({ data }: { data: TodayData }) {
         note={live.waiting > 0 ? 'Accept now' : 'All caught up'}
         pulse={live.waiting > 0}
       />
-      <LiveTile to={ordersTab('active')} icon={ReceiptText} tone="orange" label="Open bills" value={String(live.openBills)} note={`${money(live.openAmount)} to collect`} />
+      <LiveTile to={ordersTab('active', { payment: 'unpaid' })} icon={ReceiptText} tone="orange" label="Open bills" value={String(live.openBills)} note={`${money(live.openAmount)} to collect`} />
       {k && (
         <LiveTile
           to={ORDERS}
@@ -374,7 +379,7 @@ function BillsCard({ bills }: { bills: TodayData['bills'] }) {
           {list.map((b) => (
             <li key={b.id}>
               <Link
-                to={ordersTab(isOpen(b) ? 'active' : b.status === 'cancelled' ? 'cancelled' : 'completed')}
+                to={ordersTab(isOpen(b) ? 'active' : b.status === 'cancelled' ? 'cancelled' : 'completed', { q: b.token })}
                 className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-muted/70"
               >
                 <span className="w-14 shrink-0 text-small font-semibold text-text-secondary">{time(b.at)}</span>
@@ -422,14 +427,18 @@ function BillTag({ bill }: { bill: TodayBill }) {
 
 // ---- Where it came from -------------------------------------------------
 
+const squash = (v: string) => v.toLowerCase().replace(/[^a-z]/g, '')
+/** "Dine-in" from the day report back to dine_in, for the Orders filter. */
+const serviceKey = (label: string) => SERVICE_TYPES.find((t) => squash(SERVICE_META[t].label) === squash(label) || squash(t) === squash(label))
+
 function WhereFrom({ money: m, bills }: { money: NonNullable<TodayData['money']>; bills: TodayBill[] }) {
   const s = m.sources!
   const paid = bills.filter((b) => b.status === 'paid' || b.status === 'completed')
   const qr = paid.filter((b) => b.source === 'table_qr').reduce((sum, b) => sum + b.total, 0)
   const rows = [
-    { label: 'Counter / POS', amount: s.counter.amount, orders: s.counter.orders, bar: 'bg-orange-500' },
-    { label: 'Table QR', amount: qr, orders: paid.filter((b) => b.source === 'table_qr').length, bar: 'bg-teal-500' },
-    { label: 'App & shop link', amount: Math.max(0, s.app.amount - qr), orders: Math.max(0, s.app.orders - paid.filter((b) => b.source === 'table_qr').length), bar: 'bg-violet-500' },
+    { label: 'Counter / POS', to: ordersTab('completed', { source: 'counter' }), amount: s.counter.amount, orders: s.counter.orders, bar: 'bg-orange-500' },
+    { label: 'Table QR', to: ordersTab('completed', { source: 'customer', service: 'dine_in' }), amount: qr, orders: paid.filter((b) => b.source === 'table_qr').length, bar: 'bg-teal-500' },
+    { label: 'App & shop link', to: ordersTab('completed', { source: 'customer' }), amount: Math.max(0, s.app.amount - qr), orders: Math.max(0, s.app.orders - paid.filter((b) => b.source === 'table_qr').length), bar: 'bg-violet-500' },
   ].filter((r) => r.orders > 0 || r.amount > 0)
   const services = m.services ?? []
   const total = Math.max(1, rows.reduce((t, r) => t + r.amount, 0))
@@ -450,10 +459,13 @@ function WhereFrom({ money: m, bills }: { money: NonNullable<TodayData['money']>
           </div>
           <ul className="mt-3 space-y-1.5">
             {rows.map((r) => (
-              <li key={r.label} className="flex items-center gap-2 text-caption">
-                <span className={cn('size-2.5 rounded-full', r.bar)} aria-hidden />
-                <span className="flex-1 text-text-secondary">{r.label} · {r.orders}</span>
-                <span className="font-bold text-foreground">{money(r.amount)}</span>
+              <li key={r.label}>
+                <Link to={r.to} className="-mx-1.5 flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-caption hover:bg-surface-muted">
+                  <span className={cn('size-2.5 rounded-full', r.bar)} aria-hidden />
+                  <span className="flex-1 text-text-secondary">{r.label} · {r.orders}</span>
+                  <span className="font-bold text-foreground">{money(r.amount)}</span>
+                  <ChevronRight className="size-3.5 text-text-muted" aria-hidden />
+                </Link>
               </li>
             ))}
           </ul>
@@ -469,10 +481,15 @@ function WhereFrom({ money: m, bills }: { money: NonNullable<TodayData['money']>
           </div>
           <ul className="mt-3 grid grid-cols-2 gap-1.5">
             {services.map((r, i) => (
-              <li key={r.label} className="flex items-center gap-1.5 text-small">
-                <span className={cn('size-2.5 rounded-full', sColors[i % sColors.length])} aria-hidden />
-                <span className="truncate text-text-secondary">{r.label}</span>
-                <span className="ml-auto font-bold text-foreground">{money(r.amount)}</span>
+              <li key={r.label}>
+                <Link
+                  to={ordersTab('completed', serviceKey(r.label) ? { service: serviceKey(r.label)! } : {})}
+                  className="-mx-1 flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-small hover:bg-surface-muted"
+                >
+                  <span className={cn('size-2.5 rounded-full', sColors[i % sColors.length])} aria-hidden />
+                  <span className="truncate text-text-secondary">{r.label}</span>
+                  <span className="ml-auto font-bold text-foreground">{money(r.amount)}</span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -493,7 +510,8 @@ function HourlyCard({ hourly }: { hourly: NonNullable<NonNullable<TodayData['mon
   const label = (h: number) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`
 
   return (
-    <Card padding="md">
+    <Link to={ROUTES.owner.analytics} className="block rounded-[20px]">
+    <Card padding="md" interactive>
       <div className="mb-3 flex items-baseline justify-between">
         <h3 className="text-body font-bold text-foreground">Sales by hour</h3>
         <span className="text-small font-semibold text-text-secondary">Busiest {label(peak.hour)}m · {money(peak.amount)}</span>
@@ -514,6 +532,7 @@ function HourlyCard({ hourly }: { hourly: NonNullable<NonNullable<TodayData['mon
         })}
       </div>
     </Card>
+    </Link>
   )
 }
 
@@ -764,7 +783,8 @@ function CustomersCard({ customers: c }: { customers: NonNullable<TodayData['cus
 
 function AlertsCard({ alerts }: { alerts: NonNullable<TodayData['alerts']> }) {
   return (
-    <Card padding="md" className="h-full">
+    <Link to={ROUTES.owner.alerts} className="block h-full rounded-[20px]">
+    <Card padding="md" interactive className="h-full">
       <h3 className="flex items-center gap-2 text-body font-bold text-foreground">
         <BellRing className="size-5 text-rose-500" aria-hidden /> Alerts
         <span className="rounded-full bg-rose-100 px-2 py-0.5 text-small font-bold text-rose-700">{alerts.unread} new</span>
@@ -779,5 +799,6 @@ function AlertsCard({ alerts }: { alerts: NonNullable<TodayData['alerts']> }) {
         ))}
       </ul>
     </Card>
+    </Link>
   )
 }

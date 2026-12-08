@@ -91,3 +91,22 @@ function synthBeep(): void {
   play(c.currentTime, 880)
   play(c.currentTime + 0.18, 1174)
 }
+
+/** One soft short tone: "saved". For the POS, distinct from the order ring. */
+export function tick(): void {
+  const c = context()
+  if (!c) return
+  if (c.state === 'suspended') void c.resume()
+  const osc = c.createOscillator()
+  const gain = c.createGain()
+  osc.connect(gain)
+  gain.connect(c.destination)
+  osc.type = 'triangle'
+  osc.frequency.value = 660
+  const at = c.currentTime
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.exponentialRampToValueAtTime(0.18, at + 0.015)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.14)
+  osc.start(at)
+  osc.stop(at + 0.16)
+}

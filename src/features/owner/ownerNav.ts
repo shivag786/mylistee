@@ -27,6 +27,8 @@ import {
   Boxes,
   NotebookPen,
   UserCog,
+  Wallet,
+  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -83,10 +85,12 @@ export type OwnerNavGroup = 'Home' | 'Orders' | 'Menu' | 'Grow' | 'Reach custome
  */
 export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.dashboard, label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard, bottomNav: true, group: 'Home' },
+  { to: ROUTES.owner.alerts, label: 'Alerts', shortLabel: 'Alerts', icon: TriangleAlert, group: 'Home' },
 
   { to: ROUTES.owner.orders, label: 'Orders', shortLabel: 'Order', icon: ClipboardList, bottomNav: true, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.pos, label: 'POS · New bill', shortLabel: 'POS', icon: Printer, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.khata, label: 'Khata (udhaar)', shortLabel: 'Khata', icon: NotebookPen, module: 'orders', group: 'Orders' },
+  { to: ROUTES.owner.cash, label: 'Cash & day close', shortLabel: 'Cash', icon: Wallet, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.bookings, label: 'Table bookings', shortLabel: 'Bookings', icon: CalendarCheck, module: 'tables', group: 'Orders' },
   { to: ROUTES.owner.tables, label: 'Tables & service', shortLabel: 'Tables', icon: Armchair, module: 'tables', group: 'Orders' },
 

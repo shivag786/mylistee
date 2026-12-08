@@ -31,3 +31,25 @@ export function setOrderSound(value: boolean): void {
 export function useOrderSound(): boolean {
   return useSyncExternalStore(subscribe, getOrderSound, getOrderSound)
 }
+
+/**
+ * The POS's own sound: a short tick when a bill is saved on this screen, so
+ * the cashier hears it went through. Separate from the customer-order ring,
+ * set from the POS page; off by default.
+ */
+const POS_KEY = 'listee.posSound'
+let posEnabled = storage.get(POS_KEY) === '1'
+
+export function getPosSound(): boolean {
+  return posEnabled
+}
+
+export function setPosSound(value: boolean): void {
+  posEnabled = value
+  storage.set(POS_KEY, value ? '1' : '0')
+  listeners.forEach((l) => l())
+}
+
+export function usePosSound(): boolean {
+  return useSyncExternalStore(subscribe, getPosSound, getPosSound)
+}

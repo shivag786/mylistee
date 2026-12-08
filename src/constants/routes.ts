@@ -61,6 +61,10 @@ export const ROUTES = {
     staff: '/business/staff',
     /** Khata (udhaar book). */
     khata: '/business/khata',
+    /** Cash drawer, cash in/out and day close. */
+    cash: '/business/cash',
+    /** Owner alerts (discounts, cancellations, cash short…). */
+    alerts: '/business/alerts',
     tables: '/business/tables',
     /** Table bookings: day view, floor plan editor, booking rules. */
     bookings: '/business/bookings',
