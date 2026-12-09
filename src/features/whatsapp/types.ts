@@ -1,4 +1,4 @@
-/** WhatsApp (Interakt) shapes, as the admin and owner WhatsApp APIs speak them. */
+/** WhatsApp (Meta Cloud API) shapes, as the admin and owner WhatsApp APIs speak them. */
 
 export type TemplateStatus = 'APPROVED' | 'WAITING' | 'PENDING' | 'REJECTED' | 'PAUSED' | 'DISABLED' | string
 export type TemplateCategory = 'MARKETING' | 'UTILITY' | 'AUTHENTICATION'
@@ -45,7 +45,7 @@ export interface WaTemplate {
   forShops: boolean
   status: TemplateStatus
   rejectionReason: string | null
-  source: 'listee' | 'interakt'
+  source: 'listee' | 'meta' | 'interakt'
   syncedAt: string | null
   createdAt: string | null
 }
@@ -69,7 +69,7 @@ export interface WaPreset {
   key: string
   title: string
   name: string
-  category: 'MARKETING' | 'UTILITY'
+  category: 'MARKETING' | 'UTILITY' | 'AUTHENTICATION'
   forShops: boolean
   event?: string
   header: { format: 'TEXT'; text: string; var?: TemplateVar } | null
@@ -79,17 +79,51 @@ export interface WaPreset {
   buttons: TemplateButton[]
 }
 
+export type WaCategory = 'marketing' | 'utility' | 'authentication'
+
 export interface WaSettings {
   enabled: boolean
-  apiKeySet: boolean
-  webhookSecretSet: boolean
+  /** Order updates and the shop's new-order alert. */
+  autoMessages: boolean
+  tokenSet: boolean
+  appSecretSet: boolean
+  verifyToken: string
+  phoneNumberId: string
+  wabaId: string
+  appId: string
   countryCode: string
   events: Record<string, string>
+  /** ₹ per message before GST, as Meta charges in India. */
+  rates: Record<WaCategory, number>
+  gstPercent: number
+  minBalance: number
+  lowBalanceAlert: number
+  dailyLimit: number
+  shopDailyLimit: number
+  skipAppUsers: boolean
+}
+
+export interface WaWallet {
+  balance: number
+  low: boolean
+  stopped: boolean
+  /** One message, GST included. */
+  prices: Record<WaCategory, number>
+  messagesLeft: Record<WaCategory, number | null>
+  month: {
+    spent: number
+    messages: number
+    free: number
+    byCategory: Record<string, { messages: number; paid: number; spent: number }>
+  }
+  today: { paid: number; limit: number }
+  entries: { amount: number; kind: 'topup' | 'adjust'; note: string | null; by: string | null; at: string | null }[]
 }
 
 export interface WaAdminState {
   settings: WaSettings
   webhookUrl: string
+  wallet: WaWallet
   templates: WaTemplate[]
   events: WaEvent[]
   sources: WaSource[]
@@ -106,6 +140,10 @@ export interface WaMessage {
   error: string | null
   template: string | null
   business: string | null
+  category: string | null
+  /** ₹, GST included; 0 when free. */
+  cost: number
+  billable: boolean | null
   createdAt: string | null
   updatedAt: string | null
 }

@@ -57,7 +57,7 @@ function fromPreset(p: WaPreset): Draft {
   return {
     name: p.name,
     displayName: p.title,
-    category: p.category,
+    category: p.category === 'MARKETING' ? 'MARKETING' : 'UTILITY',
     language: 'en',
     headerFormat: p.header ? 'TEXT' : 'NONE',
     header: p.header?.text ?? '',
@@ -71,7 +71,7 @@ function fromPreset(p: WaPreset): Draft {
 }
 
 /**
- * Make a WhatsApp template and send it to Interakt for Meta's approval. Blanks
+ * Make a WhatsApp template and send it to Meta for approval. Blanks
  * ({{1}}, {{2}}…) are set to fill from the customer, shop or order, or typed by
  * the shop owner when sending. The preview shows it as WhatsApp will.
  */
@@ -207,7 +207,7 @@ export function TemplateEditorSheet({ open, onOpenChange, state, preset, onCreat
                     <SelectItem value="UTILITY">Utility — order updates, alerts</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-small text-text-muted">OTP templates are made in Interakt, then synced here.</p>
+                <p className="text-small text-text-muted">For login codes, use the ready-made “Login code” template.</p>
               </div>
               <div className="space-y-1.5">
                 <Label>Language</Label>
