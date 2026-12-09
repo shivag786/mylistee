@@ -55,6 +55,31 @@ export const storeScope = {
   leave: () => write(null),
 }
 
+/**
+ * Whether this tab has already been browsing listee.org itself (home, the
+ * landing page, other shops). Such a visitor opening a shop — even by a full
+ * page load, like the landing page's shop cards — is not a personal-link visit
+ * and must stay free to move on to other shops.
+ */
+const BROWSED_KEY = 'listee.browsedMarket'
+
+export const marketVisit = {
+  mark: () => {
+    try {
+      sessionStorage.setItem(BROWSED_KEY, '1')
+    } catch {
+      // Private mode: nothing to remember.
+    }
+  },
+  seen: (): boolean => {
+    try {
+      return sessionStorage.getItem(BROWSED_KEY) === '1'
+    } catch {
+      return false
+    }
+  },
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => {

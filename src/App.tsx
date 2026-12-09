@@ -12,6 +12,7 @@ import { PwaDisabledGate } from '@/features/pwa/PwaDisabledGate'
 import { PushRegistrar } from '@/features/notifications/components/PushRegistrar'
 import { Toaster } from '@/components/ui/sonner'
 import { SeoManager } from '@/features/seo/SeoManager'
+import { MarketVisitTracker } from '@/features/store/MarketVisitTracker'
 
 export default function App() {
   return (
@@ -27,6 +28,7 @@ export default function App() {
             <AppRouter />
             {/* After the router so its head tags win over the page's own title. */}
             <SeoManager />
+            <MarketVisitTracker />
             <InstallBanner />
             <PushRegistrar />
           </PwaDisabledGate>
