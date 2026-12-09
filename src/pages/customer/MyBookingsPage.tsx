@@ -2,6 +2,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ChevronRight, Loader2, Users } from 'lucide-react'
 import { bookingService } from '@/features/booking/bookingService'
+import { OrderKindTabs } from '@/features/orders/OrderKindTabs'
 import { STATUS_LABEL, type Booking } from '@/features/booking/bookingTypes'
 import { BookingTicket } from '@/pages/customer/BookTablePage'
 import { toast } from '@/utils/toast'
@@ -26,6 +27,7 @@ export function MyBookingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-6">
+      <OrderKindTabs active="bookings" />
       <h1 className="font-heading text-2xl font-extrabold">My table bookings</h1>
       {isLoading && <Loader2 className="size-6 animate-spin text-primary" />}
       {data && data.length === 0 && (

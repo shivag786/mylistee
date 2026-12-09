@@ -86,15 +86,21 @@ export interface CakeOrder {
   code: string
   number: number
   status: CakeStatus
+  /** design: the six steps · quick: just a photo and/or a note */
+  kind: 'design' | 'quick'
+  /** "1.5 kg Chocolate cake, eggless" or "Cake from your photo, for 10 people" */
+  summary: string
   name: string
   phone?: string
   occasion?: CakeOccasion
   forWhom?: CakeForWhom
   age?: number
   design?: { id?: string; name: string; imageUrl?: string; thumbUrl?: string }
-  flavour: string
-  weight: number
-  serves: string
+  /** Missing on a quick order until the shop fills it in. */
+  flavour?: string
+  weight?: number
+  people?: number
+  serves?: string
   eggless: boolean
   style?: string
   shape?: string
@@ -122,6 +128,8 @@ export interface CakeOrder {
   advanceMethod?: string
   balance: number
   balanceMethod?: string
+  balancePaid?: boolean
+  balancePaidAt?: string
   reason?: string
   finishedPhotoUrl?: string
   finishedThumbUrl?: string
@@ -136,6 +144,8 @@ export interface CakeOrder {
   freeCancelUntil: string
   canCancel: boolean
   payOnline?: boolean
+  /** The balance can be paid online now (before pickup / delivery). */
+  payBalanceOnline?: boolean
   upiId?: string
   business?: { slug: string; name: string; phone: string | null; logoUrl: string | null; address: string | null }
 }

@@ -109,6 +109,8 @@ const ContactPage = lazyPage(() => import('@/pages/marketing/LocalPages'), 'Cont
 const AdminEnquiriesPage = lazyPage(() => import('@/pages/admin/AdminEnquiriesPage'), 'AdminEnquiriesPage')
 const AdminPosterPage = lazyPage(() => import('@/pages/admin/AdminPosterPage'), 'AdminPosterPage')
 const AdminWhatsAppPage = lazyPage(() => import('@/pages/admin/AdminWhatsAppPage'), 'AdminWhatsAppPage')
+const AdminPayoutsPage = lazyPage(() => import('@/pages/admin/AdminPayoutsPage'), 'AdminPayoutsPage')
+const OwnerPayoutsPage = lazyPage(() => import('@/pages/owner/OwnerPayoutsPage'), 'OwnerPayoutsPage')
 
 // Legal pages. Lazy like everything else, but reachable signed-out: payment
 // providers and app stores open these URLs cold.
@@ -337,6 +339,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.whatsapp} element={<OwnerModuleGuard module="whatsapp"><OwnerWhatsAppPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.subscription} element={<SubscriptionPage />} />
             <Route path={ROUTES.owner.personalLink} element={<PersonalLinkPage />} />
+            <Route path={ROUTES.owner.payouts} element={<OwnerPayoutsPage />} />
             <Route path={ROUTES.owner.settings} element={<OwnerSettingsPage />} />
             <Route path={ROUTES.owner.redeem} element={<OwnerModuleGuard module="redeem"><RedeemPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.qr} element={<OwnerModuleGuard module="qr"><QrPage /></OwnerModuleGuard>} />
@@ -388,6 +391,7 @@ export function AppRouter() {
             <Route path={ROUTES.admin.settings} element={<AdminSettingsPage />} />
             <Route path={ROUTES.admin.aiUsage} element={<AdminAiPage />} />
             <Route path={ROUTES.admin.whatsapp} element={<AdminWhatsAppPage />} />
+            <Route path={ROUTES.admin.payouts} element={<AdminPayoutsPage />} />
             <Route path={ROUTES.admin.subscriptions} element={<AdminSubscriptionsPage />} />
             <Route path={ROUTES.admin.vendorHealth} element={<AdminVendorHealthPage />} />
             <Route path={ROUTES.admin.qrScans} element={<AdminQrScansPage />} />

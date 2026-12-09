@@ -6,9 +6,10 @@ import { ROUTES } from '@/constants/routes'
 import { cakeService } from '@/features/cakes/cakeService'
 import { CakeArt } from '@/features/cakes/CakeArt'
 import { CakeImg } from '@/features/cakes/CakeImg'
-import { inr, kg } from '@/features/cakes/cakePrice'
+import { cakeLine, inr } from '@/features/cakes/cakePrice'
 import { CAKE_STATUS, type CakeOrder } from '@/features/cakes/cakeTypes'
 import { loadRazorpay } from '@/features/payments/razorpay'
+import { OrderKindTabs } from '@/features/orders/OrderKindTabs'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 
@@ -20,6 +21,7 @@ export function MyCakeOrdersPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-6">
+      <OrderKindTabs active="cakes" />
       <h1 className="font-heading text-2xl font-extrabold">My cake orders</h1>
       {isLoading && <Loader2 className="size-6 animate-spin text-pink-600" />}
       {data && data.length === 0 && (
@@ -56,7 +58,7 @@ function List({ title, items, dim }: { title: string; items: CakeOrder[]; dim?: 
             <Thumb o={o} className="size-16 shrink-0 rounded-2xl" />
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold">{o.business?.name}</p>
-              <p className="truncate text-small text-text-secondary">{kg(o.weight)} {o.flavour} · {o.when}</p>
+              <p className="truncate text-small text-text-secondary">{cakeLine(o)} · {o.when}</p>
               <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${CAKE_STATUS[o.status].tone}`}>{statusText(o)}</span>
             </div>
             <ChevronRight className="size-5 text-text-muted" />
@@ -96,8 +98,8 @@ export function CakeOrderPage() {
   const err = (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.')
 
   const pay = useMutation({
-    mutationFn: async () => {
-      const { checkout } = await cakeService.pay(id)
+    mutationFn: async (part: 'advance' | 'balance') => {
+      const { checkout } = await cakeService.pay(id, part)
       const Razorpay = await loadRazorpay()
       const r = await new Promise<{ razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }>((resolve, reject) => {
         const rz = new Razorpay({
@@ -117,9 +119,9 @@ export function CakeOrderPage() {
       })
       return cakeService.verify(id, { razorpayOrderId: r.razorpay_order_id, razorpayPaymentId: r.razorpay_payment_id, razorpaySignature: r.razorpay_signature })
     },
-    onSuccess: (o) => {
+    onSuccess: (o, part) => {
       set(o)
-      toast.success('Advance paid — your cake is booked!')
+      toast.success(part === 'balance' ? 'All paid — just pick up your cake!' : 'Advance paid — your cake is booked!')
     },
     onError: (e) => (e instanceof Error && e.message === 'dismissed' ? toast.info('Payment not finished.') : err(e)),
   })
@@ -184,13 +186,13 @@ export function CakeOrderPage() {
         <section className="rounded-3xl bg-amber-50 p-4 ring-1 ring-amber-200">
           <p className="font-heading text-lg font-extrabold text-amber-950">The shop accepted your cake 🎉</p>
           <p className="mt-1 text-amber-900">
-            Price {inr(o.total)}{o.priceChanged ? ` (you saw about ${inr(o.estimate)})` : ''}.{' '}
+            Price {inr(o.total)}{o.priceChanged && o.estimate > 0 ? ` (you saw about ${inr(o.estimate)})` : ''}.{' '}
             {o.advanceStatus === 'due' ? `Pay ${inr(o.advanceAmount)} advance to book it.` : 'Tap to confirm your order.'}
           </p>
           {o.reason && <p className="mt-1 text-caption text-amber-900">Shop says: “{o.reason}”</p>}
           {o.advanceStatus === 'due' ? (
             o.payOnline ? (
-              <button type="button" onClick={() => pay.mutate()} disabled={pay.isPending} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-pink-700 font-bold text-white disabled:opacity-60">
+              <button type="button" onClick={() => pay.mutate('advance')} disabled={pay.isPending} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-pink-700 font-bold text-white disabled:opacity-60">
                 {pay.isPending && <Loader2 className="size-4 animate-spin" />} Pay {inr(o.advanceAmount)} advance
               </button>
             ) : (
@@ -212,6 +214,20 @@ export function CakeOrderPage() {
               Confirm at {inr(o.total)}
             </button>
           )}
+        </section>
+      )}
+
+      {/* What is left, paid before pickup so the counter is quick */}
+      {o.payBalanceOnline && (
+        <section className="rounded-3xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+          <p className="font-heading text-lg font-extrabold text-emerald-950">Pay the rest now, skip the wait</p>
+          <p className="mt-1 text-emerald-900">
+            {inr(o.balance)} left{o.advanceStatus === 'paid' ? ` after your ${inr(o.advanceAmount)} advance` : ''}. Pay it here and just {o.fulfilment === 'pickup' ? 'pick up' : 'receive'} your cake.
+          </p>
+          <button type="button" onClick={() => pay.mutate('balance')} disabled={pay.isPending} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-emerald-700 font-bold text-white disabled:opacity-60">
+            {pay.isPending && <Loader2 className="size-4 animate-spin" />} Pay {inr(o.balance)}
+          </button>
+          <p className="mt-2 text-center text-small text-emerald-900">Or pay at the shop as usual.</p>
         </section>
       )}
 
@@ -247,7 +263,7 @@ export function CakeOrderPage() {
           <Thumb o={o} className="size-24 shrink-0 rounded-2xl" />
           <div className="min-w-0">
             <p className="font-heading font-extrabold">{o.design?.name ?? 'Custom cake'}</p>
-            <p className="text-caption text-text-secondary">{kg(o.weight)} {o.flavour}{o.eggless ? ' · Eggless' : ''} · serves {o.serves}</p>
+            <p className="text-caption text-text-secondary">{cakeLine(o)}{o.eggless ? ' · Eggless' : ''}{o.serves ? ` · serves ${o.serves}` : ''}</p>
             <p className="text-caption text-text-secondary">{[o.style, o.shape].filter(Boolean).join(' · ')}</p>
             {o.message && <p className="mt-1 font-semibold">“{o.message}”</p>}
           </div>
@@ -272,7 +288,8 @@ export function CakeOrderPage() {
         )}
         <div className="mt-2 flex justify-between border-t border-black/10 pt-2 font-extrabold"><span>Total</span><span>{inr(o.total)}</span></div>
         {o.advanceStatus === 'paid' && <div className="flex justify-between text-caption text-emerald-700"><span>Advance paid</span><span>− {inr(o.advanceAmount)}</span></div>}
-        {['confirmed', 'making', 'ready'].includes(o.status) && <div className="flex justify-between font-bold"><span>To pay at {o.fulfilment === 'pickup' ? 'pickup' : 'delivery'}</span><span>{inr(o.balance)}</span></div>}
+        {o.balancePaid && o.balanceMethod !== 'refunded' && <div className="flex justify-between font-bold text-emerald-700"><span>Balance paid online</span><span>✓</span></div>}
+        {['confirmed', 'making', 'ready'].includes(o.status) && !o.balancePaid && <div className="flex justify-between font-bold"><span>To pay at {o.fulfilment === 'pickup' ? 'pickup' : 'delivery'}</span><span>{inr(o.balance)}</span></div>}
         {o.advanceStatus === 'refunded' && <p className="mt-2 text-caption text-emerald-700">Your advance is being refunded.</p>}
         {o.advanceStatus === 'return' && <p className="mt-2 text-caption text-emerald-700">The shop will give back your advance.</p>}
         {o.advanceStatus === 'kept' && <p className="mt-2 text-caption text-text-secondary">Cancelled late, so the advance stays with the shop.</p>}

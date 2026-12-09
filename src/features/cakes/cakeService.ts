@@ -2,12 +2,15 @@ import { apiClient } from '@/services/apiClient'
 import type { CakeDesign, CakeForWhom, CakeFulfilment, CakeOccasion, CakeOrder, CakeOrderList, CakePage, CakeSettings, RazorpaySession } from './cakeTypes'
 
 export interface CakeOrderInput {
+  /** quick: just photos and/or a note — the shop sends the price */
+  mode?: 'design' | 'quick'
+  people?: number | null
   designId?: string | null
   occasion?: CakeOccasion | null
   forWhom?: CakeForWhom | null
   age?: number | null
-  flavour: string
-  weight: number
+  flavour?: string
+  weight?: number
   eggless: boolean
   style?: string | null
   shape?: string | null
@@ -41,6 +44,8 @@ function orderForm(i: CakeOrderInput): FormData {
   const put = (k: string, v: string | number | null | undefined) => {
     if (v !== null && v !== undefined && v !== '') f.append(k, String(v))
   }
+  put('mode', i.mode)
+  put('people', i.people)
   put('designId', i.designId)
   put('occasion', i.occasion)
   put('forWhom', i.forWhom)
@@ -88,7 +93,8 @@ export const cakeService = {
   create: (slug: string, input: CakeOrderInput) => apiClient.post<CakeOrder>(`businesses/${slug}/cake-orders`, orderForm(input)),
   mine: () => apiClient.get<CakeOrder[]>('cake-orders'),
   one: (id: string) => apiClient.get<CakeOrder>(`cake-orders/${id}`),
-  pay: (id: string) => apiClient.post<{ checkout: RazorpaySession }>(`cake-orders/${id}/pay`),
+  pay: (id: string, part: 'advance' | 'balance' = 'advance') =>
+    apiClient.post<{ checkout: RazorpaySession }>(`cake-orders/${id}/pay`, { part }),
   verify: (id: string, body: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }) =>
     apiClient.post<CakeOrder>(`cake-orders/${id}/verify`, body),
   confirm: (id: string) => apiClient.post<CakeOrder>(`cake-orders/${id}/confirm`),
@@ -105,7 +111,7 @@ export const cakeService = {
   deleteDesign: (id: string) => apiClient.delete<null>(`business/cakes/designs/${id}`),
   orders: (tab: string) => apiClient.get<CakeOrderList>('business/cake-orders', { query: { tab } }),
   order: (id: string) => apiClient.get<CakeOrder>(`business/cake-orders/${id}`),
-  act: (id: string, action: string, extra: { price?: number; reason?: string; method?: string } = {}) =>
+  act: (id: string, action: string, extra: { price?: number; reason?: string; method?: string; flavour?: string; weight?: number } = {}) =>
     apiClient.patch<CakeOrder>(`business/cake-orders/${id}`, { action, ...extra }),
   photo: (id: string, photo: File) => {
     const f = new FormData()

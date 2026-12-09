@@ -30,6 +30,7 @@ import {
   UserCog,
   Wallet,
   TriangleAlert,
+  Landmark,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -125,6 +126,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.staff, label: 'Staff', shortLabel: 'Staff', icon: UserCog, group: 'Account' },
   { to: ROUTES.owner.settings, label: 'Settings', shortLabel: 'Settings', icon: Settings, group: 'Account' },
   { to: ROUTES.owner.subscription, label: 'Plan & billing', shortLabel: 'Plan', icon: CreditCard, group: 'Account' },
+  { to: ROUTES.owner.payouts, label: 'Bank & payouts', shortLabel: 'Bank', icon: Landmark, group: 'Account' },
 ]
 
 /** Items under their headings, keeping the order above; empty headings dropped. */

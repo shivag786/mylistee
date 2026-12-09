@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, Check, ChevronRight, Loader2, Minus, Plus } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronRight, Loader2, Minus, Plus, Sparkles } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { SignInDialog } from '@/features/auth/components/SignInDialog'
@@ -18,8 +18,11 @@ import { CAKE_FOR_WHOM, CAKE_OCCASIONS, type CakeDesign, type CakeForWhom, type 
 const STEPS = ['Occasion', 'Design', 'Flavour & size', 'Message', 'Date', 'Check'] as const
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+const PEOPLE = [5, 10, 15, 20, 30, 50]
+
 /**
- * Design your own cake, in six short steps. Only flavour, size and the day are
+ * Two ways in. Quick: send a photo and/or a note, the day, pickup or delivery
+ * — the shop sends the price. Or design your own cake, in six short steps. Only flavour, size and the day are
  * needed — every other step can be skipped — and the price updates with every
  * tap. The shop accepts (and may adjust the price) before any money is paid.
  */
@@ -31,6 +34,8 @@ export function CakeBuilderPage() {
   const s = page.data?.settings ?? null
   const designs = page.data?.designs ?? []
 
+  const [mode, setMode] = useState<'choose' | 'quick' | 'design'>('choose')
+  const [people, setPeople] = useState<number | null>(null)
   const [step, setStep] = useState(0)
   const [occasion, setOccasion] = useState<CakeOccasion | null>(null)
   const [forWhom, setForWhom] = useState<CakeForWhom | null>(null)
@@ -90,7 +95,8 @@ export function CakeBuilderPage() {
 
   // Days the customer can pick, and the slots still possible on the chosen day.
   const now = Date.now()
-  const leadMs = (priced?.leadHours ?? 24) * 3600_000
+  const leadHours = mode === 'quick' ? s?.leadHours ?? 24 : priced?.leadHours ?? 24
+  const leadMs = leadHours * 3600_000
   const slotsFor = (day: string) => {
     if (!s) return []
     const list = fulfilment === 'midnight' ? [s.midnightSlot] : s.slots
@@ -101,11 +107,26 @@ export function CakeBuilderPage() {
     // A change of style or delivery can make the picked day or time too soon.
     if (date && !days.find((d) => d.date === date)?.possible) setDate(null)
     if (date && slot && !slotsFor(date).find((x) => x.slot === slot)?.ok) setSlot(null)
-  }, [priced?.leadHours, fulfilment]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [leadHours, fulfilment]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = useMutation({
     mutationFn: () =>
-      cakeService.create(slug, {
+      mode === 'quick'
+        ? cakeService.create(slug, {
+            mode: 'quick',
+            people,
+            eggless: eggless && !!s?.eggless,
+            extras: [],
+            note,
+            fulfilment,
+            address,
+            date: date!,
+            slot: slot!,
+            name,
+            phone,
+            photos,
+          })
+        : cakeService.create(slug, {
         designId: designId && designId !== 'own' ? designId : null,
         occasion,
         forWhom,
@@ -144,6 +165,21 @@ export function CakeBuilderPage() {
     if (at === 4 && fulfilment !== 'pickup' && address.trim().length < 8) return 'Add the full delivery address'
     if (at === 5 && (name.trim().length < 2 || phone.replace(/\D/g, '').length < 10)) return 'Enter your name and a 10-digit mobile number'
     return null
+  }
+
+  function quickProblem(): string | null {
+    if (photos.length === 0 && note.trim().length < 3) return 'Add a photo of the cake or write what you want'
+    if (!date || !slot) return 'Pick a day and a time'
+    if (fulfilment !== 'pickup' && address.trim().length < 8) return 'Add the full delivery address'
+    if (name.trim().length < 2 || phone.replace(/\D/g, '').length < 10) return 'Enter your name and a 10-digit mobile number'
+    return null
+  }
+
+  function sendQuick() {
+    const p = quickProblem()
+    if (p) return toast.error(p)
+    if (!isAuthenticated) return setSignIn(true)
+    send.mutate()
   }
 
   function next() {
@@ -185,6 +221,196 @@ export function CakeBuilderPage() {
     )
   }
 
+  const whenCards = (
+    <>
+      <Card title="Pickup or delivery">
+        <div className="grid grid-cols-3 gap-2">
+          {([
+            ['pickup', 'Pickup', s.pickup, 'Free'],
+            ['delivery', 'Delivery', s.delivery, `+${inr(s.deliveryFee)}`],
+            ['midnight', 'Midnight', s.midnight, `+${inr(s.midnightFee)}`],
+          ] as const)
+            .filter(([, , on]) => on)
+            .map(([v, label, , fee]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setFulfilment(v)}
+                className={`rounded-2xl p-3 text-center transition ${fulfilment === v ? 'bg-pink-700 text-white' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+              >
+                <span className="block font-bold">{label}</span>
+                <span className={`text-small ${fulfilment === v ? 'text-white/85' : 'text-text-secondary'}`}>{fee}</span>
+              </button>
+            ))}
+        </div>
+        {fulfilment !== 'pickup' && (
+          <textarea
+            value={address}
+            onChange={(e) => setAddress(e.target.value.slice(0, 400))}
+            rows={2}
+            placeholder="House no., street, area, landmark"
+            className="mt-3 w-full rounded-2xl border border-black/10 bg-white px-4 py-3 outline-none focus:border-pink-500"
+          />
+        )}
+      </Card>
+      <Card title="Which day?" hint={`This cake needs about ${leadHours} hours to make.`}>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+          {days.map((d) => {
+            const dt = new Date(`${d.date}T00:00:00`)
+            const on = d.date === date
+            return (
+              <button
+                key={d.date}
+                type="button"
+                disabled={!d.possible}
+                onClick={() => {
+                  setDate(d.date)
+                  setSlot(null)
+                }}
+                className={`flex w-16 shrink-0 flex-col items-center rounded-2xl py-2 transition disabled:opacity-40 ${on ? 'bg-pink-700 text-white shadow-lg' : 'bg-[#FEF8EA]'}`}
+              >
+                <span className="text-[11px] font-semibold uppercase opacity-80">
+                  {d.date === ymd(new Date()) ? 'Today' : dt.toLocaleDateString('en-IN', { weekday: 'short' })}
+                </span>
+                <span className="text-xl font-extrabold">{dt.getDate()}</span>
+                <span className="text-[10px] font-semibold">{d.state === 'full' ? 'Full' : d.state === 'closed' ? 'Closed' : dt.toLocaleDateString('en-IN', { month: 'short' })}</span>
+              </button>
+            )
+          })}
+        </div>
+      </Card>
+      {date && (
+        <Card title={fulfilment === 'pickup' ? 'Pickup time' : 'Delivery time'}>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {slotsFor(date).map(({ slot: sl, ok }) => (
+              <button
+                key={sl}
+                type="button"
+                disabled={!ok}
+                onClick={() => setSlot(sl)}
+                className={`rounded-2xl px-3 py-3 font-bold transition disabled:opacity-35 ${slot === sl ? 'bg-pink-700 text-white' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+              >
+                {slotLabel(sl)}
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+    </>
+  )
+
+  const detailsCard = (
+    <Card title="Your details">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="rounded-2xl border border-black/10 bg-white px-4 py-3 outline-none focus:border-pink-500" />
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Mobile number" className="rounded-2xl border border-black/10 bg-white px-4 py-3 outline-none focus:border-pink-500" />
+      </div>
+    </Card>
+  )
+
+  const signInDialog = (
+    <SignInDialog open={signIn} onOpenChange={setSignIn} reason="Sign in to send your cake order — it takes a few seconds." onSignedIn={() => setSignIn(false)} />
+  )
+
+  if (mode !== 'design') {
+    const quick = mode === 'quick'
+    return (
+      <div className="min-h-dvh bg-gradient-to-b from-pink-50 via-background to-background pb-36">
+        <header className="sticky top-0 z-30 border-b border-black/5 bg-white/90 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+            <button type="button" onClick={() => (quick ? setMode('choose') : navigate(-1))} className="grid size-11 place-items-center rounded-full hover:bg-black/5" aria-label="Back">
+              <ArrowLeft className="size-5" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-small text-text-secondary">Custom cake · {page.data.business.name}</p>
+              <h1 className="truncate font-heading text-lg font-extrabold">{quick ? 'Photo + note' : 'Order a cake'}</h1>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-3xl space-y-4 px-4 pt-4">
+          {!quick ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setMode('quick')}
+                className="flex w-full items-center gap-4 rounded-3xl bg-gradient-to-br from-pink-600 to-fuchsia-600 p-5 text-left text-white shadow-lg shadow-pink-500/25 transition hover:scale-[1.01]"
+              >
+                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/20"><Camera className="size-7" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-heading text-xl font-extrabold">Send a photo, write a note</span>
+                  <span className="block text-white/90">Quickest. Show the cake you want — the shop sends you the price.</span>
+                </span>
+                <ChevronRight className="size-6 shrink-0" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('design')}
+                className="flex w-full items-center gap-4 rounded-3xl bg-white p-5 text-left shadow-sm ring-1 ring-black/5 transition hover:scale-[1.01]"
+              >
+                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-pink-50 text-pink-700"><Sparkles className="size-7" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-heading text-xl font-extrabold">Design it step by step</span>
+                  <span className="block text-text-secondary">Pick the design, flavour, size and message — see the price as you go.</span>
+                </span>
+                <ChevronRight className="size-6 shrink-0 text-text-muted" />
+              </button>
+            </>
+          ) : (
+            <>
+              <Card title="Photos of the cake you want" hint="Up to 3 — a screenshot from Instagram works too.">
+                <PhotoSlots files={photos} onChange={setPhotos} max={3} />
+              </Card>
+              <Card title="Tell the shop" hint="Flavour, size, colours, what to write — anything you know.">
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value.slice(0, 1000))}
+                  rows={3}
+                  placeholder="Chocolate, 1 kg, pink and white, “Happy Birthday Riya”"
+                  className="w-full rounded-2xl border border-black/10 bg-white px-4 py-3 outline-none focus:border-pink-500"
+                />
+              </Card>
+              <Card title="How many people?" hint="Optional — helps the shop pick the size.">
+                <Chips options={PEOPLE.map((n) => ({ value: String(n), label: `${n}` }))} value={people ? String(people) : null} onChange={(v) => setPeople(v ? Number(v) : null)} />
+                {s.eggless && (
+                  <label className="mt-3 flex min-h-11 items-center gap-3 font-semibold">
+                    <input type="checkbox" checked={eggless} onChange={(e) => setEggless(e.target.checked)} className="size-5 accent-pink-700" /> Eggless
+                  </label>
+                )}
+              </Card>
+              {whenCards}
+              {detailsCard}
+              <p className="rounded-2xl bg-amber-50 p-3 text-caption text-amber-900">
+                The shop looks at your photo and note, then sends the price.{' '}
+                {s.advanceMode !== 'none' ? `You pay ${s.advanceMode === 'full' ? 'the full amount' : 'an advance'} only after you agree.` : 'You pay when you get the cake.'}
+              </p>
+            </>
+          )}
+        </main>
+
+        {quick && (
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-white/95 backdrop-blur-xl">
+            <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-small text-text-secondary">Price</p>
+                <p className="font-extrabold">From the shop</p>
+              </div>
+              <button
+                type="button"
+                onClick={sendQuick}
+                disabled={send.isPending}
+                className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 px-6 font-bold text-white shadow-lg shadow-pink-500/30 disabled:opacity-60"
+              >
+                {send.isPending && <Loader2 className="size-4 animate-spin" />} Send to shop
+              </button>
+            </div>
+          </div>
+        )}
+        {signInDialog}
+      </div>
+    )
+  }
+
   const occasionDesigns = occasion && !showAll ? designs.filter((d) => d.occasions.includes(occasion) || (occasion === 'kids' && d.occasions.includes('birthday'))) : designs
   const shown = (occasionDesigns.length ? occasionDesigns : designs).filter((d) => !forWhom || showAll || d.forWhom.length === 0 || d.forWhom.includes(forWhom) || d.forWhom.includes('anyone'))
   const total = priced?.total ?? 0
@@ -196,7 +422,7 @@ export function CakeBuilderPage() {
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <button
             type="button"
-            onClick={() => (step > 0 ? setStep(step - 1) : navigate(-1))}
+            onClick={() => (step > 0 ? setStep(step - 1) : setMode('choose'))}
             className="grid size-11 place-items-center rounded-full hover:bg-black/5"
             aria-label="Back"
           >
@@ -443,83 +669,7 @@ export function CakeBuilderPage() {
               </>
             )}
 
-            {step === 4 && (
-              <>
-                <Card title="Pickup or delivery">
-                  <div className="grid grid-cols-3 gap-2">
-                    {([
-                      ['pickup', 'Pickup', s.pickup, 'Free'],
-                      ['delivery', 'Delivery', s.delivery, `+${inr(s.deliveryFee)}`],
-                      ['midnight', 'Midnight', s.midnight, `+${inr(s.midnightFee)}`],
-                    ] as const)
-                      .filter(([, , on]) => on)
-                      .map(([v, label, , fee]) => (
-                        <button
-                          key={v}
-                          type="button"
-                          onClick={() => setFulfilment(v)}
-                          className={`rounded-2xl p-3 text-center transition ${fulfilment === v ? 'bg-pink-700 text-white' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
-                        >
-                          <span className="block font-bold">{label}</span>
-                          <span className={`text-small ${fulfilment === v ? 'text-white/85' : 'text-text-secondary'}`}>{fee}</span>
-                        </button>
-                      ))}
-                  </div>
-                  {fulfilment !== 'pickup' && (
-                    <textarea
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value.slice(0, 400))}
-                      rows={2}
-                      placeholder="House no., street, area, landmark"
-                      className="mt-3 w-full rounded-2xl border border-black/10 bg-white px-4 py-3 outline-none focus:border-pink-500"
-                    />
-                  )}
-                </Card>
-                <Card title="Which day?" hint={`This cake needs about ${priced?.leadHours ?? 24} hours to make.`}>
-                  <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-                    {days.map((d) => {
-                      const dt = new Date(`${d.date}T00:00:00`)
-                      const on = d.date === date
-                      return (
-                        <button
-                          key={d.date}
-                          type="button"
-                          disabled={!d.possible}
-                          onClick={() => {
-                            setDate(d.date)
-                            setSlot(null)
-                          }}
-                          className={`flex w-16 shrink-0 flex-col items-center rounded-2xl py-2 transition disabled:opacity-40 ${on ? 'bg-pink-700 text-white shadow-lg' : 'bg-[#FEF8EA]'}`}
-                        >
-                          <span className="text-[11px] font-semibold uppercase opacity-80">
-                            {d.date === ymd(new Date()) ? 'Today' : dt.toLocaleDateString('en-IN', { weekday: 'short' })}
-                          </span>
-                          <span className="text-xl font-extrabold">{dt.getDate()}</span>
-                          <span className="text-[10px] font-semibold">{d.state === 'full' ? 'Full' : d.state === 'closed' ? 'Closed' : dt.toLocaleDateString('en-IN', { month: 'short' })}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </Card>
-                {date && (
-                  <Card title={fulfilment === 'pickup' ? 'Pickup time' : 'Delivery time'}>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {slotsFor(date).map(({ slot: sl, ok }) => (
-                        <button
-                          key={sl}
-                          type="button"
-                          disabled={!ok}
-                          onClick={() => setSlot(sl)}
-                          className={`rounded-2xl px-3 py-3 font-bold transition disabled:opacity-35 ${slot === sl ? 'bg-pink-700 text-white' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
-                        >
-                          {slotLabel(sl)}
-                        </button>
-                      ))}
-                    </div>
-                  </Card>
-                )}
-              </>
-            )}
+            {step === 4 && whenCards}
 
             {step === 5 && (
               <>
@@ -548,12 +698,7 @@ export function CakeBuilderPage() {
                     {s.cancelHours > 0 && ` Free cancellation until ${s.cancelHours} h before.`}
                   </p>
                 </Card>
-                <Card title="Your details">
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="rounded-2xl border border-black/10 bg-white px-4 py-3 outline-none focus:border-pink-500" />
-                    <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Mobile number" className="rounded-2xl border border-black/10 bg-white px-4 py-3 outline-none focus:border-pink-500" />
-                  </div>
-                </Card>
+                {detailsCard}
               </>
             )}
           </motion.div>
@@ -584,7 +729,7 @@ export function CakeBuilderPage() {
         </div>
       </div>
 
-      <SignInDialog open={signIn} onOpenChange={setSignIn} reason="Sign in to send your cake order — it takes a few seconds." onSignedIn={() => setSignIn(false)} />
+      {signInDialog}
     </div>
   )
 }

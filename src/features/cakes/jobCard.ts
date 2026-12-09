@@ -7,8 +7,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export function jobCardHtml(orders: CakeOrder[], shop: string): string {
   const card = (o: CakeOrder) => {
     const rows = [
-      ['WEIGHT', kg(o.weight).toUpperCase()],
-      ['FLAVOUR', o.flavour.toUpperCase()],
+      ['WEIGHT', o.weight ? kg(o.weight).toUpperCase() : o.people ? `FOR ${o.people} PEOPLE` : 'SEE PHOTO / NOTE'],
+      ['FLAVOUR', (o.flavour ?? 'SEE PHOTO / NOTE').toUpperCase()],
       ['STYLE', (o.style ?? '—').toUpperCase()],
       ['SHAPE', (o.shape ?? '—').toUpperCase()],
       ['DESIGN', (o.design?.name ?? '—').toUpperCase()],

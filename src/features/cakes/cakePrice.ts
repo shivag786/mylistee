@@ -12,6 +12,9 @@ export interface CakeChoice {
 
 export const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
 export const kg = (w: number) => `${Number(w.toFixed(2))} kg`
+/** "1.5 kg Chocolate", or for a quick order the shop has not filled in, its summary. */
+export const cakeLine = (o: { weight?: number; flavour?: string; summary: string }) =>
+  o.weight && o.flavour ? `${kg(o.weight)} ${o.flavour}` : o.summary
 /** About 8–10 slices a kilo. */
 export const serves = (w: number) => `${Math.max(2, Math.round(w * 8))}–${Math.max(3, Math.round(w * 10))} people`
 

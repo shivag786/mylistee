@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { Stagger, StaggerItem } from '@/components/motion/Stagger'
 import { OrderHistoryCard } from '@/features/orders/OrderHistoryCard'
+import { OrderKindTabs } from '@/features/orders/OrderKindTabs'
 import { useCustomerOrders } from '@/features/orders/useCustomerOrders'
 import { ROUTES } from '@/constants/routes'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -56,6 +57,7 @@ export function OrdersHistoryPage() {
 
   return (
     <div className="space-y-5">
+      <OrderKindTabs active="orders" />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-title font-bold text-foreground">My orders</h1>

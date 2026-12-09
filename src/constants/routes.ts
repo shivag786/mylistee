@@ -93,6 +93,8 @@ export const ROUTES = {
     whatsapp: '/business/whatsapp',
     subscription: '/business/subscription',
     personalLink: '/business/personal-link',
+    /** The shop's bank account for direct payouts (Razorpay Route). */
+    payouts: '/business/payouts',
     settings: '/business/settings',
   },
 
@@ -128,6 +130,8 @@ export const ROUTES = {
     settings: '/admin/settings',
     aiUsage: '/admin/ai',
     whatsapp: '/admin/whatsapp',
+    /** Shop payouts (Razorpay Route). */
+    payouts: '/admin/payouts',
     cms: '/admin/cms',
     fraud: '/admin/fraud',
     auditLogs: '/admin/audit-logs',

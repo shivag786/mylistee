@@ -14,7 +14,7 @@ import { CakeArt } from '@/features/cakes/CakeArt'
 import { CakeImg } from '@/features/cakes/CakeImg'
 import { PhotoSlots } from '@/features/cakes/PhotoSlots'
 import { printJobCards } from '@/features/cakes/jobCard'
-import { inr, kg, slotLabel } from '@/features/cakes/cakePrice'
+import { cakeLine, inr, kg, slotLabel } from '@/features/cakes/cakePrice'
 import { CAKE_FOR_WHOM, CAKE_OCCASIONS, CAKE_STATUS, type CakeDesign, type CakeItem, type CakeOrder, type CakeSettings, type CakeStyle } from '@/features/cakes/cakeTypes'
 
 const err = (e: unknown) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.')
@@ -187,7 +187,7 @@ function OrderRow({ o, onOpen }: { o: CakeOrder; onOpen: () => void }) {
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-caption font-bold text-pink-800">{o.when}</p>
-        <p className="truncate font-semibold">{kg(o.weight)} {o.flavour}{o.eggless ? ' · Eggless' : ''}</p>
+        <p className="truncate font-semibold">{cakeLine(o)}{o.eggless ? ' · Eggless' : ''}</p>
         <p className="truncate text-small text-text-secondary">{o.code} · {o.name}{o.message ? ` · “${o.message}”` : ''}</p>
       </div>
       <div className="shrink-0 text-right">
@@ -201,10 +201,18 @@ function OrderRow({ o, onOpen }: { o: CakeOrder; onOpen: () => void }) {
 
 function RequestCard({ o, onOpen, onDone }: { o: CakeOrder; onOpen: () => void; onDone: () => void }) {
   const [price, setPrice] = useState<number>(Math.round(o.estimate))
+  const [flavour, setFlavour] = useState('')
+  const [weight, setWeight] = useState('')
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
+  const quick = o.kind === 'quick'
   const act = useMutation({
-    mutationFn: (v: { action: string; price?: number; reason?: string }) => cakeService.act(o.id, v.action, { price: v.price, reason: v.reason }),
+    mutationFn: (v: { action: string; price?: number; reason?: string }) =>
+      cakeService.act(o.id, v.action, {
+        price: v.price,
+        reason: v.reason,
+        ...(quick && v.action === 'accept' ? { flavour: flavour.trim() || undefined, weight: Number(weight) > 0 ? Number(weight) : undefined } : {}),
+      }),
     onSuccess: (r) => {
       toast.success(r.status === 'declined' ? 'Declined — the customer is told.' : r.advanceStatus === 'due' ? `Accepted. The customer pays the ${inr(r.advanceAmount)} advance next.` : 'Accepted.')
       onDone()
@@ -217,14 +225,25 @@ function RequestCard({ o, onOpen, onDone }: { o: CakeOrder; onOpen: () => void; 
         <Thumb o={o} className="size-20 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">
           <p className="text-caption font-bold text-pink-800">{o.when} · {o.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'}</p>
-          <p className="font-semibold">{kg(o.weight)} {o.flavour}{o.eggless ? ' · Eggless' : ''}</p>
+          <p className="font-semibold">{cakeLine(o)}{o.eggless ? ' · Eggless' : ''}</p>
           <p className="text-small text-text-secondary">{[o.style, o.shape, o.design?.name].filter(Boolean).join(' · ')}</p>
           <p className="text-small text-text-secondary">{o.name} · {o.code}{o.photos.length ? ` · ${o.photos.length} photo${o.photos.length > 1 ? 's' : ''}` : ''}</p>
         </div>
       </button>
       {o.needsQuote ? (
         <div className="space-y-2 rounded-xl bg-amber-50 p-2.5">
-          <p className="text-small text-amber-900">Their own design — your rates make it {inr(o.estimate)}. Set your price:</p>
+          {quick ? (
+            <>
+              <p className="text-small text-amber-900"><b>Photo + note order.</b> Look at the photo{o.photos.length > 1 ? 's' : ''} and note{o.people ? `, for ${o.people} people` : ''} — then set your price:</p>
+              {o.note && <p className="rounded-lg bg-white p-2 text-small">“{o.note}”</p>}
+              <div className="flex gap-2">
+                <input value={flavour} onChange={(e) => setFlavour(e.target.value.slice(0, 60))} placeholder="Flavour (optional)" className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-3" />
+                <input value={weight} onChange={(e) => setWeight(e.target.value)} inputMode="decimal" placeholder="kg" className="h-11 w-20 rounded-xl border border-border bg-white text-center" />
+              </div>
+            </>
+          ) : (
+            <p className="text-small text-amber-900">Their own design — your rates make it {inr(o.estimate)}. Set your price:</p>
+          )}
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Less" onClick={() => setPrice((p) => Math.max(1, p - 50))} className="grid size-11 place-items-center rounded-full bg-white ring-1 ring-border"><Minus className="size-4" /></button>
             <input type="number" value={price} onChange={(e) => setPrice(Number(e.target.value) || 0)} className="h-11 w-28 rounded-xl border border-border bg-white text-center text-lg font-bold" />
@@ -331,8 +350,8 @@ function OrderSheet({ id, onClose, onChange, shopName }: { id: string | null; on
 
             <div className="grid grid-cols-2 gap-2 text-caption">
               {[
-                ['Weight', `${kg(o.weight)} · ${o.serves}`],
-                ['Flavour', o.flavour],
+                ['Weight', o.weight ? `${kg(o.weight)} · ${o.serves}` : o.people ? `For ${o.people} people · you decide` : 'You decide'],
+                ['Flavour', o.flavour ?? 'See photo / note'],
                 ['Egg', o.eggless ? 'Eggless' : 'With egg'],
                 ['Style', o.style ?? '—'],
                 ['Shape', o.shape ?? '—'],
@@ -367,7 +386,8 @@ function OrderSheet({ id, onClose, onChange, shopName }: { id: string | null; on
               {o.breakdown.map((l) => <div key={l.label} className="flex justify-between"><span className="text-text-secondary">{l.label}</span><span>{inr(l.amount)}</span></div>)}
               <div className="mt-1 flex justify-between border-t border-border pt-1 font-bold"><span>Total{o.price !== undefined && o.price !== o.estimate ? ' (your price)' : ''}</span><span>{inr(o.total)}</span></div>
               {o.advanceAmount > 0 && <div className="flex justify-between"><span>Advance {o.advanceStatus === 'paid' ? `paid (${o.advanceMethod})` : o.advanceStatus}</span><span>{inr(o.advanceAmount)}</span></div>}
-              {!['completed', 'declined', 'cancelled'].includes(o.status) && <div className="flex justify-between font-bold text-pink-800"><span>To collect</span><span>{inr(o.balance)}</span></div>}
+              {o.balancePaid && o.balanceMethod !== 'refunded' && <div className="flex justify-between font-bold text-emerald-700"><span>Balance paid online</span><span>✓</span></div>}
+              {!['completed', 'declined', 'cancelled'].includes(o.status) && !o.balancePaid && <div className="flex justify-between font-bold text-pink-800"><span>To collect</span><span>{inr(o.balance)}</span></div>}
             </div>
 
             {/* What to do next */}
