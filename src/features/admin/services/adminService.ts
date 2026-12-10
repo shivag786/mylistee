@@ -120,6 +120,7 @@ export const adminService = {
   featureBusiness: (id: string) => apiClient.patch<AdminBusiness>(`admin/businesses/${id}/feature`),
   toggleOnlinePay: (id: string) => apiClient.patch<AdminBusiness>(`admin/businesses/${id}/online-pay`),
   toggleOrdering: (id: string) => apiClient.patch<AdminBusiness>(`admin/businesses/${id}/ordering`),
+  sendWelcome: (id: string) => apiClient.post<{ status: string }>(`admin/businesses/${id}/welcome`),
 
   // ---- Business Import Engine (SPEC-011) ----
   importPreview: (url: string, source = 'google') =>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MoreHorizontal, Check, Ban, RotateCcw, X, BadgeCheck, Star, Pencil, CreditCard, Printer } from 'lucide-react'
+import { MoreHorizontal, Check, Ban, RotateCcw, X, BadgeCheck, Star, Pencil, CreditCard, Printer, MessageCircle } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
@@ -45,7 +45,7 @@ export function AdminBusinessesPage() {
   const [filters, setFilters] = useState<ListFilters>({ page: 1 })
   const [editing, setEditing] = useState<AdminBusiness | null>(null)
   const { data, isLoading, isFetching } = useAdminBusinesses(filters)
-  const { setStatus, verify, feature, onlinePay, ordering, uploadImage } = useBusinessActions()
+  const { setStatus, verify, feature, onlinePay, ordering, uploadImage, welcome } = useBusinessActions()
 
   function handleUpload(id: string, type: 'logo' | 'cover', file: File) {
     act(uploadImage.mutateAsync({ id, type, image: file }), `${type === 'logo' ? 'Logo' : 'Banner'} updated`)
@@ -214,6 +214,9 @@ export function AdminBusinessesPage() {
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => window.open(ROUTES.admin.businessPoster(b.id), '_blank', 'noopener')}>
               <Printer className="size-4" /> Print QR poster (A4)
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={welcome.isPending} onClick={() => act(welcome.mutateAsync(b.id), 'Welcome message sent on WhatsApp')}>
+              <MessageCircle className="size-4" /> Send WhatsApp welcome
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {b.status !== 'active' && (
