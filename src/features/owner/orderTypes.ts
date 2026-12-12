@@ -96,6 +96,8 @@ export interface Order {
   deliveryFee: number
   /** Discount given at the counter. */
   manualDiscount?: number
+  manualDiscountPercent?: number | null
+  discountReason?: string | null
   tax?: OrderTax | null
   /** Set once the bill is paid, on a shop with GST billing. */
   invoiceNo?: string | null
@@ -144,6 +146,11 @@ export interface OrderEditInput {
   /** Order line id -> new quantity (0 removes). */
   quantities?: Record<string, number>
   add?: { type: 'product' | 'combo'; id: string; quantity: number; variant?: string; note?: string }[]
+  /** The customer typed at the counter; '' clears. */
+  customerName?: string
+  customerPhone?: string
+  /** The shop's own discount on the bill; value 0 removes it. */
+  discount?: { type: 'percent' | 'amount'; value: number; reason?: string }
 }
 
 /** How a bill is settled: one way (`paid`), or in parts (`payments`). */

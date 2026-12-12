@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Minus, Plus, Search, Trash2 } from 'lucide-react'
+import { Minus, Percent, Plus, Search, Trash2, User } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,12 +33,26 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
   const [qty, setQty] = useState<Record<number, number>>({})
   const [added, setAdded] = useState<Added[]>([])
   const [search, setSearch] = useState('')
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [discType, setDiscType] = useState<'percent' | 'amount'>('percent')
+  const [discValue, setDiscValue] = useState('')
+  const [discReason, setDiscReason] = useState('')
 
   useEffect(() => {
     setTable(undefined)
     setQty({})
     setAdded([])
     setSearch('')
+    setName(order?.customerName ?? '')
+    setPhone(order?.deliveryPhone ?? '')
+    setDiscType(order?.manualDiscountPercent != null || !order?.manualDiscount ? 'percent' : 'amount')
+    setDiscValue(
+      order?.manualDiscountPercent != null ? String(order.manualDiscountPercent) : order?.manualDiscount ? String(order.manualDiscount) : '',
+    )
+    setDiscReason(order?.discountReason ?? '')
+    // Only when another order opens; typing must not be reset by a refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id])
 
   const activeTables = (tables ?? []).filter((t) => t.status === 'active')
@@ -58,10 +72,23 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
   const lines = order.items.filter((i) => i.id !== undefined)
   const changedQty = Object.entries(qty).filter(([id, q]) => lines.find((l) => l.id === Number(id))?.quantity !== q)
   const tableChanged = table !== undefined && table !== currentTableId
-  const dirty = tableChanged || changedQty.length > 0 || added.length > 0
+  // An order from the customer's own Listee account keeps its number.
+  const fromAccount = order.source === 'app' && order.hasMobile
+  const phoneDigits = phone.replace(/\D/g, '').slice(-10)
+  const phoneBad = phone.trim() !== '' && phoneDigits.length !== 10
+  const nameChanged = name.trim() !== (order.customerName ?? '').trim()
+  const phoneChanged = !fromAccount && phoneDigits !== (order.deliveryPhone ?? '')
+  const oldDisc = order.manualDiscountPercent != null ? order.manualDiscountPercent : (order.manualDiscount ?? 0)
+  const oldType = order.manualDiscountPercent != null || !order.manualDiscount ? 'percent' : 'amount'
+  const discNum = Number(discValue || 0)
+  const discChanged =
+    discNum !== oldDisc || (discNum > 0 && discType !== oldType) || (discNum > 0 && discReason.trim() !== (order.discountReason ?? ''))
+  const discBad = discValue !== '' && (Number.isNaN(discNum) || discNum < 0 || (discType === 'percent' && discNum > 100))
+  const dirty = tableChanged || changedQty.length > 0 || added.length > 0 || nameChanged || phoneChanged || discChanged
   const estimate =
     lines.reduce((sum, l) => sum + l.unitPrice * (qty[l.id!] ?? l.quantity), 0) +
     added.reduce((sum, a) => sum + a.price * a.quantity, 0)
+  const discEstimate = discNum > 0 ? (discType === 'percent' ? (estimate * Math.min(discNum, 100)) / 100 : Math.min(discNum, estimate)) : 0
 
   function add(productId: string, name: string, price: number, variant?: string) {
     const key = `${productId}:${variant ?? ''}`
@@ -80,6 +107,9 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
     if (added.length) {
       input.add = added.map((a) => ({ type: 'product', id: a.productId, quantity: a.quantity, variant: a.variant }))
     }
+    if (nameChanged) input.customerName = name.trim()
+    if (phoneChanged) input.customerPhone = phoneDigits
+    if (discChanged) input.discount = { type: discType, value: discNum, reason: discReason.trim() || undefined }
     edit.mutate(
       { id: order.id, input },
       {
@@ -100,7 +130,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
             Edit order #{order.token}
             {order.serial ? <span className="ml-2 text-text-muted">· No. {order.serial}</span> : null}
           </DialogTitle>
-          <DialogDescription>Change the table, the items or add more. The bill updates by itself.</DialogDescription>
+          <DialogDescription>Change the customer, table, items or the shop discount. The bill updates by itself.</DialogDescription>
         </DialogHeader>
 
         {order.serviceType !== 'delivery' && activeTables.length > 0 && (
@@ -130,6 +160,28 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
             </div>
           </section>
         )}
+
+        <section className="space-y-2">
+          <p className="flex items-center gap-1.5 text-caption font-semibold text-foreground">
+            <User className="size-4 text-text-muted" aria-hidden /> Customer
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Customer name" aria-label="Customer name" />
+            <div>
+              <Input
+                value={fromAccount ? 'From their Listee account' : phone}
+                disabled={fromAccount}
+                inputMode="tel"
+                maxLength={16}
+                onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s]/g, ''))}
+                placeholder="Mobile (10 digits)"
+                aria-label="Customer mobile"
+                aria-invalid={phoneBad}
+              />
+              {phoneBad && <p className="mt-1 text-small text-destructive">Enter a 10-digit mobile number.</p>}
+            </div>
+          </div>
+        </section>
 
         <section className="space-y-2">
           <p className="text-caption font-semibold text-foreground">Items</p>
@@ -198,16 +250,68 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
           </div>
         </section>
 
+        <section className="space-y-2">
+          <p className="flex items-center gap-1.5 text-caption font-semibold text-foreground">
+            <Percent className="size-4 text-text-muted" aria-hidden /> Shop discount
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-border p-0.5">
+              {(['percent', 'amount'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setDiscType(t)}
+                  aria-pressed={discType === t}
+                  className={cn(
+                    'rounded-lg px-3 py-1.5 text-caption font-bold',
+                    discType === t ? 'bg-primary text-primary-foreground' : 'text-text-secondary',
+                  )}
+                >
+                  {t === 'percent' ? '%' : '₹'}
+                </button>
+              ))}
+            </div>
+            <Input
+              className="w-24"
+              inputMode="decimal"
+              value={discValue}
+              onChange={(e) => setDiscValue(e.target.value.replace(/[^\d.]/g, ''))}
+              placeholder={discType === 'percent' ? '10' : '50'}
+              aria-label={discType === 'percent' ? 'Discount percent' : 'Discount amount'}
+              aria-invalid={discBad}
+            />
+            <Input
+              className="min-w-0 flex-1"
+              value={discReason}
+              maxLength={120}
+              onChange={(e) => setDiscReason(e.target.value)}
+              placeholder="Reason (optional)"
+              aria-label="Discount reason"
+            />
+            {oldDisc > 0 && (
+              <button type="button" onClick={() => setDiscValue('')} className="text-small text-text-muted underline">
+                Remove
+              </button>
+            )}
+          </div>
+          {discBad && <p className="text-small text-destructive">A percent discount can be up to 100.</p>}
+        </section>
+
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <p className="text-caption text-text-secondary">
             Items ≈ <span className="font-bold text-foreground">₹{Math.round(estimate)}</span>
-            <span className="block text-small text-text-muted">Discounts are worked out on save</span>
+            {discEstimate > 0 && (
+              <span className="ml-1 text-success">
+                − ₹{Math.round(discEstimate)} = <span className="font-bold">₹{Math.round(estimate - discEstimate)}</span>
+              </span>
+            )}
+            <span className="block text-small text-text-muted">Taxes and offers are worked out on save</span>
           </p>
           <div className="flex gap-2">
             <Button variant="ghost" size="md" onClick={onClose}>
               Close
             </Button>
-            <Button variant="success" size="md" isLoading={edit.isPending} disabled={!dirty} onClick={save}>
+            <Button variant="success" size="md" isLoading={edit.isPending} disabled={!dirty || phoneBad || discBad} onClick={save}>
               Save changes
             </Button>
           </div>
