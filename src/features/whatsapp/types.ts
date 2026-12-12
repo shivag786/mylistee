@@ -130,6 +130,7 @@ export interface WaAdminState {
   presets: WaPreset[]
   languages: Record<string, string>
   month: { sent: number; delivered: number; read: number; failed: number }
+  inboxUnread?: number
 }
 
 export interface WaMessage {

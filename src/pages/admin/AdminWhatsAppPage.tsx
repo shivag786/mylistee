@@ -42,6 +42,7 @@ import { cn } from '@/utils/cn'
 import { WhatsAppPreview } from '@/features/whatsapp/components/WhatsAppPreview'
 import { TemplateEditorSheet } from '@/features/whatsapp/components/TemplateEditorSheet'
 import { TemplateSetupSheet } from '@/features/whatsapp/components/TemplateSetupSheet'
+import { WhatsAppInbox } from '@/features/whatsapp/components/WhatsAppInbox'
 import {
   STATUS_LABEL,
   STATUS_TONE,
@@ -148,6 +149,14 @@ export function AdminWhatsAppPage() {
           <TabsTrigger value="templates">Templates ({data.templates.length})</TabsTrigger>
           <TabsTrigger value="auto">Auto messages</TabsTrigger>
           <TabsTrigger value="messages">Messages</TabsTrigger>
+          <TabsTrigger value="inbox">
+            Inbox
+            {(data.inboxUnread ?? 0) > 0 && (
+              <Badge tone="success" size="sm" className="ml-1.5">
+                {data.inboxUnread}
+              </Badge>
+            )}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="wallet" className="mt-4">
           <WalletTab state={data} onSaved={setState} />
@@ -163,6 +172,9 @@ export function AdminWhatsAppPage() {
         </TabsContent>
         <TabsContent value="messages" className="mt-4">
           <MessagesTab />
+        </TabsContent>
+        <TabsContent value="inbox" className="mt-4">
+          <WhatsAppInbox />
         </TabsContent>
       </Tabs>
     </div>
