@@ -47,7 +47,9 @@ export function TemplateSetupSheet({ template, state, onOpenChange, onSaved }: T
   const isOtp = t.category === 'AUTHENTICATION'
   const kinds = isOtp ? ['otp', 'all'] : ['all', 'order', 'otp', 'shop']
   const headerHasBlank = t.headerFormat === 'TEXT' && countBlanks(t.header) > 0
-  const hasImage = t.headerFormat === 'IMAGE'
+  const hasImage = t.headerFormat === 'IMAGE' || t.headerFormat === 'VIDEO'
+  // A document header carries the bill PDF (Meta's sample file link expires).
+  const hasDocument = t.headerFormat === 'DOCUMENT'
 
   async function save() {
     setSaving(true)
@@ -116,6 +118,9 @@ export function TemplateSetupSheet({ template, state, onOpenChange, onSaved }: T
               )}
               {hasImage && (
                 <VarEditor name="Image" value={vars.header ?? { source: 'template_image' }} sources={state.sources} kinds={['image']} onChange={(v) => setVars({ ...vars, header: v })} />
+              )}
+              {hasDocument && (
+                <VarEditor name="File" value={vars.header ?? { source: 'bill_pdf' }} sources={state.sources} kinds={['document']} onChange={(v) => setVars({ ...vars, header: v })} />
               )}
               {vars.body.map((v, i) => (
                 <VarEditor
