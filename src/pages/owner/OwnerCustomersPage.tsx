@@ -135,7 +135,7 @@ export function OwnerCustomersPage() {
           <EmptyState
             icon={<Contact className="size-7" />}
             title="No customers yet"
-            description="Add customers by mobile number. People who review you through your review link are added here too."
+            description="Add customers by mobile number. People who review you through your review link, and mobiles typed on POS bills, are added here too."
             actionLabel="Add customer"
             onAction={openAdd}
           />
@@ -149,6 +149,8 @@ export function OwnerCustomersPage() {
                   <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">
                     <span className="truncate">{customer.name ?? 'No name'}</span>
                     {customer.source === 'review' && <Badge tone="info">From review link</Badge>}
+                    {customer.source === 'pos' && <Badge tone="neutral">From a bill</Badge>}
+                    {customer.whatsappOk && <Badge tone="success">Agreed to offers</Badge>}
                   </p>
                   <a
                     href={`tel:+91${customer.phone}`}
@@ -259,6 +261,7 @@ function CustomerFormDialog({
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [city, setCity] = useState('')
+  const [whatsappOk, setWhatsappOk] = useState(false)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
 
   useEffect(() => {
@@ -267,6 +270,7 @@ function CustomerFormDialog({
       setName(customer?.name ?? '')
       setEmail(customer?.email ?? '')
       setCity(customer?.city ?? '')
+      setWhatsappOk(Boolean(customer?.whatsappOk))
       setErrors({})
     }
   }, [open, customer])
@@ -278,6 +282,7 @@ function CustomerFormDialog({
       name: name.trim(),
       email: email.trim(),
       city: city.trim(),
+      whatsappOk,
     })
     if (fieldErrors) setErrors(fieldErrors)
   }
@@ -329,6 +334,18 @@ function CustomerFormDialog({
             <span className="text-caption font-medium text-foreground">City (optional)</span>
             <Input value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} aria-invalid={Boolean(errors.city)} />
             {fieldError('city')}
+          </label>
+          <label className="flex items-start gap-2.5 rounded-xl bg-surface-muted p-3">
+            <input
+              type="checkbox"
+              checked={whatsappOk}
+              onChange={(e) => setWhatsappOk(e.target.checked)}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span className="text-caption text-foreground">
+              <span className="font-semibold">Agreed to get offers on WhatsApp</span>
+              <span className="block text-text-secondary">Tick only if the customer said yes. Your WhatsApp offers go only to these customers.</span>
+            </span>
           </label>
 
           <div className="flex justify-end gap-2 pt-1">

@@ -60,6 +60,7 @@ const OwnerReelsPage = lazyPage(() => import('@/pages/owner/OwnerReelsPage'), 'O
 const OwnerNotifyPage = lazyPage(() => import('@/pages/owner/OwnerNotifyPage'), 'OwnerNotifyPage')
 const OwnerWhatsAppPage = lazyPage(() => import('@/pages/owner/OwnerWhatsAppPage'), 'OwnerWhatsAppPage')
 const ReviewLinkPage = lazyPage(() => import('@/pages/customer/ReviewLinkPage'), 'ReviewLinkPage')
+const BillPayPage = lazyPage(() => import('@/pages/customer/BillPayPage'), 'BillPayPage')
 
 const AdminDashboardPage = lazyPage(() => import('@/pages/admin/AdminDashboardPage'), 'AdminDashboardPage')
 const AdminBusinessesPage = lazyPage(() => import('@/pages/admin/AdminBusinessesPage'), 'AdminBusinessesPage')
@@ -215,6 +216,16 @@ export function AppRouter() {
         element={
           <SuspenseOutlet>
             <ReviewLinkPage />
+          </SuspenseOutlet>
+        }
+      />
+
+      {/* Pay a bill from the shop's WhatsApp payment message: standalone, no account needed. */}
+      <Route
+        path={ROUTES.billPay()}
+        element={
+          <SuspenseOutlet>
+            <BillPayPage />
           </SuspenseOutlet>
         }
       />

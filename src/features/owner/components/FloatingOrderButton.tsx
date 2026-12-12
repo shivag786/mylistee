@@ -20,11 +20,13 @@ export function FloatingOrderButton() {
 
   const ordersEnabled = isOwnerModuleEnabled(config?.ownerModules, 'orders')
   const onOrdersPage = location.pathname.startsWith(ROUTES.owner.orders)
-  // Always there as a way to Orders besides the sidebar; it lights up and
-  // pulses when customers' orders are waiting to be accepted.
-  // The POS has its own Orders button in the header; the pill would sit on the bill.
+  // On every owner page (POS too) as a way to Orders; it lights up, pulses and
+  // counts the customers' orders still waiting to be accepted. The count drops
+  // the moment an order is accepted, rejected or paid. Not on Orders itself.
+  // On POS it moves out of the bill's way: left of the bill on a computer,
+  // above the cart bar on a phone.
   const onPos = location.pathname.startsWith(ROUTES.owner.pos)
-  const show = ordersEnabled && !onOrdersPage && !onPos
+  const show = ordersEnabled && !onOrdersPage
   const fresh = activeCount > 0
 
   return (
@@ -35,7 +37,11 @@ export function FloatingOrderButton() {
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={reduce ? undefined : { opacity: 0, scale: 0.8, y: 12 }}
           transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-          className="fixed bottom-24 right-4 z-40 lg:bottom-8 lg:right-8"
+          className={
+            onPos
+              ? 'fixed bottom-40 right-4 z-40 lg:bottom-8 lg:left-[calc(16rem+1.5rem)] lg:right-auto'
+              : 'fixed bottom-24 right-4 z-40 lg:bottom-8 lg:right-8'
+          }
         >
           <Link
             to={ROUTES.owner.orders}

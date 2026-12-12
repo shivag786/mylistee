@@ -29,6 +29,7 @@ import type { Product } from '@/features/owner/productTypes'
 import type { Order, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { PaymentDialog } from '@/features/pos/PaymentDialog'
 import { apiClient } from '@/services/apiClient'
+import { SendPayMessageButton } from '@/features/owner/components/SendPayMessageButton'
 import {
   bluetoothSupported,
   connectBluetoothPrinter,
@@ -460,6 +461,7 @@ export function PosPage() {
             Mobile <span className="font-normal text-text-secondary">(optional)</span>
           </Label>
           <Input id="pos-phone" inputMode="numeric" value={phone} placeholder="10 digits" onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />
+          {mobileOk(phone) && <p className="text-small text-text-secondary">Saved to your customers with this bill.</p>}
         </div>
         <div className="space-y-1">
           <Label htmlFor="pos-name">Name</Label>
@@ -583,6 +585,7 @@ export function PosPage() {
             UPI QR #{last.token}
           </Button>
         )}
+        {last && lastDue > 0 && <SendPayMessageButton order={last} />}
         <Button
           variant="outline"
           size="sm"

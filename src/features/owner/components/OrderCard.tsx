@@ -11,6 +11,7 @@ import { type Order, type OrderStatusKey, type PaymentInput, type PaymentMethodK
 import { SERVICE_META, SERVICE_TONE } from '@/features/orders/serviceTypes'
 import { PaymentBreakdown } from '@/features/orders/PaymentBreakdown'
 import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
+import { SendPayMessageButton } from './SendPayMessageButton'
 import { STAGE_CLASS, UNPAID_STAGE, isUnpaid, orderStage, since, timeIST, type Stage } from '../orderStage'
 import { cn } from '@/utils/cn'
 
@@ -227,6 +228,7 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
             <Button size="sm" variant="success" leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
               Collect ₹{due ?? dueNow}
             </Button>
+            <SendPayMessageButton order={order} />
             <Button size="sm" variant="ghost" className="text-destructive" leftIcon={<X className="size-4" />} onClick={() => onAction(order.id, 'cancelled')} disabled={busy}>
               Cancel
             </Button>

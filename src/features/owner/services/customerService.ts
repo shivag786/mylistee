@@ -9,8 +9,10 @@ export interface ShopCustomer {
   name: string | null
   email: string | null
   city: string | null
-  /** 'manual' = added by the owner, 'review' = came in through the review link. */
-  source: 'manual' | 'review'
+  /** 'manual' = added by the owner, 'review' = came in through the review link, 'pos' = a counter bill with their mobile. */
+  source: 'manual' | 'review' | 'pos'
+  /** Agreed to get the shop's offers on WhatsApp (offers to the book go only to them). */
+  whatsappOk?: boolean
   reviewsCount: number
   createdAt: string | null
 }
@@ -20,6 +22,7 @@ export interface ShopCustomerInput {
   name?: string
   email?: string
   city?: string
+  whatsappOk?: boolean
 }
 
 export const customerService = {

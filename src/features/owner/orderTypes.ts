@@ -81,6 +81,8 @@ export interface Order {
   serviceAddress: string | null
   /** Home delivery: the number to call, and the map pin when one was set. */
   deliveryPhone?: string | null
+  /** A mobile to send the bill to on WhatsApp (customer's account or the counter mobile). */
+  hasMobile?: boolean
   deliveryLocation?: { lat: number; lng: number } | null
   subtotal: number
   coinsUsed: number

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { BellRing, Bike, ChevronRight, Clock, Link2, PauseCircle, Store, Volume2 } from 'lucide-react'
+import { BellRing, Bike, ChevronRight, Clock, Link2, MessageCircle, PauseCircle, Store, Volume2 } from 'lucide-react'
 import { apiClient } from '@/services/apiClient'
 import { ApiError } from '@/types/api'
 import { Card } from '@/components/ui/card'
@@ -22,6 +22,7 @@ import { formatClosedUntil, useCloseShop, usePauseOrders, useReopenShop } from '
 import { useServiceSettings, useUpdateServiceSettings } from '@/features/owner/hooks/useServiceSettings'
 import { SERVICE_TYPES } from '@/features/orders/serviceTypes'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
+import { usePayMessage, useSavePayMessage, type PayMessageMode } from '@/features/owner/payMessage'
 
 /** Owner settings — switches an owner reaches for day to day. */
 export function OwnerSettingsPage() {
@@ -116,6 +117,10 @@ export function OwnerSettingsPage() {
           />
         </Row>
         <DeliveryRow />
+      </Section>
+
+      <Section title="Orders & payment">
+        <PayMessageRow />
       </Section>
 
       <Section title="More">
@@ -244,6 +249,67 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         {children}
       </Card>
     </section>
+  )
+}
+
+const PAY_MODES: { value: PayMessageMode; label: string; hint: string }[] = [
+  { value: 'off', label: 'Off', hint: 'No payment message on WhatsApp.' },
+  { value: 'button', label: 'Button', hint: 'A “WhatsApp bill” button on unpaid orders and in POS. You send it when you want.' },
+  { value: 'auto', label: 'Auto', hint: 'Also sent by itself when you save an unpaid counter bill with the customer’s mobile.' },
+]
+
+/**
+ * Payment message on WhatsApp: the bill amount with a Pay (UPI) button goes
+ * to the customer. Needs the shop's UPI ID (POS → UPI settings).
+ */
+function PayMessageRow() {
+  const { data } = usePayMessage()
+  const save = useSavePayMessage()
+  if (!data) return null
+  const current = PAY_MODES.find((m) => m.value === data.mode) ?? PAY_MODES[0]
+
+  return (
+    <div className="space-y-3 px-4 py-3.5">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 text-success">
+          <MessageCircle className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-body font-semibold text-foreground">Payment message on WhatsApp</p>
+          <p className="text-caption text-text-secondary">
+            After an order, send the customer the bill amount with a Pay button (UPI). {current.hint}
+          </p>
+        </div>
+      </div>
+      <div role="radiogroup" aria-label="Payment message on WhatsApp" className="grid grid-cols-3 gap-2">
+        {PAY_MODES.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            role="radio"
+            aria-checked={data.mode === m.value}
+            disabled={save.isPending || (m.value !== 'off' && !data.upiReady)}
+            onClick={() => data.mode !== m.value && save.mutate(m.value)}
+            className={cn(
+              'h-10 rounded-xl border text-caption font-bold transition-colors disabled:opacity-50',
+              data.mode === m.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:bg-surface-muted',
+            )}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      {!data.upiReady && (
+        <p className="rounded-lg bg-warning-soft px-3 py-2 text-caption text-warning">
+          Add your UPI ID first (POS → Settings → UPI) so the customer can pay from the message.
+        </p>
+      )}
+      {data.upiReady && data.mode !== 'off' && !data.ready && (
+        <p className="rounded-lg bg-surface-muted px-3 py-2 text-caption text-text-secondary">
+          Listee is getting the WhatsApp payment message approved. It starts working by itself once it is ready.
+        </p>
+      )}
+    </div>
   )
 }
 

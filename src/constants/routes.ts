@@ -40,6 +40,8 @@ export const ROUTES = {
   cakeOrder: (id = ':id') => `/cake-orders/${id}`,
   /** A shop's public review link — shared by the owner, no sign-in needed. */
   reviewLink: (slug = ':slug') => `/review/${slug}`,
+  /** The bill behind the Pay button of a shop's WhatsApp payment message. */
+  billPay: (id = ':id') => `/pay/${id}`,
 
   /**
    * Legal pages. Public and signed-out reachable on purpose — payment providers
