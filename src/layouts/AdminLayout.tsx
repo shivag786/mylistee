@@ -132,8 +132,8 @@ function SidebarContent({
               <p className={cn('px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wider', PANEL_MUTED)}>{group}</p>
             )}
             <div className="space-y-0.5">
-              {items.map(({ to, label, icon: Icon }) => {
-                const active = location.pathname === to || location.pathname.startsWith(`${to}/`)
+              {items.map(({ to, label, icon: Icon, exact }) => {
+                const active = location.pathname === to || (!exact && location.pathname.startsWith(`${to}/`))
                 return (
                   <NavLink
                     key={to}

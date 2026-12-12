@@ -110,7 +110,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.redeem, label: 'Redeem', shortLabel: 'Redeem', icon: ScanLine, module: 'redeem', group: 'Grow' },
 
   { to: ROUTES.owner.notify, label: 'Notify customers', shortLabel: 'Notify', icon: BellRing, module: 'notifications', group: 'Reach customers' },
-  { to: ROUTES.owner.whatsapp, label: 'WhatsApp offers', shortLabel: 'WhatsApp', icon: MessageCircle, module: 'whatsapp', group: 'Reach customers' },
+  { to: ROUTES.owner.whatsapp, label: 'WhatsApp', shortLabel: 'WhatsApp', icon: MessageCircle, module: 'whatsapp', group: 'Reach customers' },
   { to: ROUTES.owner.reels, label: 'Reels', shortLabel: 'Reels', icon: Clapperboard, module: 'reels', group: 'Reach customers' },
   { to: ROUTES.owner.qr, label: 'QR code', shortLabel: 'QR', icon: QrCode, module: 'qr', group: 'Reach customers' },
   // Core: a paid add-on owners must find easily.

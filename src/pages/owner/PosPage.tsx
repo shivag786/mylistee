@@ -30,6 +30,7 @@ import type { Order, PaymentInput, PaymentMethodKey } from '@/features/owner/ord
 import { PaymentDialog } from '@/features/pos/PaymentDialog'
 import { apiClient } from '@/services/apiClient'
 import { SendPayMessageButton } from '@/features/owner/components/SendPayMessageButton'
+import { usePayMessage } from '@/features/owner/payMessage'
 import {
   bluetoothSupported,
   connectBluetoothPrinter,
@@ -184,6 +185,7 @@ export function PosPage() {
   const [picking, setPicking] = useState<Product | null>(null)
   const [printerOpen, setPrinterOpen] = useState(false)
   const [printer, setPrinter] = useState<PrinterSettings>(loadPrinter)
+  const { data: payMsg } = usePayMessage()
   const [cartOpen, setCartOpen] = useState(false)
   const [last, setLast] = useState<Order | null>(null)
   const [upiOpen, setUpiOpen] = useState(false)
@@ -315,8 +317,12 @@ export function PosPage() {
         payments: payment?.payments,
       })
       if (getPosSound()) tick()
+      // With "send by itself", the bill goes to the customer's WhatsApp too
+      // (a dine-in table gets it at its final bill instead).
+      const onWhatsApp = payMsg?.mode === 'auto' && !!mobile && (paid || payment || mode !== 'dine_in')
       toast.success(
         paid || payment ? `Order #${order.token} saved · paid` : `Order #${order.token} sent to the kitchen · pay at the end`,
+        onWhatsApp ? 'Bill is going to the customer on WhatsApp.' : undefined,
       )
       setPayOpen(false)
       setLast(order)
@@ -585,7 +591,7 @@ export function PosPage() {
             UPI QR #{last.token}
           </Button>
         )}
-        {last && lastDue > 0 && <SendPayMessageButton order={last} />}
+        {last && <SendPayMessageButton order={last} />}
         <Button
           variant="outline"
           size="sm"

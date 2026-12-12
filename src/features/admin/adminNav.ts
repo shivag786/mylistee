@@ -31,11 +31,16 @@ import {
   CalendarClock,
   PhoneCall,
   Landmark,
+  BadgeIndianRupee,
+  Wallet,
+  MessagesSquare,
+  Zap,
+  Plug,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 
-export type AdminNavGroup = 'Home' | 'Shops' | 'People' | 'Sales & money' | 'Marketing' | 'Website & app' | 'Setup'
+export type AdminNavGroup = 'Home' | 'Shops' | 'People' | 'Sales & money' | 'Marketing' | 'WhatsApp' | 'Website & app' | 'Setup'
 
 export interface AdminNavItem {
   to: string
@@ -43,6 +48,8 @@ export interface AdminNavItem {
   icon: LucideIcon
   /** Section heading in the sidebar, like the owner panel's. */
   group: AdminNavGroup
+  /** Active only on exactly this path (a parent of other items). */
+  exact?: boolean
 }
 
 /** Super Admin navigation (document/phase/14), in sidebar sections. */
@@ -68,8 +75,15 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { to: ROUTES.admin.aiUsage, label: 'AI usage & packs', icon: Sparkles, group: 'Sales & money' },
   { to: ROUTES.admin.offers, label: 'Offers', icon: Tag, group: 'Marketing' },
   { to: ROUTES.admin.broadcast, label: 'Push notifications', icon: Megaphone, group: 'Marketing' },
-  { to: ROUTES.admin.whatsapp, label: 'WhatsApp', icon: MessageCircle, group: 'Marketing' },
   { to: ROUTES.admin.banners, label: 'Home banners', icon: GalleryHorizontalEnd, group: 'Marketing' },
+  { to: ROUTES.admin.whatsapp, label: 'Overview & Meta wallet', icon: MessageCircle, group: 'WhatsApp', exact: true },
+  { to: ROUTES.admin.whatsappTab('shop-billing'), label: 'Shop prices & packs', icon: BadgeIndianRupee, group: 'WhatsApp' },
+  { to: ROUTES.admin.whatsappTab('shops'), label: 'Shop balances', icon: Wallet, group: 'WhatsApp' },
+  { to: ROUTES.admin.whatsappTab('messages'), label: 'Messages', icon: MessagesSquare, group: 'WhatsApp' },
+  { to: ROUTES.admin.whatsappTab('inbox'), label: 'Inbox', icon: Inbox, group: 'WhatsApp' },
+  { to: ROUTES.admin.whatsappTab('templates'), label: 'Templates', icon: FileText, group: 'WhatsApp' },
+  { to: ROUTES.admin.whatsappTab('auto'), label: 'Auto messages', icon: Zap, group: 'WhatsApp' },
+  { to: ROUTES.admin.whatsappTab('connection'), label: 'Connection', icon: Plug, group: 'WhatsApp' },
   { to: ROUTES.admin.landingPage, label: 'Landing page', icon: PanelTop, group: 'Website & app' },
   { to: ROUTES.admin.homeLayout, label: 'Home layout', icon: LayoutList, group: 'Website & app' },
   { to: ROUTES.admin.ownerMenu, label: 'Owner menu', icon: PanelLeft, group: 'Website & app' },

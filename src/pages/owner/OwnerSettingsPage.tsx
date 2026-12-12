@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { BellRing, Bike, ChevronRight, Clock, Link2, MessageCircle, PauseCircle, Store, Volume2 } from 'lucide-react'
+import { BellRing, Bike, ChevronRight, Clock, Link2, MessageCircle, PauseCircle, Printer, ReceiptText, Store, Volume2 } from 'lucide-react'
 import { apiClient } from '@/services/apiClient'
 import { ApiError } from '@/types/api'
 import { Card } from '@/components/ui/card'
@@ -253,62 +253,99 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const PAY_MODES: { value: PayMessageMode; label: string; hint: string }[] = [
-  { value: 'off', label: 'Off', hint: 'No payment message on WhatsApp.' },
-  { value: 'button', label: 'Button', hint: 'A “WhatsApp bill” button on unpaid orders and in POS. You send it when you want.' },
-  { value: 'auto', label: 'Auto', hint: 'Also sent by itself when you save an unpaid counter bill with the customer’s mobile.' },
+  { value: 'off', label: 'Off', hint: 'Bills do not go on WhatsApp.' },
+  { value: 'button', label: 'When I tap', hint: 'A “WhatsApp bill” button on orders and in POS. You send it when you want.' },
+  { value: 'auto', label: 'By itself', hint: 'Sent at the final bill: when a counter bill is saved, when a table asks for its bill, and when an order is paid.' },
 ]
 
 /**
- * Payment message on WhatsApp: the bill amount with a Pay (UPI) button goes
- * to the customer. Needs the shop's UPI ID (POS → UPI settings).
+ * The final bill: print it, and send it on WhatsApp — a payment request with
+ * Pay now (needs the shop's UPI ID) while money is due, the paid bill after.
+ * WhatsApp messages come out of the shop's WhatsApp balance.
  */
 function PayMessageRow() {
   const { data } = usePayMessage()
   const save = useSavePayMessage()
   if (!data) return null
   const current = PAY_MODES.find((m) => m.value === data.mode) ?? PAY_MODES[0]
+  const low = data.shopPays && data.mode !== 'off' && (data.balance ?? 0) < (data.price ?? 0)
 
   return (
     <div className="space-y-3 px-4 py-3.5">
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 text-success">
-          <MessageCircle className="size-5" aria-hidden />
+        <span className="mt-0.5 text-foreground">
+          <ReceiptText className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-body font-semibold text-foreground">Payment message on WhatsApp</p>
-          <p className="text-caption text-text-secondary">
-            After an order, send the customer the bill amount with a Pay button (UPI). {current.hint}
-          </p>
+          <p className="text-body font-semibold text-foreground">Final bill</p>
+          <p className="text-caption text-text-secondary">What happens when you tap “Final bill”, save a paid counter bill, or collect the money.</p>
         </div>
       </div>
-      <div role="radiogroup" aria-label="Payment message on WhatsApp" className="grid grid-cols-3 gap-2">
-        {PAY_MODES.map((m) => (
-          <button
-            key={m.value}
-            type="button"
-            role="radio"
-            aria-checked={data.mode === m.value}
-            disabled={save.isPending || (m.value !== 'off' && !data.upiReady)}
-            onClick={() => data.mode !== m.value && save.mutate(m.value)}
+
+      <label className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5">
+        <span className="flex items-center gap-2 text-caption font-semibold text-foreground">
+          <Printer className="size-4 text-text-secondary" aria-hidden /> Print the bill
+        </span>
+        <Switch
+          checked={data.billPrint}
+          disabled={save.isPending}
+          onCheckedChange={(v) => save.mutate({ billPrint: v })}
+          aria-label="Print the bill at the final bill"
+        />
+      </label>
+
+      <div className="space-y-2 rounded-xl border border-border px-3 py-2.5">
+        <p className="flex items-center gap-2 text-caption font-semibold text-foreground">
+          <MessageCircle className="size-4 text-success" aria-hidden /> Send the bill on WhatsApp
+        </p>
+        <div role="radiogroup" aria-label="Send the bill on WhatsApp" className="grid grid-cols-3 gap-2">
+          {PAY_MODES.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              role="radio"
+              aria-checked={data.mode === m.value}
+              disabled={save.isPending}
+              onClick={() => data.mode !== m.value && save.mutate({ mode: m.value })}
+              className={cn(
+                'h-10 rounded-xl border text-caption font-bold transition-colors disabled:opacity-50',
+                data.mode === m.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:bg-surface-muted',
+              )}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-small text-text-secondary">
+          {current.hint}
+          {data.mode !== 'off' && ' Unpaid: Pay now button (UPI). Paid: the bill with a View bill button.'}
+        </p>
+        {data.mode !== 'off' && data.shopPays && (
+          <Link
+            to={ROUTES.owner.whatsapp}
             className={cn(
-              'h-10 rounded-xl border text-caption font-bold transition-colors disabled:opacity-50',
-              data.mode === m.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:bg-surface-muted',
+              'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-caption font-semibold',
+              low ? 'bg-destructive-soft text-destructive' : 'bg-success-soft text-success',
             )}
           >
-            {m.label}
-          </button>
-        ))}
+            <span>
+              WhatsApp balance ₹{data.balance ?? 0} · ₹{data.price ?? 0} a bill
+              {low && ' — recharge to send'}
+            </span>
+            <span className="underline-offset-2 hover:underline">{low ? 'Recharge' : 'Balance & test'} →</span>
+          </Link>
+        )}
+        {data.mode !== 'off' && !data.upiReady && (
+          <p className="rounded-lg bg-warning-soft px-3 py-2 text-caption text-warning">
+            Pay now needs your UPI ID (POS → Settings → UPI). Until then only paid bills go on WhatsApp.
+          </p>
+        )}
+        {data.mode !== 'off' && !data.ready && (
+          <p className="rounded-lg bg-surface-muted px-3 py-2 text-caption text-text-secondary">
+            Listee is getting the WhatsApp bill approved. It starts working by itself once it is ready.
+          </p>
+        )}
       </div>
-      {!data.upiReady && (
-        <p className="rounded-lg bg-warning-soft px-3 py-2 text-caption text-warning">
-          Add your UPI ID first (POS → Settings → UPI) so the customer can pay from the message.
-        </p>
-      )}
-      {data.upiReady && data.mode !== 'off' && !data.ready && (
-        <p className="rounded-lg bg-surface-muted px-3 py-2 text-caption text-text-secondary">
-          Listee is getting the WhatsApp payment message approved. It starts working by itself once it is ready.
-        </p>
-      )}
     </div>
   )
 }

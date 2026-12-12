@@ -93,7 +93,7 @@ export const PLAN_MODULES: PlanModuleMeta[] = [
 export const READ_LOCKED_MODULES = new Set(['analytics'])
 
 export function planModuleLabel(id: string): string {
-  return PLAN_MODULES.find((m) => m.id === id)?.label ?? id.replace(/_/g, ' ')
+  return PLAN_MODULES.find((m) => m.id === id)?.label ?? (id === 'whatsapp' ? 'WhatsApp offers' : id.replace(/_/g, ' '))
 }
 
 /** "3 days" / "1 day" */

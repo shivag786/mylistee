@@ -23,6 +23,8 @@ interface BillPay {
   state: 'due' | 'paid' | 'cancelled'
   items: { name: string; quantity: number; total: number }[]
   upi: { id: string; name: string } | null
+  /** The shop's own ₹1 test bill. */
+  demo?: boolean
 }
 
 const rupees = (n: number) => `₹${n % 1 === 0 ? n : n.toFixed(2)}`
@@ -80,6 +82,11 @@ function Bill({ bill }: { bill: BillPay }) {
 
   return (
     <div className="space-y-4">
+      {bill.demo && (
+        <p className="rounded-xl bg-warning-soft px-3 py-2 text-caption font-semibold text-foreground">
+          Test bill — this is what your customer sees. Pay ₹1 to check that money reaches your UPI.
+        </p>
+      )}
       <div className="flex items-center gap-3">
         <Avatar src={bill.shop.logo ?? undefined} name={bill.shop.name} size="lg" />
         <div className="min-w-0">

@@ -11,7 +11,9 @@ import { type Order, type OrderStatusKey, type PaymentInput, type PaymentMethodK
 import { SERVICE_META, SERVICE_TONE } from '@/features/orders/serviceTypes'
 import { PaymentBreakdown } from '@/features/orders/PaymentBreakdown'
 import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
-import { SendPayMessageButton } from './SendPayMessageButton'
+import { usePrintOrder } from '@/features/pos/usePrintOrder'
+import { SendPayMessageButton, WhatsAppStatusChip } from './SendPayMessageButton'
+import { FinalBillButton } from './FinalBillButton'
 import { STAGE_CLASS, UNPAID_STAGE, isUnpaid, orderStage, since, timeIST, type Stage } from '../orderStage'
 import { cn } from '@/utils/cn'
 
@@ -39,6 +41,7 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
   const lineCount = order.items.reduce((s, i) => s + i.quantity, 0)
   const stage = orderStage(order)
   const placedAt = order.placedAt ?? order.createdAt
+  const print = usePrintOrder()
 
   return (
     <Card className="flex h-full flex-col gap-3" padding="md">
@@ -228,6 +231,7 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
             <Button size="sm" variant="success" leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
               Collect ₹{due ?? dueNow}
             </Button>
+            <FinalBillButton order={order} />
             <SendPayMessageButton order={order} />
             <Button size="sm" variant="ghost" className="text-destructive" leftIcon={<X className="size-4" />} onClick={() => onAction(order.id, 'cancelled')} disabled={busy}>
               Cancel
@@ -254,8 +258,15 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
             Split bill
           </Button>
         )}
+        {order.status !== 'confirmed' && order.status !== 'placed' && <SendPayMessageButton order={order} />}
         {order.status !== 'cancelled' && <PrintOrderButton order={order} />}
       </div>
+      {order.whatsapp && (
+        <p className="-mt-1 flex flex-wrap items-center gap-1.5 text-small text-text-muted">
+          <WhatsAppStatusChip whatsapp={order.whatsapp} />
+          {order.whatsapp.status === 'failed' && order.whatsapp.error && <span className="text-destructive">{order.whatsapp.error}</span>}
+        </p>
+      )}
       {editing && <EditOrderDialog order={order} onClose={() => setEditing(false)} />}
       <PaymentDialog
         open={paying}
@@ -264,10 +275,13 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
         phone={order.deliveryPhone}
         name={order.customerName}
         billRef={order.invoiceNo ?? order.token}
+        printable
         onClose={() => setPaying(false)}
-        onConfirm={(payment) => {
+        onConfirm={(payment, andPrint) => {
           onAction(order.id, 'paid', undefined, payment)
           setPaying(false)
+          // "Save & print": the paid bill, without the pay-by-UPI QR.
+          if (andPrint) void print({ ...order, status: 'paid', amountDue: 0, paidAt: new Date().toISOString() }, 'bill')
         }}
       />
       {merging && <MergeBillDialog order={order} openBills={openBills} onClose={() => setMerging(false)} />}

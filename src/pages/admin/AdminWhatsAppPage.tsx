@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   MessageCircle,
   KeyRound,
@@ -42,6 +43,8 @@ import { cn } from '@/utils/cn'
 import { WhatsAppPreview } from '@/features/whatsapp/components/WhatsAppPreview'
 import { TemplateEditorSheet } from '@/features/whatsapp/components/TemplateEditorSheet'
 import { TemplateSetupSheet } from '@/features/whatsapp/components/TemplateSetupSheet'
+import { ShopBalancesTab, ShopBillingTab } from '@/features/whatsapp/components/ShopBillingTabs'
+import { ROUTES } from '@/constants/routes'
 import { WhatsAppInbox } from '@/features/whatsapp/components/WhatsAppInbox'
 import {
   STATUS_LABEL,
@@ -79,9 +82,14 @@ function copy(text: string) {
  * send them for approval, pick which template each automatic message uses,
  * and see every message with what it cost.
  */
+const TAB_KEYS = ['wallet', 'shop-billing', 'shops', 'messages', 'inbox', 'templates', 'auto', 'connection'] as const
+type WaTab = (typeof TAB_KEYS)[number]
+
 export function AdminWhatsAppPage() {
   usePageTitle('WhatsApp')
   const qc = useQueryClient()
+  const navigate = useNavigate()
+  const { tab: tabParam } = useParams()
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: KEY,
     queryFn: () => apiClient.get<WaAdminState>('admin/whatsapp'),
@@ -95,6 +103,7 @@ export function AdminWhatsAppPage() {
   const s = data.settings
   const connected = s.enabled && s.tokenSet && s.phoneNumberId !== ''
   const w = data.wallet
+  const tab: WaTab = (TAB_KEYS as readonly string[]).includes(tabParam ?? '') ? (tabParam as WaTab) : connected ? 'wallet' : 'connection'
 
   return (
     <div className="space-y-5">
@@ -142,12 +151,12 @@ export function AdminWhatsAppPage() {
         <Stat label="Paid today" value={w.today.paid.toLocaleString('en-IN')} hint={w.today.limit > 0 ? `of ${w.today.limit.toLocaleString('en-IN')} a day` : 'no daily limit'} />
       </div>
 
-      <Tabs defaultValue={connected ? 'wallet' : 'connection'}>
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="wallet">Wallet & savings</TabsTrigger>
-          <TabsTrigger value="connection">Connection</TabsTrigger>
-          <TabsTrigger value="templates">Templates ({data.templates.length})</TabsTrigger>
-          <TabsTrigger value="auto">Auto messages</TabsTrigger>
+      <Tabs value={tab} onValueChange={(v) => navigate(v === 'wallet' ? ROUTES.admin.whatsapp : ROUTES.admin.whatsappTab(v), { replace: true })}>
+        {/* On big screens the sidebar's WhatsApp menu does this job. */}
+        <TabsList className="h-auto flex-wrap lg:hidden">
+          <TabsTrigger value="wallet">Meta wallet</TabsTrigger>
+          <TabsTrigger value="shop-billing">Shop prices & packs</TabsTrigger>
+          <TabsTrigger value="shops">Shop balances</TabsTrigger>
           <TabsTrigger value="messages">Messages</TabsTrigger>
           <TabsTrigger value="inbox">
             Inbox
@@ -157,9 +166,18 @@ export function AdminWhatsAppPage() {
               </Badge>
             )}
           </TabsTrigger>
+          <TabsTrigger value="templates">Templates ({data.templates.length})</TabsTrigger>
+          <TabsTrigger value="auto">Auto messages</TabsTrigger>
+          <TabsTrigger value="connection">Connection</TabsTrigger>
         </TabsList>
         <TabsContent value="wallet" className="mt-4">
           <WalletTab state={data} onSaved={setState} />
+        </TabsContent>
+        <TabsContent value="shop-billing" className="mt-4">
+          <ShopBillingTab />
+        </TabsContent>
+        <TabsContent value="shops" className="mt-4">
+          <ShopBalancesTab />
         </TabsContent>
         <TabsContent value="connection" className="mt-4">
           <ConnectionTab state={data} onSaved={setState} />
@@ -938,6 +956,10 @@ const PURPOSE_LABEL: Record<string, string> = {
   order_ready: 'Order ready',
   order_completed: 'Order completed',
   order_cancelled: 'Order cancelled',
+  order_payment: 'Payment request',
+  order_receipt: 'Paid bill',
+  shop_test: 'Shop test',
+  welcome: 'Vendor welcome',
 }
 
 function MessagesTab() {
@@ -1012,6 +1034,7 @@ function MessagesTab() {
                     ) : (
                       <Badge tone="success">free</Badge>
                     )}
+                    {(m.shopCharge ?? 0) > 0 && <span className="block text-small text-success">shop paid {rs(m.shopCharge ?? 0)}</span>}
                   </td>
                   <td className="py-2">
                     <Badge tone={MESSAGE_TONE[m.status]}>

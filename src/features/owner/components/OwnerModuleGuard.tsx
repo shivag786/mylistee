@@ -16,7 +16,7 @@ import { PlanLockCard } from './PlanLockCard'
  * (which stays readable — the server refuses changes), or only the card for
  * insight pages such as analytics.
  */
-export function OwnerModuleGuard({ module, children }: { module: OwnerModuleId; children: ReactNode }) {
+export function OwnerModuleGuard({ module, children, planLock = true }: { module: OwnerModuleId; children: ReactNode; /** false: the page handles plan limits itself. */ planLock?: boolean }) {
   const { data } = useAppConfig()
   const { moduleAccess, isLocked } = usePlanAccess()
 
@@ -25,7 +25,7 @@ export function OwnerModuleGuard({ module, children }: { module: OwnerModuleId; 
   }
 
   const access = moduleAccess(module)
-  if (access && isLocked(module)) {
+  if (planLock && access && isLocked(module)) {
     if (READ_LOCKED_MODULES.has(module)) return <PlanLockCard module={module} access={access} />
     return (
       <div className="space-y-4">

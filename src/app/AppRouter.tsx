@@ -61,6 +61,7 @@ const OwnerNotifyPage = lazyPage(() => import('@/pages/owner/OwnerNotifyPage'), 
 const OwnerWhatsAppPage = lazyPage(() => import('@/pages/owner/OwnerWhatsAppPage'), 'OwnerWhatsAppPage')
 const ReviewLinkPage = lazyPage(() => import('@/pages/customer/ReviewLinkPage'), 'ReviewLinkPage')
 const BillPayPage = lazyPage(() => import('@/pages/customer/BillPayPage'), 'BillPayPage')
+const WhatsAppRechargePage = lazyPage(() => import('@/pages/owner/WhatsAppRechargePage'), 'WhatsAppRechargePage')
 
 const AdminDashboardPage = lazyPage(() => import('@/pages/admin/AdminDashboardPage'), 'AdminDashboardPage')
 const AdminBusinessesPage = lazyPage(() => import('@/pages/admin/AdminBusinessesPage'), 'AdminBusinessesPage')
@@ -229,6 +230,14 @@ export function AppRouter() {
           </SuspenseOutlet>
         }
       />
+      <Route
+        path={ROUTES.whatsappRecharge()}
+        element={
+          <SuspenseOutlet>
+            <WhatsAppRechargePage />
+          </SuspenseOutlet>
+        }
+      />
 
       {import.meta.env.DEV && <Route path="/dev/ui" element={<UiShowcasePage />} />}
 
@@ -347,7 +356,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.customers} element={<OwnerModuleGuard module="customers"><OwnerCustomersPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.reels} element={<OwnerModuleGuard module="reels"><OwnerReelsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.notify} element={<OwnerModuleGuard module="notifications"><OwnerNotifyPage /></OwnerModuleGuard>} />
-            <Route path={ROUTES.owner.whatsapp} element={<OwnerModuleGuard module="whatsapp"><OwnerWhatsAppPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.whatsapp} element={<OwnerModuleGuard module="whatsapp" planLock={false}><OwnerWhatsAppPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.subscription} element={<SubscriptionPage />} />
             <Route path={ROUTES.owner.personalLink} element={<PersonalLinkPage />} />
             <Route path={ROUTES.owner.payouts} element={<OwnerPayoutsPage />} />
@@ -402,6 +411,7 @@ export function AppRouter() {
             <Route path={ROUTES.admin.settings} element={<AdminSettingsPage />} />
             <Route path={ROUTES.admin.aiUsage} element={<AdminAiPage />} />
             <Route path={ROUTES.admin.whatsapp} element={<AdminWhatsAppPage />} />
+            <Route path={ROUTES.admin.whatsappTab()} element={<AdminWhatsAppPage />} />
             <Route path={ROUTES.admin.payouts} element={<AdminPayoutsPage />} />
             <Route path={ROUTES.admin.subscriptions} element={<AdminSubscriptionsPage />} />
             <Route path={ROUTES.admin.vendorHealth} element={<AdminVendorHealthPage />} />

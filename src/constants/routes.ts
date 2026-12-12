@@ -42,6 +42,8 @@ export const ROUTES = {
   reviewLink: (slug = ':slug') => `/review/${slug}`,
   /** The bill behind the Pay button of a shop's WhatsApp payment message. */
   billPay: (id = ':id') => `/pay/${id}`,
+  /** WhatsApp recharge opened from the vendor app (Razorpay for one order, no sign-in). */
+  whatsappRecharge: (id = ':id') => `/recharge/${id}`,
 
   /**
    * Legal pages. Public and signed-out reachable on purpose — payment providers
@@ -132,6 +134,8 @@ export const ROUTES = {
     settings: '/admin/settings',
     aiUsage: '/admin/ai',
     whatsapp: '/admin/whatsapp',
+    /** One WhatsApp section: wallet, shop-billing, shops, messages, inbox, templates, auto, connection. */
+    whatsappTab: (tab = ':tab') => `/admin/whatsapp/${tab}`,
     /** Shop payouts (Razorpay Route). */
     payouts: '/admin/payouts',
     cms: '/admin/cms',

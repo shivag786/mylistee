@@ -144,6 +144,8 @@ export interface WaMessage {
   category: string | null
   /** ₹, GST included; 0 when free. */
   cost: number
+  /** What the shop paid from its WhatsApp balance. */
+  shopCharge?: number
   billable: boolean | null
   createdAt: string | null
   updatedAt: string | null

@@ -83,6 +83,8 @@ export interface Order {
   deliveryPhone?: string | null
   /** A mobile to send the bill to on WhatsApp (customer's account or the counter mobile). */
   hasMobile?: boolean
+  /** The latest bill sent on WhatsApp and how far it got. */
+  whatsapp?: OrderWhatsApp | null
   deliveryLocation?: { lat: number; lng: number } | null
   subtotal: number
   coinsUsed: number
@@ -160,4 +162,12 @@ export const ORDER_STATUS_TONE: Record<OrderStatusKey, 'info' | 'warning' | 'suc
   paid: 'success',
   completed: 'neutral',
   cancelled: 'danger',
+}
+
+/** A bill sent on WhatsApp: sent → delivered → read, or failed with why. */
+export interface OrderWhatsApp {
+  kind: 'payment' | 'receipt'
+  status: 'queued' | 'sent' | 'delivered' | 'read' | 'failed'
+  error: string | null
+  at: string | null
 }

@@ -6,26 +6,36 @@ import { MESSAGES } from '@/constants/messages'
 import type { Order } from './orderTypes'
 
 /**
- * Payment message on WhatsApp: the shop's choice and the send button.
- * off = never; button = a "WhatsApp bill" button on unpaid orders;
- * auto = also sent by itself when a counter bill with a mobile is saved unpaid.
- * The customer gets the amount and a Pay button (listee.org/pay/{order}, UPI).
+ * The final bill: does it print, and does the bill go on WhatsApp?
+ * off = never; button = a "WhatsApp bill" button you tap; auto = sent by
+ * itself at the final bill. While money is due the customer gets a payment
+ * request with Pay now (the shop's UPI); once paid, the paid bill. Each
+ * message is paid from the shop's WhatsApp balance.
  */
 export type PayMessageMode = 'off' | 'button' | 'auto'
 
 export interface PayMessageSettings {
   mode: PayMessageMode
-  /** The shop has a UPI ID, so the customer can pay from the link. */
+  /** Print the bill at the final bill. */
+  billPrint: boolean
+  /** The shop has a UPI ID, so Pay now works. */
   upiReady: boolean
-  /** Listee has the payment template approved and switched on. */
+  /** Listee has a bill template approved and switched on. */
   ready: boolean
+  paymentReady?: boolean
+  receiptReady?: boolean
+  /** Shops pay for their own messages from their WhatsApp balance. */
+  shopPays?: boolean
+  balance?: number
+  /** One bill message, ₹. */
+  price?: number
 }
 
-const KEY = ['owner', 'payment-message'] as const
+export const PAY_MESSAGE_KEY = ['owner', 'payment-message'] as const
 
 export function usePayMessage() {
   return useQuery({
-    queryKey: KEY,
+    queryKey: PAY_MESSAGE_KEY,
     queryFn: () => apiClient.get<PayMessageSettings>('business/payment-message'),
     staleTime: 60_000,
   })
@@ -34,10 +44,12 @@ export function usePayMessage() {
 export function useSavePayMessage() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (mode: PayMessageMode) => apiClient.put<PayMessageSettings>('business/payment-message', { mode }),
+    mutationFn: (changes: { mode?: PayMessageMode; billPrint?: boolean }) =>
+      apiClient.put<PayMessageSettings>('business/payment-message', changes),
     onSuccess: (data) => {
-      qc.setQueryData(KEY, data)
-      toast.success('Payment message saved')
+      qc.setQueryData(PAY_MESSAGE_KEY, data)
+      void qc.invalidateQueries({ queryKey: ['owner', 'whatsapp-wallet'] })
+      toast.success('Final bill settings saved')
     },
     onError: (err) => toast.error(errorText(err)),
   })
@@ -47,9 +59,25 @@ export function errorText(err: unknown): string {
   return err instanceof ApiError ? err.message : err instanceof Error ? err.message : MESSAGES.errors.generic
 }
 
-/** Is there something to ask for on this order, and a number to send it to? */
-export function canAskPayment(order: Pick<Order, 'status' | 'hasMobile' | 'paidOnline' | 'amountDue' | 'total'>): boolean {
+/** Is there a bill to send on this order, and a number to send it to? */
+export function canSendBill(order: Pick<Order, 'status' | 'hasMobile'>): boolean {
+  return order.status !== 'cancelled' && !!order.hasMobile
+}
+
+/** Still open with money due: the WhatsApp bill carries Pay now. */
+export function isDue(order: Pick<Order, 'status' | 'amountDue' | 'total'>): boolean {
   const open = order.status === 'placed' || order.status === 'confirmed'
-  const due = order.amountDue ?? order.total
-  return open && !!order.hasMobile && due > 0
+  return open && (order.amountDue ?? order.total) > 0
+}
+
+/** What the final bill did: whether to print, and what happened on WhatsApp. */
+export interface FinalBillResult {
+  order: Order
+  print: boolean
+  whatsapp: { sent: boolean; message: string } | null
+  canSend: boolean
+}
+
+export function finalBill(orderId: string) {
+  return apiClient.post<FinalBillResult>(`business/orders/${orderId}/final-bill`)
 }

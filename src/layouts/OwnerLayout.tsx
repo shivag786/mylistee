@@ -216,7 +216,7 @@ function OwnerSidebar({
             >
               <Icon className="size-5 shrink-0" aria-hidden />
               <span className="flex-1">{label}</span>
-              {isLocked(module) && <Lock className="size-3.5 shrink-0 opacity-70" aria-label="Not in your plan" />}
+              {isLocked(module) && module !== 'whatsapp' && <Lock className="size-3.5 shrink-0 opacity-70" aria-label="Not in your plan" />}
             </NavLink>
           )
         })}
