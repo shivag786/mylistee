@@ -145,7 +145,7 @@ export interface OrderEditInput {
   table?: string | null
   /** Order line id -> new quantity (0 removes). */
   quantities?: Record<string, number>
-  add?: { type: 'product' | 'combo'; id: string; quantity: number; variant?: string; note?: string }[]
+  add?: { type: 'product' | 'combo'; id: string; quantity: number; variant?: string; addons?: string[]; note?: string }[]
   /** The customer typed at the counter; '' clears. */
   customerName?: string
   customerPhone?: string

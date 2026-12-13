@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Armchair, Banknote, Bluetooth, ChefHat, ClipboardList, MessageSquareText, Minus, Plus, Printer, QrCode, Search, Settings2, ShoppingCart, Smartphone, Split, Ticket, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { Armchair, Banknote, Bluetooth, ChefHat, ClipboardList, Keyboard, MessageSquareText, Minus, Plus, Printer, QrCode, Settings2, ShoppingCart, Smartphone, Split, Ticket, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { getPosSound, setPosSound, usePosSound } from '@/features/owner/orderSound'
 import { armBeep, tick } from '@/utils/beep'
@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import { Spinner } from '@/components/feedback/Spinner'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { useProducts } from '@/features/owner/hooks/useProducts'
+import { useProductCategories, useProducts } from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { useOwnerOrders } from '@/features/owner/hooks/useOrders'
@@ -28,6 +28,8 @@ import { ROUTES } from '@/constants/routes'
 import type { Product } from '@/features/owner/productTypes'
 import type { Order, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { PaymentDialog } from '@/features/pos/PaymentDialog'
+import { MenuPicker, type MenuPickerHandle } from '@/features/pos/MenuPicker'
+import { OptionsDialog } from '@/features/pos/OptionsDialog'
 import { apiClient } from '@/services/apiClient'
 import { SendPayMessageButton } from '@/features/owner/components/SendPayMessageButton'
 import { usePayMessage } from '@/features/owner/payMessage'
@@ -139,6 +141,7 @@ export function PosPage() {
   const qc = useQueryClient()
   const { data: products = [], isLoading } = useProducts()
   const { data: combos = [] } = useCombos()
+  const { data: categories } = useProductCategories()
   const { data: business } = useOwnerBusiness()
   const { data: service } = useQuery({
     queryKey: ['pos-service-settings'],
@@ -168,9 +171,11 @@ export function PosPage() {
     [liveTables],
   )
 
-  const [query, setQuery] = useState('')
-  const [section, setSection] = useState('All')
+  const menu = useRef<MenuPickerHandle>(null)
   const [cart, setCart] = useState<Line[]>([])
+  // The line added last: Alt + / Alt − change it from the keyboard.
+  const [lastUid, setLastUid] = useState<string | null>(null)
+  const [keysOpen, setKeysOpen] = useState(false)
   const [phone, setPhone] = useState('')
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
@@ -182,7 +187,7 @@ export function PosPage() {
   const [coupon, setCoupon] = useState<string | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [saving, setSaving] = useState(false)
-  const [picking, setPicking] = useState<Product | null>(null)
+  const [picking, setPicking] = useState<{ product: Product; quantity: number; variant?: string } | null>(null)
   const [printerOpen, setPrinterOpen] = useState(false)
   const [printer, setPrinter] = useState<PrinterSettings>(loadPrinter)
   const { data: payMsg } = usePayMessage()
@@ -214,13 +219,6 @@ export function PosPage() {
     setMode(m)
     if (m !== 'dine_in') setTable(null)
   }
-
-  const sellable = products.filter((p) => p.isVisible && p.inStock)
-  const liveCombos = combos.filter((c) => c.isVisible && c.isActiveNow)
-  const sections = ['All', ...(liveCombos.length ? ['Combos'] : []), ...new Set(sellable.map((p) => p.categoryName ?? 'Other'))]
-  const q = query.trim().toLowerCase()
-  const shownProducts = section === 'Combos' ? [] : sellable.filter((p) => (section === 'All' || (p.categoryName ?? 'Other') === section) && (!q || p.name.toLowerCase().includes(q)))
-  const shownCombos = section === 'All' || section === 'Combos' ? liveCombos.filter((c) => !q || c.name.toLowerCase().includes(q)) : []
 
   const count = cart.reduce((s, l) => s + l.quantity, 0)
   const localTotal = cart.reduce((s, l) => s + l.unitPrice * l.quantity, 0)
@@ -261,10 +259,15 @@ export function PosPage() {
 
   function add(line: Omit<Line, 'key' | 'uid' | 'quantity'> & { quantity?: number }) {
     const key = [line.type, line.id, line.variant ?? '', [...(line.addons ?? [])].sort().join(',')].join('|')
+    const uid = `${key}#${Date.now()}${Math.random().toString(36).slice(2, 6)}`
     setCart((c) => {
       const found = c.find((l) => l.key === key && !l.note)
-      if (found) return c.map((l) => (l.uid === found.uid ? { ...l, quantity: l.quantity + (line.quantity ?? 1) } : l))
-      return [...c, { ...line, key, uid: `${key}#${Date.now()}${Math.random().toString(36).slice(2, 6)}`, quantity: line.quantity ?? 1 }]
+      if (found) {
+        setLastUid(found.uid)
+        return c.map((l) => (l.uid === found.uid ? { ...l, quantity: l.quantity + (line.quantity ?? 1) } : l))
+      }
+      setLastUid(uid)
+      return [...c, { ...line, key, uid, quantity: line.quantity ?? 1 }]
     })
   }
 
@@ -278,13 +281,11 @@ export function PosPage() {
     setCart((c) => c.flatMap((l) => (l.uid !== uid ? [l] : l.quantity + by > 0 ? [{ ...l, quantity: l.quantity + by }] : [])))
   }
 
-  function tapProduct(p: Product) {
-    if (p.variants.length || p.addons.length) setPicking(p)
-    else add({ type: 'product', id: p.id, name: p.name, unitPrice: p.effectivePrice ?? p.sellingPrice, imageUrl: p.imageUrl })
-  }
+  const qtyOf = (type: 'product' | 'combo', id: string) => cart.filter((l) => l.type === type && l.id === id).reduce((s, l) => s + l.quantity, 0)
 
   function reset() {
     setCart([])
+    setLastUid(null)
     setPhone('')
     setName('')
     setNote('')
@@ -371,6 +372,41 @@ export function PosPage() {
   const coupons = quote?.coupons ?? []
   const total = quote?.total ?? localTotal
 
+  // Keyboard: the whole bill without the mouse. Ignored while a dialog is open
+  // (it has its own keys) so a key never saves twice.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e: KeyboardEvent) => {
+    if (document.querySelector('[role="dialog"]')) return
+    const el = e.target as HTMLElement | null
+    const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
+    const go = (fn: () => void) => {
+      e.preventDefault()
+      fn()
+    }
+    if (e.key === 'F2' || (e.key === '/' && !typing)) return go(() => menu.current?.focusSearch())
+    if (e.key === '?' && !typing) return go(() => setKeysOpen(true))
+    if (e.key === 'F4') return go(() => document.getElementById('pos-phone')?.focus())
+    if (e.key === 'F6' && modes.length > 1) return go(() => pickMode(modes[(modes.indexOf(mode) + 1) % modes.length]))
+    if (e.altKey && (e.key === '=' || e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') && lastUid) return go(() => change(lastUid, 1))
+    if (e.altKey && (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract') && lastUid) return go(() => change(lastUid, -1))
+    if (!cart.length || saving) return
+    const primary = e.key === 'F9' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))
+    if (mode === 'dine_in') {
+      if (primary) return go(() => void save(null, 'kot'))
+      if (e.key === 'F8') return go(() => setPayOpen(true))
+      return
+    }
+    if (primary) return go(() => void save('cod', true))
+    if (e.key === 'F10') return go(() => void save('upi', true))
+    if (e.key === 'F8') return go(() => setPayOpen(true))
+    if (e.key === 'F7') return go(() => void save(null, false))
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const cartPanel = (
     <div className="flex h-full flex-col gap-3">
       <div className="flex items-center justify-between">
@@ -390,11 +426,14 @@ export function PosPage() {
       </div>
 
       {cart.length === 0 ? (
-        <p className="py-6 text-center text-caption text-text-secondary">Tap items to add them to the bill.</p>
+        <p className="py-6 text-center text-caption text-text-secondary">
+          Tap items, or type in the search and press Enter.
+          <span className="mt-1 block text-small text-text-muted">Press ? for all keyboard shortcuts.</span>
+        </p>
       ) : (
         <ul className="max-h-[38vh] space-y-2 overflow-y-auto pr-1 lg:max-h-none lg:flex-none">
           {cart.map((l) => (
-            <li key={l.uid} className="flex flex-wrap items-center gap-2">
+            <li key={l.uid} className={cn('flex flex-wrap items-center gap-2 rounded-lg', l.uid === lastUid && 'bg-primary/5 ring-1 ring-primary/30')}>
               <Thumb src={l.imageUrl} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-caption font-semibold text-foreground">{l.name}</p>
@@ -464,7 +503,7 @@ export function PosPage() {
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
           <Label htmlFor="pos-phone">
-            Mobile <span className="font-normal text-text-secondary">(optional)</span>
+            Mobile <span className="font-normal text-text-secondary">(optional)</span> <Kbd muted>F4</Kbd>
           </Label>
           <Input id="pos-phone" inputMode="numeric" value={phone} placeholder="10 digits" onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />
           {mobileOk(phone) && <p className="text-small text-text-secondary">Saved to your customers with this bill.</p>}
@@ -529,7 +568,7 @@ export function PosPage() {
         // the table asks for the bill (Orders → Collect).
         <div className="space-y-2">
           <Button className="w-full" size="lg" disabled={!cart.length} isLoading={saving} onClick={() => void save(null, 'kot')} leftIcon={<ChefHat className="size-5" />}>
-            Send to kitchen · pay at the end
+            Send to kitchen · pay at the end <Kbd>F9</Kbd>
           </Button>
           <button
             type="button"
@@ -537,7 +576,7 @@ export function PosPage() {
             onClick={() => setPayOpen(true)}
             className="w-full text-center text-caption font-semibold text-text-secondary underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
           >
-            Paying now instead? Collect {money(total)}
+            Paying now instead? Collect {money(total)} <Kbd muted>F8</Kbd>
           </button>
         </div>
       ) : (
@@ -545,18 +584,18 @@ export function PosPage() {
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('cod', true)} leftIcon={<Banknote className="size-4" />}>
-              Cash · print
+              Cash · print <Kbd>F9</Kbd>
             </Button>
             <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('upi', true)} leftIcon={<Smartphone className="size-4" />}>
-              UPI · print
+              UPI · print <Kbd>F10</Kbd>
             </Button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" size="sm" disabled={!cart.length || saving} onClick={() => setPayOpen(true)} leftIcon={<Split className="size-4" />}>
-              Card / khata / split
+              Card / khata / split <Kbd muted>F8</Kbd>
             </Button>
             <Button variant="ghost" size="sm" disabled={!cart.length || saving} onClick={() => void save(null, false)}>
-              Pay later
+              Pay later <Kbd muted>F7</Kbd>
             </Button>
           </div>
         </div>
@@ -567,7 +606,7 @@ export function PosPage() {
   return (
     <div className="space-y-3 pb-24 lg:pb-4">
       <header className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[12rem] flex-1">
           <h1 className="text-title font-bold text-foreground">POS · New bill</h1>
           <p className="text-caption text-text-secondary">Bill a walk-in customer and print the receipt.</p>
         </div>
@@ -611,56 +650,29 @@ export function PosPage() {
         <Button variant="outline" size="sm" leftIcon={<Settings2 className="size-4" />} onClick={() => setPrinterOpen(true)}>
           Printer
         </Button>
+        <Button variant="outline" size="sm" className="hidden lg:inline-flex" leftIcon={<Keyboard className="size-4" />} onClick={() => setKeysOpen(true)}>
+          Shortcuts
+        </Button>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
-        <div className="space-y-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search item" className="pl-9" />
+      <div className="grid gap-4 lg:grid-cols-[1fr_340px] 2xl:grid-cols-[1fr_380px]">
+        {isLoading ? (
+          <div className="flex justify-center py-10">
+            <Spinner size={28} label="Loading items" />
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
-            {sections.map((s) => (
-              <button key={s} type="button" onClick={() => setSection(s)} className={cn('shrink-0 rounded-full border px-3 py-1.5 text-small font-semibold', section === s ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface text-text-secondary')}>
-                {s}
-              </button>
-            ))}
-          </div>
-
-          {isLoading ? (
-            <div className="flex justify-center py-10">
-              <Spinner size={28} label="Loading items" />
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-              {shownCombos.map((c) => (
-                <ItemTile
-                  key={`c-${c.id}`}
-                  name={c.name}
-                  price={c.comboPrice}
-                  image={c.imageUrl ?? c.items.find((i) => i.imageUrl)?.imageUrl ?? null}
-                  badge="Combo"
-                  qty={cart.filter((l) => l.type === 'combo' && l.id === c.id).reduce((s, l) => s + l.quantity, 0)}
-                  onTap={() => add({ type: 'combo', id: c.id, name: c.name, unitPrice: c.comboPrice, imageUrl: c.imageUrl })}
-                />
-              ))}
-              {shownProducts.map((p) => (
-                <ItemTile
-                  key={p.id}
-                  name={p.name}
-                  price={p.variants.length ? Math.min(...p.variants.map((v) => v.sellingPrice)) : (p.effectivePrice ?? p.sellingPrice)}
-                  from={p.variants.length > 1}
-                  image={p.imageUrl}
-                  qty={cart.filter((l) => l.type === 'product' && l.id === p.id).reduce((s, l) => s + l.quantity, 0)}
-                  onTap={() => tapProduct(p)}
-                />
-              ))}
-              {shownCombos.length + shownProducts.length === 0 && (
-                <p className="col-span-full py-8 text-center text-caption text-text-secondary">No items here.</p>
-              )}
-            </div>
-          )}
-        </div>
+        ) : (
+          <MenuPicker
+            ref={menu}
+            products={products}
+            combos={combos}
+            categories={categories}
+            qtyOf={qtyOf}
+            autoFocus
+            className="lg:h-[calc(100dvh-8.5rem)]"
+            onPick={(line) => add(line)}
+            onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
+          />
+        )}
 
         {/* Desktop: the bill alongside. */}
         <Card padding="md" className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto lg:block">
@@ -699,13 +711,20 @@ export function PosPage() {
         onConfirm={(payment, print) => void save(null, print, payment)}
       />
       <OptionsDialog
-        product={picking}
-        onClose={() => setPicking(null)}
+        product={picking?.product ?? null}
+        quantity={picking?.quantity}
+        variant={picking?.variant}
+        onClose={() => {
+          setPicking(null)
+          setTimeout(() => menu.current?.focusSearch(), 0)
+        }}
         onAdd={(line) => {
           add(line)
           setPicking(null)
+          setTimeout(() => menu.current?.focusSearch(), 0)
         }}
       />
+      <ShortcutsDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
       {last && payee && (
         <UpiQrDialog open={upiOpen} onClose={() => setUpiOpen(false)} order={last} amount={lastDue} payee={payee} />
       )}
@@ -750,6 +769,53 @@ function Row({ label, value, green }: { label: string; value: string; green?: bo
   )
 }
 
+function Kbd({ children, muted }: { children: React.ReactNode; muted?: boolean }) {
+  return (
+    <kbd className={cn('ml-1.5 hidden rounded px-1.5 py-px font-sans text-[0.65rem] font-bold lg:inline', muted ? 'bg-surface-muted text-text-muted' : 'bg-white/25')}>
+      {children}
+    </kbd>
+  )
+}
+
+const SHORTCUTS: [string, string][] = [
+  ['/  or  F2', 'Search the menu'],
+  ['↑ ↓  then  Enter', 'Move through dishes, add one'],
+  ['2*pan  Enter', 'Add two of the dish found'],
+  ['Esc', 'Clear the search'],
+  ['Alt + 1…9', 'Jump to a section (Alt + 0: all)'],
+  ['Alt + ↑ ↓  or  PgUp PgDn', 'Next / previous section'],
+  ['1…9  then  Enter', 'In the size box: pick a size, add'],
+  ['Alt + =  /  Alt + −', 'One more / one less of the last dish'],
+  ['F4', 'Customer mobile'],
+  ['F6', 'Next service (pickup, dine-in…)'],
+  ['F9  or  Ctrl + Enter', 'Cash · print (dine-in: send to kitchen)'],
+  ['F10', 'UPI · print'],
+  ['F8', 'Card / khata / split payment'],
+  ['F7', 'Pay later'],
+  ['?', 'This list'],
+]
+
+function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogDescription>Bill without the mouse: type, Enter, F9.</DialogDescription>
+        </DialogHeader>
+        <dl className="divide-y divide-border text-caption">
+          {SHORTCUTS.map(([k, what]) => (
+            <div key={k} className="flex items-center justify-between gap-3 py-1.5">
+              <dt className="font-mono text-small font-bold text-foreground">{k}</dt>
+              <dd className="text-right text-text-secondary">{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function Thumb({ src }: { src: string | null }) {
   return src ? (
     <img src={src} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />
@@ -758,117 +824,6 @@ function Thumb({ src }: { src: string | null }) {
   )
 }
 
-function ItemTile({ name, price, from, image, badge, qty, onTap }: { name: string; price: number; from?: boolean; image: string | null; badge?: string; qty: number; onTap: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onTap}
-      className={cn(
-        'relative flex flex-col overflow-hidden rounded-2xl border bg-surface text-left transition-transform active:scale-[0.98]',
-        qty > 0 ? 'border-2 border-primary' : 'border-border',
-      )}
-    >
-      {image ? (
-        <img src={image} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
-      ) : (
-        <span className="grid aspect-[4/3] w-full place-items-center bg-surface-muted text-title font-bold text-text-muted">{name.charAt(0)}</span>
-      )}
-      {badge && <Badge tone="premium" size="sm" className="absolute left-2 top-2">{badge}</Badge>}
-      {qty > 0 && (
-        <span className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-primary text-caption font-extrabold text-primary-foreground">{qty}</span>
-      )}
-      <span className="p-2">
-        <span className="line-clamp-2 text-caption font-semibold text-foreground">{name}</span>
-        <span className="block text-caption font-extrabold">{from ? 'from ' : ''}{money(price)}</span>
-      </span>
-    </button>
-  )
-}
-
-function OptionsDialog({ product, onClose, onAdd }: { product: Product | null; onClose: () => void; onAdd: (line: Omit<Line, 'key' | 'uid'>) => void }) {
-  const [variant, setVariant] = useState<string | undefined>()
-  const [addons, setAddons] = useState<string[]>([])
-  const [qty, setQty] = useState(1)
-
-  useEffect(() => {
-    setVariant(product?.variants[0]?.id)
-    setAddons([])
-    setQty(1)
-  }, [product])
-
-  const unit = useMemo(() => {
-    if (!product) return 0
-    const v = product.variants.find((x) => x.id === variant)
-    const base = v ? v.sellingPrice : (product.effectivePrice ?? product.sellingPrice)
-    return base + product.addons.filter((a) => a.id && addons.includes(a.id)).reduce((s, a) => s + a.price, 0)
-  }, [product, variant, addons])
-
-  if (!product) return null
-  const v = product.variants.find((x) => x.id === variant)
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{product.name}</DialogTitle>
-          <DialogDescription>Pick the size and add-ons.</DialogDescription>
-        </DialogHeader>
-        {product.variants.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {product.variants.map((x) => (
-              <button key={x.id} type="button" onClick={() => setVariant(x.id)} className={cn('rounded-xl border px-3 py-2 text-caption font-semibold', variant === x.id ? 'border-primary bg-primary-soft text-primary' : 'border-border')}>
-                {x.name} · {money(x.sellingPrice)}
-              </button>
-            ))}
-          </div>
-        )}
-        {product.addons.length > 0 && (
-          <div className="space-y-1.5">
-            <p className="text-caption font-bold">Add-ons</p>
-            {product.addons.map((a) => (
-              <label key={a.id} className="flex items-center gap-2 text-caption">
-                <input
-                  type="checkbox"
-                  checked={!!a.id && addons.includes(a.id)}
-                  onChange={(e) => a.id && setAddons(e.target.checked ? [...addons, a.id] : addons.filter((x) => x !== a.id))}
-                />
-                <span className="flex-1">{a.name}</span>
-                <span>+{money(a.price)}</span>
-              </label>
-            ))}
-          </div>
-        )}
-        <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="One less"><Minus className="size-4" /></Button>
-          <span className="w-6 text-center font-bold">{qty}</span>
-          <Button variant="outline" size="sm" onClick={() => setQty(Math.min(50, qty + 1))} aria-label="One more"><Plus className="size-4" /></Button>
-          <span className="ml-auto text-body font-extrabold">{money(unit * qty)}</span>
-        </div>
-        <DialogFooter>
-          <Button
-            fullWidth
-            onClick={() =>
-              onAdd({
-                type: 'product',
-                id: product.id,
-                name: v ? `${product.name} (${v.name})` : product.name,
-                unitPrice: unit,
-                imageUrl: product.imageUrl,
-                variant,
-                addons,
-                quantity: qty,
-              })
-            }
-          >
-            Add to bill
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** A big UPI QR to turn the screen towards the customer. */
 function UpiQrDialog({ open, onClose, order, amount, payee }: { open: boolean; onClose: () => void; order: Order; amount: number; payee: UpiPayee }) {
   const src = useMemo(
     () => `data:image/svg+xml;utf8,${encodeURIComponent(qrSvg(upiPayLink(payee, amount, `Bill ${order.invoiceNo ?? order.token}`), 300))}`,
