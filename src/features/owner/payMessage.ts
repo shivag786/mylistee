@@ -74,10 +74,27 @@ export function isDue(order: Pick<Order, 'status' | 'amountDue' | 'total'>): boo
 export interface FinalBillResult {
   order: Order
   print: boolean
-  whatsapp: { sent: boolean; message: string } | null
+  /** skipped: it could not go (no number, low balance…); message says why. */
+  whatsapp: { sent: boolean; skipped?: boolean; message: string } | null
   canSend: boolean
 }
 
-export function finalBill(orderId: string) {
-  return apiClient.post<FinalBillResult>(`business/orders/${orderId}/final-bill`)
+/** The final bill box's switches; left out, the shop's settings decide. */
+export function finalBill(orderId: string, opts?: { print: boolean; whatsapp: boolean }) {
+  return apiClient.post<FinalBillResult>(`business/orders/${orderId}/final-bill`, opts)
+}
+
+/** What the final bill would do, before it is sent. */
+export interface FinalBillPreview {
+  print: boolean
+  mode: PayMessageMode
+  /** Why the WhatsApp bill can't go now, or null when it can. */
+  whatsappBlocked: string | null
+  shopPays: boolean
+  balance: number
+  price: number
+}
+
+export function finalBillPreview(orderId: string) {
+  return apiClient.get<FinalBillPreview>(`business/orders/${orderId}/final-bill`)
 }

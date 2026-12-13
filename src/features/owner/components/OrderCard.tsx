@@ -93,6 +93,7 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
   const mergeable = order.status === 'confirmed' && !order.paidOnline && openBills.length > 0
   const splittable = order.status === 'confirmed' && !order.paidOnline && lineCount > 1
   const cancellable = order.status === 'confirmed'
+  const billFirst = order.serviceType === 'dine_in'
 
   return (
     <Card className="flex h-full flex-col gap-2.5" padding="md">
@@ -320,18 +321,23 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
           </Button>
         )}
         {order.status === 'confirmed' && !fullyPrepaid && (
-          // Cash, UPI (with its QR), card, khata or split all live in the dialog.
-          <Button
-            size="md"
-            fullWidth
-            variant="success"
-            className="font-extrabold"
-            leftIcon={<Wallet className="size-4" />}
-            onClick={() => setPaying(true)}
-            disabled={busy}
-          >
-            Collect ₹{due ?? dueNow}
-          </Button>
+          // Dine-in: the table asks for the bill first, so Final bill leads
+          // (it ends with Collect). Collect is never locked: money is taken
+          // whenever the customer pays. Cash, UPI, card, khata or split all
+          // live in the payment box.
+          <div className="flex gap-2">
+            {billFirst && <FinalBillButton order={order} size="md" main className="flex-1" onCollect={() => setPaying(true)} />}
+            <Button
+              size="md"
+              variant={billFirst ? 'outline' : 'success'}
+              className={cn('flex-1 font-extrabold', billFirst && 'border-success/50 text-success')}
+              leftIcon={<Wallet className="size-4" />}
+              onClick={() => setPaying(true)}
+              disabled={busy}
+            >
+              Collect ₹{due ?? dueNow}
+            </Button>
+          </div>
         )}
         {order.status === 'paid' && (
           <Button
@@ -360,8 +366,8 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
                 Edit
               </Button>
             )}
-            {order.status === 'confirmed' && !fullyPrepaid && (
-              <FinalBillButton order={order} className="w-full" />
+            {order.status === 'confirmed' && !fullyPrepaid && !billFirst && (
+              <FinalBillButton order={order} className="w-full" onCollect={() => setPaying(true)} />
             )}
             {order.status !== 'cancelled' && (
               <PrintOrderButton order={order} variant="outline" className="w-full" />
