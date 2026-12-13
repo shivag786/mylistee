@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Bell, BellOff, ChevronLeft, ChevronRight, ClipboardList, Search, X } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Bell, BellOff, ChevronLeft, ChevronRight, ClipboardList, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -117,6 +117,11 @@ export function OrdersPage() {
   const service = pick<string>('service', SERVICE_TYPES, '')
   const source = pick<string>('source', SOURCES.map((s) => s.value), '')
   const q = params.get('q') ?? ''
+  // The live queue is first come, first served; history is newest first.
+  // Either can be flipped.
+  const defaultSort = tab === 'active' ? 'oldest' : 'newest'
+  const sort = pick<'newest' | 'oldest'>('sort', ['newest', 'oldest'], defaultSort)
+  const [moreOpen, setMoreOpen] = useState(false)
   const page = Math.max(1, Number(params.get('page')) || 1)
 
   function set(changes: Record<string, string>) {
@@ -141,6 +146,7 @@ export function OrdersPage() {
     service: service || undefined,
     source: (source || undefined) as OrderFilters['source'],
     q: q || undefined,
+    sort,
   }
   const history = useQuery({
     queryKey: ['owner', 'orders', 'search', filters, page],
@@ -149,14 +155,12 @@ export function OrdersPage() {
     placeholderData: keepPreviousData,
   })
 
-  // First come, first served: the oldest order waiting sits on top.
-  const queue = useMemo(
-    () =>
-      [...(live.data ?? [])]
-        .filter((o) => matches(o, { range, payment, service, source, q }))
-        .sort((a, b) => new Date(a.placedAt ?? a.createdAt ?? 0).getTime() - new Date(b.placedAt ?? b.createdAt ?? 0).getTime()),
-    [live.data, range, payment, service, source, q],
-  )
+  const queue = useMemo(() => {
+    const at = (o: Order) => new Date(o.placedAt ?? o.createdAt ?? 0).getTime()
+    return [...(live.data ?? [])]
+      .filter((o) => matches(o, { range, payment, service, source, q }))
+      .sort((a, b) => (sort === 'oldest' ? at(a) - at(b) : at(b) - at(a)))
+  }, [live.data, range, payment, service, source, q, sort])
 
   const shown = isLive ? queue : (history.data?.items ?? [])
   const meta = history.data?.meta
@@ -164,10 +168,11 @@ export function OrdersPage() {
   const isError = isLive ? live.isError && !live.data : history.isError && !history.data
   const shownTotal = shown.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.total, 0)
   const filtered = Boolean(payment || service || source || q) || range !== defaultRange
+  const extraCount = [payment, service, source].filter(Boolean).length
 
-  function handleAction(id: string, next: Exclude<OrderStatusKey, 'placed'>, paymentMethod?: PaymentMethodKey, payment?: PaymentInput) {
+  function handleAction(id: string, next: Exclude<OrderStatusKey, 'placed'>, paymentMethod?: PaymentMethodKey, payment?: PaymentInput, reason?: string) {
     status.mutate(
-      { id, status: next, paymentMethod, payment },
+      { id, status: next, paymentMethod, payment, reason },
       { onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic) },
     )
   }
@@ -189,7 +194,7 @@ export function OrdersPage() {
         <div>
           <h1 className="text-title font-bold text-foreground">Orders</h1>
           <p className="text-caption text-text-secondary">
-            {isLive ? 'Live queue — the oldest order is on top. New orders appear by themselves.' : 'Newest first, page by page.'}
+            {isLive ? 'Live queue. New orders appear by themselves.' : 'Past orders, page by page.'}
           </p>
         </div>
         <Button
@@ -205,9 +210,9 @@ export function OrdersPage() {
 
       <OrderAlertsBanner />
 
-      <div className="space-y-3 rounded-2xl border border-border bg-surface p-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Tabs value={tab} onValueChange={(v) => set({ tab: v === 'active' ? '' : v, range: '' })}>
+      <div className="space-y-2.5 rounded-2xl border border-border bg-surface p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tabs value={tab} onValueChange={(v) => set({ tab: v === 'active' ? '' : v, range: '', sort: '' })}>
             <TabsList>
               {TABS.map((t) => (
                 <TabsTrigger key={t.value} value={t.value}>
@@ -219,7 +224,7 @@ export function OrdersPage() {
               ))}
             </TabsList>
           </Tabs>
-          <div className="relative w-full sm:w-64">
+          <div className="relative min-w-[12rem] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
             <Input
               value={q}
@@ -232,57 +237,84 @@ export function OrdersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap rounded-full border border-border bg-background p-0.5">
+          <select className={select} value={range} onChange={(e) => set({ range: e.target.value === defaultRange ? '' : e.target.value })} aria-label="Date">
             {RANGES.map((r) => (
-              <button
-                key={r.value}
-                type="button"
-                onClick={() => set({ range: r.value === defaultRange ? '' : r.value })}
-                className={cn(
-                  'rounded-full px-3 py-1 text-caption font-medium transition-colors',
-                  range === r.value ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:text-foreground',
-                )}
-              >
+              <option key={r.value} value={r.value}>
                 {r.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {PAYMENTS.slice(1).map((p) => (
-              <button
-                key={p.value}
-                type="button"
-                onClick={() => set({ payment: payment === p.value ? '' : p.value })}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-caption font-semibold transition-colors',
-                  payment === p.value ? 'border-foreground bg-foreground text-background' : 'border-border text-text-secondary hover:border-foreground/40',
-                )}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <select className={select} value={service} onChange={(e) => set({ service: e.target.value })} aria-label="Order type">
-            <option value="">Every order type</option>
-            {SERVICE_TYPES.map((s) => (
-              <option key={s} value={s}>
-                {SERVICE_META[s].label}
               </option>
             ))}
           </select>
-          <select className={select} value={source} onChange={(e) => set({ source: e.target.value })} aria-label="Who placed it">
-            {SOURCES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+          <button
+            type="button"
+            onClick={() => {
+              const next = sort === 'newest' ? 'oldest' : 'newest'
+              set({ sort: next === defaultSort ? '' : next })
+            }}
+            className={cn(select, 'inline-flex items-center gap-1.5 font-semibold')}
+            title="Change the order of the list"
+          >
+            {sort === 'newest' ? <ArrowDownWideNarrow className="size-4" aria-hidden /> : <ArrowUpNarrowWide className="size-4" aria-hidden />}
+            {sort === 'newest' ? 'Latest first' : 'Oldest first'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMoreOpen((o) => !o)}
+            aria-expanded={moreOpen}
+            className={cn(select, 'inline-flex items-center gap-1.5 font-semibold', (moreOpen || extraCount > 0) && 'border-foreground')}
+          >
+            <SlidersHorizontal className="size-4" aria-hidden /> Filters
+            {extraCount > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] font-bold text-background">{extraCount}</span>}
+          </button>
+          {/* What is narrowing the list now, each one removable. */}
+          {payment && <Chip label={PAYMENTS.find((p) => p.value === payment)?.label ?? payment} onClear={() => set({ payment: '' })} />}
+          {service && <Chip label={SERVICE_META[service as keyof typeof SERVICE_META]?.label ?? service} onClear={() => set({ service: '' })} />}
+          {source && <Chip label={SOURCES.find((x) => x.value === source)?.label ?? source} onClear={() => set({ source: '' })} />}
           {filtered && (
-            <Button variant="ghost" size="sm" leftIcon={<X className="size-4" />} onClick={() => setParams(tab === 'active' ? {} : { tab }, { replace: true })}>
-              Clear filters
-            </Button>
+            <button
+              type="button"
+              onClick={() => setParams(tab === 'active' ? {} : { tab }, { replace: true })}
+              className="ml-auto text-caption font-semibold text-text-secondary underline-offset-2 hover:text-foreground hover:underline"
+            >
+              Clear all
+            </button>
           )}
         </div>
+
+        {moreOpen && (
+          <div className="grid gap-3 rounded-xl bg-surface-muted/60 p-3 sm:grid-cols-3">
+            <label className="space-y-1">
+              <span className="text-small font-bold text-text-secondary">Payment</span>
+              <select className={cn(select, 'w-full rounded-xl')} value={payment} onChange={(e) => set({ payment: e.target.value })}>
+                {PAYMENTS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-small font-bold text-text-secondary">Order type</span>
+              <select className={cn(select, 'w-full rounded-xl')} value={service} onChange={(e) => set({ service: e.target.value })}>
+                <option value="">Every order type</option>
+                {SERVICE_TYPES.map((s) => (
+                  <option key={s} value={s}>
+                    {SERVICE_META[s].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-small font-bold text-text-secondary">Placed by</span>
+              <select className={cn(select, 'w-full rounded-xl')} value={source} onChange={(e) => set({ source: e.target.value })}>
+                {SOURCES.map((x) => (
+                  <option key={x.value} value={x.value}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
       </div>
 
       {!isLoading && !isError && shown.length > 0 && (
@@ -311,7 +343,7 @@ export function OrdersPage() {
           }
         />
       ) : (
-        <div className={cn('grid gap-4 sm:grid-cols-2 xl:grid-cols-3', history.isPlaceholderData && 'opacity-60')}>
+        <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3', history.isPlaceholderData && 'opacity-60')}>
           {shown.map((order) => (
             <OrderCard
               key={order.id}
@@ -327,16 +359,27 @@ export function OrdersPage() {
       {!isLive && meta && meta.lastPage > 1 && (
         <nav className="flex items-center justify-center gap-3 pt-2" aria-label="Pages">
           <Button variant="outline" size="sm" leftIcon={<ChevronLeft className="size-4" />} disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>
-            Newer
+            Previous
           </Button>
           <span className="text-caption text-text-secondary">
             Page {meta.currentPage} of {meta.lastPage}
           </span>
           <Button variant="outline" size="sm" rightIcon={<ChevronRight className="size-4" />} disabled={page >= meta.lastPage} onClick={() => set({ page: String(page + 1) })}>
-            Older
+            Next
           </Button>
         </nav>
       )}
     </div>
+  )
+}
+
+function Chip({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <span className="inline-flex h-8 items-center gap-1 rounded-full bg-foreground pl-3 pr-1 text-caption font-semibold text-background">
+      {label}
+      <button type="button" onClick={onClear} aria-label={`Remove ${label}`} className="grid size-6 place-items-center rounded-full hover:bg-background/20">
+        <X className="size-3.5" />
+      </button>
+    </span>
   )
 }

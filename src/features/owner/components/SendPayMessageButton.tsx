@@ -14,7 +14,7 @@ import type { Order, OrderWhatsApp } from '../orderTypes'
  * Shows only while the shop has the WhatsApp bill on (Settings → Orders &
  * payment). Each message comes out of the shop's WhatsApp balance.
  */
-export function SendPayMessageButton({ order, size = 'sm' }: { order: Order; size?: 'sm' | 'md' }) {
+export function SendPayMessageButton({ order, size = 'sm', className }: { order: Order; size?: 'sm' | 'md'; className?: string }) {
   const { data } = usePayMessage()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -40,7 +40,7 @@ export function SendPayMessageButton({ order, size = 'sm' }: { order: Order; siz
     <Button
       size={size}
       variant="outline"
-      className="border-success/40 text-success"
+      className={cn('border-success/40 text-success', className)}
       leftIcon={<MessageCircle className="size-4" />}
       onClick={() => void send()}
       isLoading={busy}

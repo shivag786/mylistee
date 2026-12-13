@@ -33,8 +33,8 @@ export function useEditOrder() {
 export function useOrderStatus() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: Exclude<OrderStatusKey, 'placed'>; paymentMethod?: PaymentMethodKey; payment?: PaymentInput }) =>
-      ownerOrderService.setStatus(v.id, v.status, v.paymentMethod, v.payment),
+    mutationFn: (v: { id: string; status: Exclude<OrderStatusKey, 'placed'>; paymentMethod?: PaymentMethodKey; payment?: PaymentInput; reason?: string }) =>
+      ownerOrderService.setStatus(v.id, v.status, v.paymentMethod, v.payment, v.reason),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
     },

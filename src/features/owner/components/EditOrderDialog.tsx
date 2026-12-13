@@ -45,6 +45,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
   const [table, setTable] = useState<string | null | undefined>(undefined)
   const [qty, setQty] = useState<Record<number, number>>({})
   const [added, setAdded] = useState<Added[]>([])
+  const [pane, setPane] = useState<'menu' | 'order'>('menu')
   const [picking, setPicking] = useState<{
     product: Product
     quantity: number
@@ -60,6 +61,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
     setTable(undefined)
     setQty({})
     setAdded([])
+    setPane('menu')
     setName(order?.customerName ?? '')
     setPhone(order?.deliveryPhone ?? '')
     setDiscType(
@@ -191,7 +193,8 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        className="flex max-h-[94dvh] w-[96vw] max-w-6xl flex-col gap-3 overflow-y-auto p-4 sm:max-w-6xl md:overflow-hidden"
+        // Phone: the whole screen, like a page. Laptop: a wide two-pane box.
+        className="inset-0 flex h-dvh max-h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-2 overflow-hidden rounded-none p-3 sm:max-w-none md:inset-auto md:top-[50%] md:left-[50%] md:h-[92dvh] md:w-[96vw] md:max-w-6xl md:translate-x-[-50%] md:translate-y-[-50%] md:gap-3 md:rounded-2xl md:p-4"
         onEscapeKeyDown={(e) => {
           // Esc in the search clears it first; it doesn't throw away the changes.
           const el = document.activeElement as HTMLInputElement | null
@@ -208,7 +211,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
         }}
       >
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle className="pr-8 text-left">
             Edit order #{order.token}
             {order.serial ? (
               <span className="ml-2 text-text-muted">· No. {order.serial}</span>
@@ -217,15 +220,37 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
               <span className="ml-2 text-primary">· Table {order.tableLabel}</span>
             ) : null}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="hidden md:block">
             Add from the menu (type + Enter), change quantities, the table, customer or discount.
             Ctrl+Enter saves.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[1fr_360px]">
+        {/* Phone: one pane at a time. */}
+        <div className="grid shrink-0 grid-cols-2 rounded-xl bg-surface-muted p-1 md:hidden" role="tablist">
+          {(
+            [
+              ['menu', 'Add from menu'],
+              ['order', `Order · ${itemCount} items`],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={pane === k}
+              onClick={() => setPane(k)}
+              className={cn('rounded-lg py-2 text-caption font-bold', pane === k ? 'bg-surface text-foreground shadow-soft' : 'text-text-secondary')}
+            >
+              {label}
+              {k === 'order' && added.length > 0 && <span className="ml-1 text-success">+{added.reduce((s, a) => s + a.quantity, 0)}</span>}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-3 md:grid md:grid-cols-[1fr_360px] md:grid-rows-[minmax(0,1fr)] md:gap-4">
           {menuLoading ? (
-            <div className="grid h-[55dvh] place-items-center md:h-[calc(94dvh-9rem)]">
+            <div className={cn('grid min-h-0 flex-1 place-items-center', pane !== 'menu' && 'hidden md:grid')}>
               <Spinner size={28} label="Loading the menu" />
             </div>
           ) : (
@@ -237,14 +262,14 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
               combos={combos}
               categories={categories}
               qtyOf={qtyOf}
-              className="h-[55dvh] md:h-[calc(94dvh-9rem)]"
+              className={cn('min-h-0 flex-1 md:h-full', pane !== 'menu' && 'hidden md:flex')}
               onPick={add}
               onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
             />
           )}
 
-          <div className="flex min-h-0 flex-col gap-3">
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          <div className={cn('flex min-h-0 flex-col gap-3', pane === 'order' ? 'flex-1' : 'shrink-0', 'md:h-full')}>
+            <div className={cn('min-h-0 flex-1 space-y-3 overflow-y-auto pr-1', pane !== 'order' && 'hidden md:block')}>
               <section className="space-y-1.5">
                 <p className="flex items-center gap-1.5 text-caption font-semibold text-foreground">
                   <ReceiptText className="size-4 text-text-muted" aria-hidden /> On this order ·{' '}
@@ -426,8 +451,8 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
               </section>
             </div>
 
-            <div className="space-y-2 border-t border-border pt-3">
-              <p className="flex items-baseline justify-between text-caption text-text-secondary">
+            <div className="shrink-0 space-y-1.5 border-t border-border pt-2 md:space-y-2 md:pt-3">
+              <p className="hidden items-baseline justify-between text-caption text-text-secondary md:flex">
                 <span>Items</span>
                 <span className="font-bold text-foreground">{money(estimate)}</span>
               </p>
@@ -438,12 +463,13 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
                 </p>
               )}
               <p className="flex items-baseline justify-between text-body font-extrabold text-foreground">
-                <span>About</span>
+                <span>
+                  About <span className="text-small font-medium text-text-muted">· taxes and offers on save</span>
+                </span>
                 <span>{money(estimate - discEstimate)}</span>
               </p>
-              <p className="text-small text-text-muted">Taxes and offers are worked out on save.</p>
               <div className="flex gap-2">
-                <Button variant="ghost" size="md" onClick={onClose}>
+                <Button variant="outline" size="md" onClick={onClose}>
                   Close
                 </Button>
                 <Button

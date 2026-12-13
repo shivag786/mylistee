@@ -16,6 +16,7 @@ export interface OrderFilters {
   service?: string
   source?: 'counter' | 'customer'
   q?: string
+  sort?: 'newest' | 'oldest'
 }
 
 export const ownerOrderService = {
@@ -33,6 +34,7 @@ export const ownerOrderService = {
         service: filters.service,
         source: filters.source,
         q: filters.q?.trim() || undefined,
+        sort: filters.sort,
         page,
         perPage: 30,
       },
@@ -45,6 +47,7 @@ export const ownerOrderService = {
     status: Exclude<OrderStatusKey, 'placed'>,
     paymentMethod?: PaymentMethodKey,
     payment?: PaymentInput,
+    reason?: string,
   ): Promise<Order> =>
     apiClient.patch<Order>(`business/orders/${id}/status`, {
       status,
@@ -52,6 +55,7 @@ export const ownerOrderService = {
       payments: payment?.payments,
       customerPhone: payment?.customerPhone,
       customerName: payment?.customerName,
+      reason: reason?.trim() || undefined,
     }),
 
   /** Tables joined: this bill's items move into [into]. */
