@@ -72,6 +72,7 @@ export const ROUTES = {
     khata: '/business/khata',
     /** Cash drawer, cash in/out and day close. */
     cash: '/business/cash',
+    reports: '/business/reports',
     /** Owner alerts (discounts, cancellations, cash short…). */
     alerts: '/business/alerts',
     tables: '/business/tables',
