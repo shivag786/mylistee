@@ -13,7 +13,7 @@ import { ApiError } from '@/types/api'
 import type { UserRole } from '@/types/common'
 import { authService } from '../services/authService'
 import { clearPostLoginTarget } from '../postLoginTarget'
-import type { AuthSession, AuthStatus, AuthUser } from '../types'
+import type { AuthSession, AuthStatus, AuthUser, OtpTicket } from '../types'
 
 /**
  * The last profile auth/me returned, so a refresh while the server is briefly
@@ -47,7 +47,12 @@ interface AuthContextValue {
   reconnecting: boolean
   isAuthenticated: boolean
   signInWithGoogle: () => Promise<AuthUser>
-  pinLogin: (identifier: string, pin: string) => Promise<AuthUser>
+  pinLogin: (identifier: string, pin: string, country?: string) => Promise<AuthUser>
+  /** A signed-in user, or a ticket to choose a PIN with. */
+  otpVerify: (country: string, mobile: string, code: string) => Promise<AuthUser | OtpTicket>
+  otpComplete: (ticket: string, name: string | null, pin: string) => Promise<AuthUser>
+  /** The signed-in user changed on the server (e.g. a new sign-in mobile). */
+  updateUser: (user: AuthUser) => void
   registerOwner: (name: string, mobile: string, pin: string) => Promise<AuthUser>
   registerCustomer: (name: string, mobile: string, pin: string) => Promise<AuthUser>
   becomeOwner: () => Promise<AuthUser>
@@ -168,10 +173,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const pinLogin = useCallback(
-    async (identifier: string, pin: string) =>
-      applySession(await authService.pinLogin(identifier, pin)),
+    async (identifier: string, pin: string, country?: string) =>
+      applySession(await authService.pinLogin(identifier, pin, country)),
     [applySession],
   )
+
+  const otpVerify = useCallback(
+    async (country: string, mobile: string, code: string) => {
+      const result = await authService.otpVerify(country, mobile, code)
+      return 'token' in result ? applySession(result) : result
+    },
+    [applySession],
+  )
+
+  const otpComplete = useCallback(
+    async (ticket: string, name: string | null, pin: string) =>
+      applySession(await authService.otpComplete(ticket, name, pin)),
+    [applySession],
+  )
+
+  const updateUser = useCallback((next: AuthUser) => {
+    writeCachedUser(next)
+    setUser(next)
+  }, [])
 
   const registerOwner = useCallback(
     async (name: string, mobile: string, pin: string) =>
@@ -219,13 +243,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: status === 'authenticated',
       signInWithGoogle,
       pinLogin,
+      otpVerify,
+      otpComplete,
+      updateUser,
       registerOwner,
       registerCustomer,
       becomeOwner,
       devLogin,
       signOut,
     }),
-    [user, status, reconnecting, signInWithGoogle, pinLogin, registerOwner, registerCustomer, becomeOwner, devLogin, signOut],
+    [user, status, reconnecting, signInWithGoogle, pinLogin, otpVerify, otpComplete, updateUser, registerOwner, registerCustomer, becomeOwner, devLogin, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

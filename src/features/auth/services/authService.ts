@@ -14,7 +14,7 @@ import {
   signInWithGoogle as firebaseGoogleSignIn,
   signOutFromFirebase,
 } from './firebaseAuth'
-import type { AuthSession, AuthUser } from '../types'
+import type { AuthSession, AuthUser, OtpTicket } from '../types'
 
 async function exchangeIdToken(idToken: string): Promise<AuthSession> {
   const session = await apiClient.post<AuthSession>('auth/google', { idToken }, { auth: false })
@@ -80,11 +80,41 @@ export const authService = {
     return session
   },
 
-  /** Mobile/email + PIN sign-in for business owners and admins. */
-  async pinLogin(identifier: string, pin: string): Promise<AuthSession> {
+  /** Mobile (with its country) or email + PIN sign-in, for everyone. */
+  async pinLogin(identifier: string, pin: string, country?: string): Promise<AuthSession> {
     const session = await apiClient.post<AuthSession>(
       'auth/pin-login',
-      { identifier, pin },
+      { identifier, pin, ...(country ? { country } : {}) },
+      { auth: false },
+    )
+    setAuthToken(session.token)
+    return session
+  },
+
+  /** Send a one-time sign-in code to the number on WhatsApp. */
+  otpSend(country: string, mobile: string): Promise<{ resendIn: number; expiresIn: number }> {
+    return apiClient.post('auth/otp/send', { country, mobile }, { auth: false })
+  },
+
+  /**
+   * Check the code. A customer with a PIN is signed straight in; a new number
+   * (or one without a PIN yet) gets a ticket to choose a PIN with.
+   */
+  async otpVerify(country: string, mobile: string, code: string): Promise<AuthSession | OtpTicket> {
+    const result = await apiClient.post<AuthSession | OtpTicket>(
+      'auth/otp/verify',
+      { country, mobile, code },
+      { auth: false },
+    )
+    if ('token' in result) setAuthToken(result.token)
+    return result
+  },
+
+  /** Make the account (name for new numbers) with the PIN they chose, and sign in. */
+  async otpComplete(ticket: string, name: string | null, pin: string): Promise<AuthSession> {
+    const session = await apiClient.post<AuthSession>(
+      'auth/otp/complete',
+      { ticket, name, pin },
       { auth: false },
     )
     setAuthToken(session.token)

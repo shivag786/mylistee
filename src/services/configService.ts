@@ -43,7 +43,7 @@ export interface AppConfig {
    * Which ways in the customer login page offers. The server keeps at least one
    * on. Absent on an older API, which only had Google.
    */
-  auth?: { google: boolean; mobile: boolean; /** "Forgot PIN?" by a WhatsApp code is available. */ whatsappOtp?: boolean }
+  auth?: { google: boolean; mobile: boolean; /** "Forgot PIN?" by a WhatsApp code is available. */ whatsappOtp?: boolean; /** Customers can sign in with a one-time WhatsApp code. */ otp?: boolean }
   /** ₹ per coin, and the coins a new account starts with. */
   coins?: { enabled?: boolean; value: number; welcome: number }
   /** The admin's Rewards & coupons switch (shop rewards for customers). */

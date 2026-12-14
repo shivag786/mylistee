@@ -3,6 +3,8 @@ import { MessageCircle } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PhoneField } from './PhoneField'
+import { DEFAULT_COUNTRY, cleanMobile, countryOf, formatMobile, isValidMobile } from '../countries'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/forms/PasswordInput'
 import { apiClient } from '@/services/apiClient'
@@ -15,17 +17,19 @@ interface ForgotPinDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialMobile?: string
-  /** Called with the number and new PIN, so the form can sign straight in. */
-  onReset?: (mobile: string, pin: string) => void
+  initialCountry?: string
+  /** Called with the number, new PIN and country, so the form can sign straight in. */
+  onReset?: (mobile: string, pin: string, country: string) => void
 }
 
 /**
  * Forgot PIN: a 6-digit code on WhatsApp, then a new PIN. Offered only while
  * the admin has a WhatsApp login-code template set (GET /config → auth.whatsappOtp).
  */
-export function ForgotPinDialog({ open, onOpenChange, initialMobile = '', onReset }: ForgotPinDialogProps) {
+export function ForgotPinDialog({ open, onOpenChange, initialMobile = '', initialCountry = DEFAULT_COUNTRY, onReset }: ForgotPinDialogProps) {
   const [step, setStep] = useState<'mobile' | 'code'>('mobile')
-  const [mobile, setMobile] = useState(initialMobile)
+  const [country, setCountry] = useState(initialCountry)
+  const [mobile, setMobile] = useState(() => cleanMobile(initialCountry, initialMobile))
   const [code, setCode] = useState('')
   const [pin, setPin] = useState('')
   const [loading, setLoading] = useState(false)
@@ -34,19 +38,20 @@ export function ForgotPinDialog({ open, onOpenChange, initialMobile = '', onRese
   useEffect(() => {
     if (open) {
       setStep('mobile')
-      setMobile(initialMobile)
+      setCountry(initialCountry)
+      setMobile(cleanMobile(initialCountry, initialMobile))
       setCode('')
       setPin('')
       setError(null)
     }
-  }, [open, initialMobile])
+  }, [open, initialMobile, initialCountry])
 
   async function sendCode() {
-    if (!/^\d{10}$/.test(mobile.replace(/\D/g, '').slice(-10))) return setError('Enter your 10-digit mobile number.')
+    if (!isValidMobile(country, mobile)) return setError(`Enter a valid ${countryOf(country).name} mobile number.`)
     setLoading(true)
     setError(null)
     try {
-      await apiClient.post('auth/pin/forgot', { mobile })
+      await apiClient.post('auth/pin/forgot', { mobile, country })
       setStep('code')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not send the code. Try again.')
@@ -63,10 +68,10 @@ export function ForgotPinDialog({ open, onOpenChange, initialMobile = '', onRese
     setLoading(true)
     setError(null)
     try {
-      await apiClient.post('auth/pin/reset', { mobile, code, pin })
+      await apiClient.post('auth/pin/reset', { mobile, country, code, pin })
       toast.success('PIN changed', 'Signing you in with the new PIN.')
       onOpenChange(false)
-      onReset?.(mobile, pin)
+      onReset?.(mobile, pin, country)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not change the PIN. Try again.')
     } finally {
@@ -84,7 +89,7 @@ export function ForgotPinDialog({ open, onOpenChange, initialMobile = '', onRese
           <DialogDescription>
             {step === 'mobile'
               ? 'We send a 6-digit code to your number on WhatsApp.'
-              : `If ${mobile} has a Listee account, the code is on WhatsApp now. It works for 10 minutes.`}
+              : `If ${formatMobile(country, mobile)} has a Listee account, the code is on WhatsApp now. It works for 10 minutes.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -96,10 +101,7 @@ export function ForgotPinDialog({ open, onOpenChange, initialMobile = '', onRese
           }}
         >
           {step === 'mobile' ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="fp-mobile">Mobile number</Label>
-              <Input id="fp-mobile" inputMode="tel" autoComplete="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="10-digit mobile" />
-            </div>
+            <PhoneField id="fp-mobile" country={country} onCountryChange={setCountry} mobile={mobile} onMobileChange={setMobile} />
           ) : (
             <>
               <div className="space-y-1.5">
@@ -143,7 +145,15 @@ export function ForgotPinDialog({ open, onOpenChange, initialMobile = '', onRese
 }
 
 /** A "Forgot PIN?" link that opens the dialog — renders nothing while WhatsApp codes are off. */
-export function ForgotPinLink({ mobile, onReset }: { mobile?: string; onReset?: (mobile: string, pin: string) => void }) {
+export function ForgotPinLink({
+  mobile,
+  country,
+  onReset,
+}: {
+  mobile?: string
+  country?: string
+  onReset?: (mobile: string, pin: string, country: string) => void
+}) {
   const { data: config } = useAppConfig()
   const [open, setOpen] = useState(false)
   if (!config?.auth?.whatsappOtp) return null
@@ -153,7 +163,7 @@ export function ForgotPinLink({ mobile, onReset }: { mobile?: string; onReset?: 
       <button type="button" onClick={() => setOpen(true)} className="text-small font-semibold text-primary hover:underline">
         Forgot PIN?
       </button>
-      <ForgotPinDialog open={open} onOpenChange={setOpen} initialMobile={mobile} onReset={onReset} />
+      <ForgotPinDialog open={open} onOpenChange={setOpen} initialMobile={mobile} initialCountry={country} onReset={onReset} />
     </>
   )
 }

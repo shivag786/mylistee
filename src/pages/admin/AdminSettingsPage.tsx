@@ -22,6 +22,8 @@ import {
 import type { PlatformSettings } from '@/features/admin/types'
 import { AppIconCard, MenuCardColorsCard, ThemeCard } from '@/features/admin/components/AppearanceSettings'
 import { VendorAppThemeCard } from '@/features/admin/components/VendorAppThemeCard'
+import { AdminSignInCard } from '@/features/admin/components/AdminSignInCard'
+import { useAppConfig } from '@/hooks/useAppConfig'
 
 export function AdminSettingsPage() {
   const { data, isLoading, isError, refetch } = useAdminSettings()
@@ -132,6 +134,7 @@ export function AdminSettingsPage() {
 
       <PaymentsCard settings={data ?? form} />
 
+      <AdminSignInCard />
       <LoginMethodsCard settings={data ?? form} />
       <SpinCountsCard settings={data ?? form} />
 
@@ -317,6 +320,8 @@ function SecretField({
  */
 function LoginMethodsCard({ settings }: { settings: PlatformSettings }) {
   const update = useUpdateSettings()
+  const { data: config } = useAppConfig()
+  const otpReady = Boolean(config?.auth?.whatsappOtp)
 
   function toggle(key: 'loginGoogle' | 'loginMobile', next: boolean) {
     update.mutate(
@@ -354,8 +359,12 @@ function LoginMethodsCard({ settings }: { settings: PlatformSettings }) {
         onChange={(v) => toggle('loginGoogle', v)}
       />
       <MethodRow
-        title="Mobile number + PIN"
-        body="The customer picks a PIN the first time. No OTP."
+        title="Mobile number (WhatsApp code or PIN)"
+        body={
+          otpReady
+            ? 'Customers sign in with a 6-digit WhatsApp code or their PIN. New numbers get a code, then make a PIN. Any country, India first.'
+            : 'Mobile + PIN only for now. Set a WhatsApp "Login code" template (Admin → WhatsApp) to add sign-in by code.'
+        }
         checked={settings.loginMobile}
         disabled={onlyMobile || update.isPending}
         onChange={(v) => toggle('loginMobile', v)}

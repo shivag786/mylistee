@@ -20,3 +20,11 @@ export interface AuthSession {
 }
 
 export type AuthStatus = 'initializing' | 'authenticated' | 'unauthenticated'
+
+/** After a right code: the number has no PIN yet (or no account), so the customer chooses one. */
+export interface OtpTicket {
+  needsPin: true
+  ticket: string
+  isNew: boolean
+  name: string | null
+}
