@@ -29,6 +29,16 @@ export interface PayMessageSettings {
   balance?: number
   /** One bill message, ₹. */
   price?: number
+  /** Order messages on WhatsApp, paid from the balance (only where the admin allows the category). */
+  orderWhatsApp?: {
+    available: boolean
+    /** New online order and cake steps, to the shop's WhatsApp. */
+    alerts: boolean
+    /** Every cake step, to the customer. */
+    customerUpdates: boolean
+    alertsReady: boolean
+    customerReady: boolean
+  }
 }
 
 export const PAY_MESSAGE_KEY = ['owner', 'payment-message'] as const
@@ -44,19 +54,27 @@ export function usePayMessage() {
 export function useSavePayMessage() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (changes: { mode?: PayMessageMode; billPrint?: boolean }) =>
-      apiClient.put<PayMessageSettings>('business/payment-message', changes),
+    mutationFn: (changes: {
+      mode?: PayMessageMode
+      billPrint?: boolean
+      orderAlerts?: boolean
+      customerUpdates?: boolean
+    }) => apiClient.put<PayMessageSettings>('business/payment-message', changes),
     onSuccess: (data) => {
       qc.setQueryData(PAY_MESSAGE_KEY, data)
       void qc.invalidateQueries({ queryKey: ['owner', 'whatsapp-wallet'] })
-      toast.success('Final bill settings saved')
+      toast.success('Saved')
     },
     onError: (err) => toast.error(errorText(err)),
   })
 }
 
 export function errorText(err: unknown): string {
-  return err instanceof ApiError ? err.message : err instanceof Error ? err.message : MESSAGES.errors.generic
+  return err instanceof ApiError
+    ? err.message
+    : err instanceof Error
+      ? err.message
+      : MESSAGES.errors.generic
 }
 
 /** Is there a bill to send on this order, and a number to send it to? */

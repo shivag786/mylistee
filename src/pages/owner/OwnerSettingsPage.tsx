@@ -1,6 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { BellRing, Bike, ChevronRight, Clock, Link2, MessageCircle, PauseCircle, Printer, ReceiptText, Store, Volume2 } from 'lucide-react'
+import {
+  BellRing,
+  Bike,
+  ChevronRight,
+  Clock,
+  Link2,
+  MessageCircle,
+  PauseCircle,
+  Printer,
+  ReceiptText,
+  Store,
+  Volume2,
+} from 'lucide-react'
 import { apiClient } from '@/services/apiClient'
 import { ApiError } from '@/types/api'
 import { Card } from '@/components/ui/card'
@@ -10,7 +22,13 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
 import { ROUTES } from '@/constants/routes'
@@ -18,8 +36,16 @@ import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { PushToggle } from '@/features/notifications/components/PushToggle'
 import { setOrderSound, useOrderSound } from '@/features/owner/orderSound'
 import { beep } from '@/utils/beep'
-import { formatClosedUntil, useCloseShop, usePauseOrders, useReopenShop } from '@/features/owner/availability'
-import { useServiceSettings, useUpdateServiceSettings } from '@/features/owner/hooks/useServiceSettings'
+import {
+  formatClosedUntil,
+  useCloseShop,
+  usePauseOrders,
+  useReopenShop,
+} from '@/features/owner/availability'
+import {
+  useServiceSettings,
+  useUpdateServiceSettings,
+} from '@/features/owner/hooks/useServiceSettings'
 import { SERVICE_TYPES } from '@/features/orders/serviceTypes'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 import { usePayMessage, useSavePayMessage, type PayMessageMode } from '@/features/owner/payMessage'
@@ -57,7 +83,11 @@ export function OwnerSettingsPage() {
           hint="Get a notification on this phone for every new order, even when the app is closed."
         />
         <TestAlertRow />
-        <Row icon={<Volume2 className="size-5" />} title="New order sound" hint="Ring while the app is open. Applies to this device.">
+        <Row
+          icon={<Volume2 className="size-5" />}
+          title="New order sound"
+          hint="Ring while the app is open. Applies to this device."
+        >
           <Switch
             checked={sound}
             onCheckedChange={(v) => {
@@ -124,8 +154,16 @@ export function OwnerSettingsPage() {
       </Section>
 
       <Section title="More">
-        <LinkRow to={ROUTES.owner.personalLink} icon={<Link2 className="size-5" />} title="Personal link" />
-        <LinkRow to={ROUTES.owner.profile} icon={<Clock className="size-5" />} title="Shop hours & details" />
+        <LinkRow
+          to={ROUTES.owner.personalLink}
+          icon={<Link2 className="size-5" />}
+          title="Personal link"
+        />
+        <LinkRow
+          to={ROUTES.owner.profile}
+          icon={<Clock className="size-5" />}
+          title="Shop hours & details"
+        />
       </Section>
 
       <DeleteAccountCard owner />
@@ -176,11 +214,17 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Close shop for how long?</DialogTitle>
-          <DialogDescription>Customers see that you are closed and until when. No orders come in meanwhile.</DialogDescription>
+          <DialogDescription>
+            Customers see that you are closed and until when. No orders come in meanwhile.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Duration">
+          <div
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+            role="radiogroup"
+            aria-label="Duration"
+          >
             {DURATIONS.map((d, i) => (
               <button
                 key={d.label}
@@ -190,7 +234,9 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
                 onClick={() => pickOption(i)}
                 className={cn(
                   'rounded-xl border px-3 py-2.5 text-caption font-semibold transition-colors',
-                  choice === i ? 'border-primary bg-primary-soft text-primary' : 'border-border text-foreground hover:border-border-strong',
+                  choice === i
+                    ? 'border-primary bg-primary-soft text-primary'
+                    : 'border-border text-foreground hover:border-border-strong',
                 )}
               >
                 {d.label}
@@ -199,7 +245,11 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
           </div>
 
           {option.pick && (
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`How many ${option.unit}`}>
+            <div
+              className="flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-label={`How many ${option.unit}`}
+            >
               {option.pick.map((n) => {
                 const h = option.unit === 'days' ? n * 24 : n
                 return (
@@ -211,7 +261,9 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
                     onClick={() => setHours(h)}
                     className={cn(
                       'rounded-full border px-3.5 py-1.5 text-small font-semibold',
-                      hours === h ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-text-secondary',
+                      hours === h
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border text-text-secondary',
                     )}
                   >
                     {n} {option.unit === 'days' ? 'days' : n === 1 ? 'hour' : 'hours'}
@@ -221,17 +273,29 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
             </div>
           )}
 
-          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Reason for customers (optional) — e.g. Diwali holiday" />
+          <Input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={120}
+            placeholder="Reason for customers (optional) — e.g. Diwali holiday"
+          />
 
           <p className="rounded-lg bg-surface-muted px-3 py-2 text-small text-text-secondary">
-            Closed until <b className="text-foreground">{formatClosedUntil(until)}</b>, then opens by itself.
+            Closed until <b className="text-foreground">{formatClosedUntil(until)}</b>, then opens
+            by itself.
           </p>
 
           <div className="flex gap-2">
             <Button variant="ghost" size="md" onClick={onClose} disabled={close.isPending}>
               Cancel
             </Button>
-            <Button variant="danger" size="md" fullWidth isLoading={close.isPending} onClick={submit}>
+            <Button
+              variant="danger"
+              size="md"
+              fullWidth
+              isLoading={close.isPending}
+              onClick={submit}
+            >
               Close shop
             </Button>
           </div>
@@ -244,7 +308,9 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="px-1 text-caption font-semibold uppercase tracking-wide text-text-muted">{title}</h2>
+      <h2 className="px-1 text-caption font-semibold uppercase tracking-wide text-text-muted">
+        {title}
+      </h2>
       <Card padding="none" elevation="soft" className="divide-y divide-border overflow-hidden">
         {children}
       </Card>
@@ -254,8 +320,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const PAY_MODES: { value: PayMessageMode; label: string; hint: string }[] = [
   { value: 'off', label: 'Off', hint: 'Bills do not go on WhatsApp.' },
-  { value: 'button', label: 'When I tap', hint: 'A “WhatsApp bill” button on orders and in POS. You send it when you want.' },
-  { value: 'auto', label: 'By itself', hint: 'Sent at the final bill: when a counter bill is saved, when a table asks for its bill, and when an order is paid.' },
+  {
+    value: 'button',
+    label: 'When I tap',
+    hint: 'A “WhatsApp bill” button on orders and in POS. You send it when you want.',
+  },
+  {
+    value: 'auto',
+    label: 'By itself',
+    hint: 'Sent at the final bill: when a counter bill is saved, when a table asks for its bill, and when an order is paid.',
+  },
 ]
 
 /**
@@ -278,7 +352,9 @@ function PayMessageRow() {
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-body font-semibold text-foreground">Final bill</p>
-          <p className="text-caption text-text-secondary">What happens when you tap “Final bill”, save a paid counter bill, or collect the money.</p>
+          <p className="text-caption text-text-secondary">
+            What happens when you tap “Final bill”, save a paid counter bill, or collect the money.
+          </p>
         </div>
       </div>
 
@@ -298,7 +374,11 @@ function PayMessageRow() {
         <p className="flex items-center gap-2 text-caption font-semibold text-foreground">
           <MessageCircle className="size-4 text-success" aria-hidden /> Send the bill on WhatsApp
         </p>
-        <div role="radiogroup" aria-label="Send the bill on WhatsApp" className="grid grid-cols-3 gap-2">
+        <div
+          role="radiogroup"
+          aria-label="Send the bill on WhatsApp"
+          className="grid grid-cols-3 gap-2"
+        >
           {PAY_MODES.map((m) => (
             <button
               key={m.value}
@@ -309,7 +389,9 @@ function PayMessageRow() {
               onClick={() => data.mode !== m.value && save.mutate({ mode: m.value })}
               className={cn(
                 'h-10 rounded-xl border text-caption font-bold transition-colors disabled:opacity-50',
-                data.mode === m.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:bg-surface-muted',
+                data.mode === m.value
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-surface hover:bg-surface-muted',
               )}
             >
               {m.label}
@@ -318,7 +400,8 @@ function PayMessageRow() {
         </div>
         <p className="text-small text-text-secondary">
           {current.hint}
-          {data.mode !== 'off' && ' Unpaid: Pay now button (UPI). Paid: the bill with a View bill button.'}
+          {data.mode !== 'off' &&
+            ' Unpaid: Pay now button (UPI). Paid: the bill with a View bill button.'}
         </p>
         {data.mode !== 'off' && data.shopPays && (
           <Link
@@ -332,20 +415,68 @@ function PayMessageRow() {
               WhatsApp balance ₹{data.balance ?? 0} · ₹{data.price ?? 0} a bill
               {low && ' — recharge to send'}
             </span>
-            <span className="underline-offset-2 hover:underline">{low ? 'Recharge' : 'Balance & test'} →</span>
+            <span className="underline-offset-2 hover:underline">
+              {low ? 'Recharge' : 'Balance & test'} →
+            </span>
           </Link>
         )}
         {data.mode !== 'off' && !data.upiReady && (
           <p className="rounded-lg bg-warning-soft px-3 py-2 text-caption text-warning">
-            Pay now needs your UPI ID (POS → Settings → UPI). Until then only paid bills go on WhatsApp.
+            Pay now needs your UPI ID (POS → Settings → UPI). Until then only paid bills go on
+            WhatsApp.
           </p>
         )}
         {data.mode !== 'off' && !data.ready && (
           <p className="rounded-lg bg-surface-muted px-3 py-2 text-caption text-text-secondary">
-            Listee is getting the WhatsApp bill approved. It starts working by itself once it is ready.
+            Listee is getting the WhatsApp bill approved. It starts working by itself once it is
+            ready.
           </p>
         )}
       </div>
+
+      {data.orderWhatsApp?.available && (
+        <div className="space-y-2 rounded-xl border border-border px-3 py-2.5">
+          <p className="flex items-center gap-2 text-caption font-semibold text-foreground">
+            <MessageCircle className="size-4 text-success" aria-hidden /> Orders on WhatsApp
+          </p>
+          <label className="flex items-center justify-between gap-3">
+            <span className="text-caption">
+              <span className="block font-semibold text-foreground">New order alert to me</span>
+              <span className="text-text-secondary">
+                Orders from the app or website, and every cake order step, with a View order button.
+              </span>
+            </span>
+            <Switch
+              checked={data.orderWhatsApp.alerts}
+              disabled={save.isPending}
+              onCheckedChange={(v) => save.mutate({ orderAlerts: v })}
+              aria-label="New order alert to me on WhatsApp"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-3">
+            <span className="text-caption">
+              <span className="block font-semibold text-foreground">
+                Cake order updates to the customer
+              </span>
+              <span className="text-text-secondary">
+                Price, advance, ready, cancelled — each step, with a View details button.
+              </span>
+            </span>
+            <Switch
+              checked={data.orderWhatsApp.customerUpdates}
+              disabled={save.isPending}
+              onCheckedChange={(v) => save.mutate({ customerUpdates: v })}
+              aria-label="Cake order updates to the customer on WhatsApp"
+            />
+          </label>
+          <p className="text-small text-text-secondary">
+            Each message is ₹{data.price ?? 0} from your WhatsApp balance (now ₹{data.balance ?? 0}
+            ). With no balance, only the app notification goes.
+            {(!data.orderWhatsApp.alertsReady || !data.orderWhatsApp.customerReady) &&
+              ' Listee is getting these messages approved — they start by themselves once ready.'}
+          </p>
+        </div>
+      )}
     </div>
   )
 }
@@ -365,7 +496,9 @@ function DeliveryRow() {
     if (!data) return
     // Pickup is the always-on floor (as in Tables & service), so turning delivery
     // off never leaves the shop with no way to order.
-    const modes = SERVICE_TYPES.filter((m) => m === 'pickup' || (m === 'delivery' ? next : data.modes.includes(m)))
+    const modes = SERVICE_TYPES.filter(
+      (m) => m === 'pickup' || (m === 'delivery' ? next : data.modes.includes(m)),
+    )
     const defaultMode = modes.includes(data.defaultMode) ? data.defaultMode : 'pickup'
     update.mutate(
       { modes, defaultMode, deliveryFee: data.deliveryFee },
@@ -388,7 +521,12 @@ function DeliveryRow() {
             : 'Off — customers order at the shop only. Set the delivery charge in Tables & service.'
       }
     >
-      <Switch checked={on && !locked} onCheckedChange={toggle} disabled={update.isPending || locked} aria-label="Delivery available" />
+      <Switch
+        checked={on && !locked}
+        onCheckedChange={toggle}
+        disabled={update.isPending || locked}
+        aria-label="Delivery available"
+      />
     </Row>
   )
 }
@@ -410,7 +548,11 @@ function TestAlertRow() {
   }
 
   return (
-    <Row icon={<BellRing className="size-5" />} title="Test order alert" hint="Check that a new order rings this phone.">
+    <Row
+      icon={<BellRing className="size-5" />}
+      title="Test order alert"
+      hint="Check that a new order rings this phone."
+    >
       <Button size="sm" variant="outline" isLoading={sending} onClick={() => void send()}>
         Send test
       </Button>
@@ -432,11 +574,21 @@ function Row({
   children: ReactNode
 }) {
   return (
-    <div className={cn('flex items-center gap-3 px-4 py-3.5', tone === 'danger' && 'bg-destructive-soft/40', tone === 'warning' && 'bg-warning-soft/50')}>
+    <div
+      className={cn(
+        'flex items-center gap-3 px-4 py-3.5',
+        tone === 'danger' && 'bg-destructive-soft/40',
+        tone === 'warning' && 'bg-warning-soft/50',
+      )}
+    >
       <span
         className={cn(
           'grid size-10 shrink-0 place-items-center rounded-xl',
-          tone === 'danger' ? 'bg-danger text-danger-foreground' : tone === 'warning' ? 'bg-warning text-warning-foreground' : 'bg-primary-soft text-primary',
+          tone === 'danger'
+            ? 'bg-danger text-danger-foreground'
+            : tone === 'warning'
+              ? 'bg-warning text-warning-foreground'
+              : 'bg-primary-soft text-primary',
         )}
       >
         {icon}
@@ -452,8 +604,13 @@ function Row({
 
 function LinkRow({ to, icon, title }: { to: string; icon: ReactNode; title: string }) {
   return (
-    <Link to={to} className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-muted">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-muted text-text-secondary">{icon}</span>
+    <Link
+      to={to}
+      className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-muted"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-muted text-text-secondary">
+        {icon}
+      </span>
       <p className="flex-1 font-semibold text-foreground">{title}</p>
       <ChevronRight className="size-4 text-text-muted" aria-hidden />
     </Link>

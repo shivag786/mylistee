@@ -1,6 +1,7 @@
 import { apiClient } from '@/services/apiClient'
 
-export type PayoutStatus = 'draft' | 'requested' | 'needs_clarification' | 'under_review' | 'activated' | 'suspended'
+export type PayoutStatus =
+  'draft' | 'requested' | 'needs_clarification' | 'under_review' | 'activated' | 'suspended'
 
 export interface PayoutAccount {
   status: PayoutStatus
@@ -31,7 +32,15 @@ export interface PayoutState {
   keepPercent: number
   holdCakes: boolean
   account: PayoutAccount | null
-  suggested: { legalName: string; contactName: string; email: string; phone: string; street: string; city: string; subcategory: string } | null
+  suggested: {
+    legalName: string
+    contactName: string
+    email: string
+    phone: string
+    street: string
+    city: string
+    subcategory: string
+  } | null
   paidOut: { total: number; onHold: number; waiting: number }
 }
 
@@ -54,8 +63,16 @@ export interface PayoutForm {
   beneficiaryName: string
 }
 
+export interface CakePayFee {
+  payer: 'shop' | 'customer'
+  percent: number
+  gstPercent: number
+}
+
 export interface AdminPayouts {
   settings: { enabled: boolean; keepPercent: number; holdCakes: boolean }
+  /** Listee Pay fee on cake payments: who bears it, the percent and GST on it. */
+  cakePay?: CakePayFee
   razorpayConfigured: boolean
   webhookEvents: string[]
   totals: { sent: number; onHold: number; waiting: number; activeShops: number }
@@ -75,12 +92,32 @@ export interface AdminPayouts {
 }
 
 export const PAYOUT_STATUS: Record<PayoutStatus, { label: string; tone: string; hint: string }> = {
-  draft: { label: 'Not sent', tone: 'bg-gray-100 text-gray-700', hint: 'Fill in the form and send it.' },
+  draft: {
+    label: 'Not sent',
+    tone: 'bg-gray-100 text-gray-700',
+    hint: 'Fill in the form and send it.',
+  },
   requested: { label: 'Sent', tone: 'bg-sky-100 text-sky-800', hint: 'Razorpay has your details.' },
-  needs_clarification: { label: 'Needs info', tone: 'bg-amber-100 text-amber-900', hint: 'Razorpay needs something more — see below.' },
-  under_review: { label: 'Being checked', tone: 'bg-sky-100 text-sky-800', hint: 'Razorpay is checking it, usually within a day or two.' },
-  activated: { label: 'Active', tone: 'bg-emerald-100 text-emerald-800', hint: 'Online payments go straight to your bank.' },
-  suspended: { label: 'Stopped', tone: 'bg-rose-100 text-rose-800', hint: 'Razorpay stopped this account. Please contact Listee.' },
+  needs_clarification: {
+    label: 'Needs info',
+    tone: 'bg-amber-100 text-amber-900',
+    hint: 'Razorpay needs something more — see below.',
+  },
+  under_review: {
+    label: 'Being checked',
+    tone: 'bg-sky-100 text-sky-800',
+    hint: 'Razorpay is checking it, usually within a day or two.',
+  },
+  activated: {
+    label: 'Active',
+    tone: 'bg-emerald-100 text-emerald-800',
+    hint: 'Online payments go straight to your bank.',
+  },
+  suspended: {
+    label: 'Stopped',
+    tone: 'bg-rose-100 text-rose-800',
+    hint: 'Razorpay stopped this account. Please contact Listee.',
+  },
 }
 
 export const BUSINESS_TYPES = [
@@ -104,11 +141,42 @@ export const SUBCATEGORIES = [
 ]
 
 export const INDIAN_STATES = [
-  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh',
-  'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha',
-  'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
-  'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir',
-  'Ladakh', 'Lakshadweep', 'Puducherry',
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry',
 ]
 
 export const payoutService = {
@@ -117,8 +185,11 @@ export const payoutService = {
   refresh: () => apiClient.post<PayoutState>('business/payout-account/refresh'),
 
   admin: () => apiClient.get<AdminPayouts>('admin/payouts'),
-  adminSettings: (v: Partial<AdminPayouts['settings']>) => apiClient.put<AdminPayouts>('admin/payouts/settings', v),
-  adminRefresh: (businessId: number) => apiClient.post<AdminPayouts>(`admin/payouts/accounts/${businessId}/refresh`),
+  adminSettings: (v: Partial<AdminPayouts['settings']> & { cakePay?: Partial<CakePayFee> }) =>
+    apiClient.put<AdminPayouts>('admin/payouts/settings', v),
+  adminRefresh: (businessId: number) =>
+    apiClient.post<AdminPayouts>(`admin/payouts/accounts/${businessId}/refresh`),
   adminRetry: (id: string) => apiClient.post<AdminPayouts>(`admin/payouts/transfers/${id}/retry`),
-  adminRelease: (id: string) => apiClient.post<AdminPayouts>(`admin/payouts/transfers/${id}/release`),
+  adminRelease: (id: string) =>
+    apiClient.post<AdminPayouts>(`admin/payouts/transfers/${id}/release`),
 }

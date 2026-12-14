@@ -1,5 +1,15 @@
 import { apiClient } from '@/services/apiClient'
-import type { CakeDesign, CakeForWhom, CakeFulfilment, CakeOccasion, CakeOrder, CakeOrderList, CakePage, CakeSettings, RazorpaySession } from './cakeTypes'
+import type {
+  CakeDesign,
+  CakeForWhom,
+  CakeFulfilment,
+  CakeOccasion,
+  CakeOrder,
+  CakeOrderList,
+  CakePage,
+  CakeSettings,
+  RazorpaySession,
+} from './cakeTypes'
 
 export interface CakeOrderInput {
   /** quick: just photos and/or a note — the shop sends the price */
@@ -25,6 +35,19 @@ export interface CakeOrderInput {
   phone: string
   photos: File[]
   printPhoto?: File | null
+}
+
+export interface CakeEditInput {
+  flavour?: string
+  weight?: number
+  eggless?: boolean
+  message?: string
+  note?: string
+  fulfilment?: 'pickup' | 'delivery' | 'midnight'
+  address?: string
+  date?: string
+  slot?: string
+  photos?: File[]
 }
 
 export interface CakeDesignInput {
@@ -77,8 +100,12 @@ function designForm(i: CakeDesignInput): FormData {
   if (i.name !== undefined) f.append('name', i.name)
   if (i.photo) f.append('photo', i.photo)
   // An empty value clears the list on the server (FormData can't carry an empty array).
-  if (i.occasions) i.occasions.length ? i.occasions.forEach((o) => f.append('occasions[]', o)) : f.append('occasions', '')
-  if (i.forWhom) i.forWhom.length ? i.forWhom.forEach((o) => f.append('forWhom[]', o)) : f.append('forWhom', '')
+  if (i.occasions)
+    i.occasions.length
+      ? i.occasions.forEach((o) => f.append('occasions[]', o))
+      : f.append('occasions', '')
+  if (i.forWhom)
+    i.forWhom.length ? i.forWhom.forEach((o) => f.append('forWhom[]', o)) : f.append('forWhom', '')
   if (i.extra !== undefined) f.append('extra', String(i.extra))
   if (i.minWeight !== undefined) f.append('minWeight', String(i.minWeight))
   if (i.style !== undefined) f.append('style', i.style ?? '')
@@ -90,29 +117,54 @@ function designForm(i: CakeDesignInput): FormData {
 export const cakeService = {
   // Customer
   page: (slug: string) => apiClient.get<CakePage>(`businesses/${slug}/cakes`, { auth: false }),
-  create: (slug: string, input: CakeOrderInput) => apiClient.post<CakeOrder>(`businesses/${slug}/cake-orders`, orderForm(input)),
+  create: (slug: string, input: CakeOrderInput) =>
+    apiClient.post<CakeOrder>(`businesses/${slug}/cake-orders`, orderForm(input)),
   mine: () => apiClient.get<CakeOrder[]>('cake-orders'),
   one: (id: string) => apiClient.get<CakeOrder>(`cake-orders/${id}`),
   pay: (id: string, part: 'advance' | 'balance' = 'advance') =>
     apiClient.post<{ checkout: RazorpaySession }>(`cake-orders/${id}/pay`, { part }),
-  verify: (id: string, body: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }) =>
-    apiClient.post<CakeOrder>(`cake-orders/${id}/verify`, body),
+  verify: (
+    id: string,
+    body: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string },
+  ) => apiClient.post<CakeOrder>(`cake-orders/${id}/verify`, body),
   confirm: (id: string) => apiClient.post<CakeOrder>(`cake-orders/${id}/confirm`),
   cancel: (id: string) => apiClient.post<CakeOrder>(`cake-orders/${id}/cancel`),
+  /** Change the order before the advance is paid: it goes back to the shop. */
+  edit: (id: string, input: CakeEditInput) => {
+    const f = new FormData()
+    Object.entries(input).forEach(([k, v]) => {
+      if (k === 'photos' || v === undefined || v === null) return
+      f.append(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v))
+    })
+    input.photos?.forEach((p) => f.append('photos[]', p))
+    return apiClient.post<CakeOrder>(`cake-orders/${id}/edit`, f)
+  },
   react: (id: string, reaction: 'approved' | 'change', note?: string) =>
     apiClient.post<CakeOrder>(`cake-orders/${id}/react`, { reaction, note }),
 
   // Shop
   settings: () => apiClient.get<CakeSettings>('business/cakes/settings'),
-  saveSettings: (input: Partial<CakeSettings>) => apiClient.put<CakeSettings>('business/cakes/settings', input),
+  saveSettings: (input: Partial<CakeSettings>) =>
+    apiClient.put<CakeSettings>('business/cakes/settings', input),
   designs: () => apiClient.get<CakeDesign[]>('business/cakes/designs'),
-  addDesign: (input: CakeDesignInput) => apiClient.post<CakeDesign>('business/cakes/designs', designForm(input)),
-  saveDesign: (id: string, input: CakeDesignInput) => apiClient.post<CakeDesign>(`business/cakes/designs/${id}`, designForm(input)),
+  addDesign: (input: CakeDesignInput) =>
+    apiClient.post<CakeDesign>('business/cakes/designs', designForm(input)),
+  saveDesign: (id: string, input: CakeDesignInput) =>
+    apiClient.post<CakeDesign>(`business/cakes/designs/${id}`, designForm(input)),
   deleteDesign: (id: string) => apiClient.delete<null>(`business/cakes/designs/${id}`),
   orders: (tab: string) => apiClient.get<CakeOrderList>('business/cake-orders', { query: { tab } }),
   order: (id: string) => apiClient.get<CakeOrder>(`business/cake-orders/${id}`),
-  act: (id: string, action: string, extra: { price?: number; reason?: string; method?: string; flavour?: string; weight?: number } = {}) =>
-    apiClient.patch<CakeOrder>(`business/cake-orders/${id}`, { action, ...extra }),
+  act: (
+    id: string,
+    action: string,
+    extra: {
+      price?: number
+      reason?: string
+      method?: string
+      flavour?: string
+      weight?: number
+    } = {},
+  ) => apiClient.patch<CakeOrder>(`business/cake-orders/${id}`, { action, ...extra }),
   photo: (id: string, photo: File) => {
     const f = new FormData()
     f.append('photo', photo)

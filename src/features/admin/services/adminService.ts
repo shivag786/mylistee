@@ -118,7 +118,8 @@ export const adminService = {
   },
   verifyBusiness: (id: string) => apiClient.patch<AdminBusiness>(`admin/businesses/${id}/verify`),
   featureBusiness: (id: string) => apiClient.patch<AdminBusiness>(`admin/businesses/${id}/feature`),
-  toggleOnlinePay: (id: string) => apiClient.patch<AdminBusiness>(`admin/businesses/${id}/online-pay`),
+  toggleOnlinePay: (id: string) =>
+    apiClient.patch<AdminBusiness>(`admin/businesses/${id}/online-pay`),
   toggleOrdering: (id: string) => apiClient.patch<AdminBusiness>(`admin/businesses/${id}/ordering`),
   sendWelcome: (id: string) => apiClient.post<{ status: string }>(`admin/businesses/${id}/welcome`),
 
@@ -153,12 +154,18 @@ export const adminService = {
     apiClient.patch<AdminCategory[]>('admin/categories/reorder', { order }),
   setCategoryVisibility: (
     id: string,
-    payload: { showOnHomepage?: boolean; showInSearch?: boolean; customCakes?: boolean },
+    payload: {
+      showOnHomepage?: boolean
+      showInSearch?: boolean
+      customCakes?: boolean
+      whatsappOrders?: boolean
+    },
   ) => {
     const body: Record<string, boolean> = {}
     if (payload.showOnHomepage !== undefined) body.show_on_homepage = payload.showOnHomepage
     if (payload.showInSearch !== undefined) body.show_in_search = payload.showInSearch
     if (payload.customCakes !== undefined) body.custom_cakes = payload.customCakes
+    if (payload.whatsappOrders !== undefined) body.whatsapp_orders = payload.whatsappOrders
     return apiClient.patch<AdminCategory>(`admin/categories/${id}/visibility`, body)
   },
 
@@ -231,7 +238,9 @@ export const adminService = {
   broadcasts: () => apiClient.get<BroadcastOverview>('admin/broadcast'),
   broadcastPreview: (payload: Omit<BroadcastInput, 'title'>) =>
     apiClient.get<{ recipients: number; reachable: number }>('admin/broadcast/preview', {
-      query: Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string>,
+      query: Object.fromEntries(
+        Object.entries(payload).filter(([, v]) => v !== undefined && v !== ''),
+      ) as Record<string, string>,
     }),
   business: (id: string) => apiClient.get<AdminBusiness>(`admin/businesses/${id}`),
 
@@ -246,7 +255,8 @@ export const adminService = {
   },
   deleteBanner: (id: string) => apiClient.delete<null>(`admin/banners/${id}`),
   toggleBanner: (id: string) => apiClient.patch<AdminBanner>(`admin/banners/${id}/toggle`),
-  reorderBanners: (order: string[]) => apiClient.patch<AdminBanner[]>('admin/banners/reorder', { order }),
+  reorderBanners: (order: string[]) =>
+    apiClient.patch<AdminBanner[]>('admin/banners/reorder', { order }),
 
   featureFlags: () => apiClient.get<FeatureFlag[]>('admin/feature-flags'),
   setFeatureFlag: (key: string, enabled: boolean) =>

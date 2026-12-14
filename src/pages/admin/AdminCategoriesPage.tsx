@@ -1,5 +1,17 @@
 import { useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Grid3x3, Home, Search, Power, CakeSlice } from 'lucide-react'
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Grid3x3,
+  Home,
+  Search,
+  Power,
+  CakeSlice,
+  MessageCircle,
+} from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -41,11 +53,19 @@ export function AdminCategoriesPage() {
 
   function toggleVisibility(
     category: AdminCategory,
-    payload: { showOnHomepage?: boolean; showInSearch?: boolean; customCakes?: boolean },
+    payload: {
+      showOnHomepage?: boolean
+      showInSearch?: boolean
+      customCakes?: boolean
+      whatsappOrders?: boolean
+    },
   ) {
     setVisibility.mutate(
       { id: category.id, payload },
-      { onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic) },
+      {
+        onError: (err) =>
+          toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+      },
     )
   }
 
@@ -60,7 +80,10 @@ export function AdminCategoriesPage() {
   function toggleActive(category: AdminCategory, active: boolean) {
     update.mutate(
       { id: category.id, input: { name: category.name, status: active ? 'active' : 'inactive' } },
-      { onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic) },
+      {
+        onError: (err) =>
+          toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+      },
     )
   }
 
@@ -133,7 +156,9 @@ export function AdminCategoriesPage() {
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-body font-semibold text-foreground">{category.name}</p>
+                    <p className="truncate text-body font-semibold text-foreground">
+                      {category.name}
+                    </p>
                     <p className="text-small text-text-muted">
                       Position {category.position} · {category.businessCount}{' '}
                       {category.businessCount === 1 ? 'business' : 'businesses'}
@@ -186,10 +211,30 @@ export function AdminCategoriesPage() {
                       <CakeSlice className="size-3.5" aria-hidden /> Custom cakes
                     </span>
                     <Switch
-                      checked={(category as AdminCategory & { customCakes?: boolean }).customCakes !== false}
+                      checked={
+                        (
+                          category as AdminCategory & {
+                            customCakes?: boolean
+                            whatsappOrders?: boolean
+                          }
+                        ).customCakes !== false
+                      }
                       onCheckedChange={(v) => toggleVisibility(category, { customCakes: v })}
                       disabled={setVisibility.isPending}
                       aria-label={`Custom cakes for shops in ${category.name}`}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-caption font-medium text-text-secondary">
+                      <MessageCircle className="size-3.5" aria-hidden /> WhatsApp orders
+                    </span>
+                    <Switch
+                      checked={
+                        !!(category as AdminCategory & { whatsappOrders?: boolean }).whatsappOrders
+                      }
+                      onCheckedChange={(v) => toggleVisibility(category, { whatsappOrders: v })}
+                      disabled={setVisibility.isPending}
+                      aria-label={`WhatsApp order messages for shops in ${category.name} (shop pays)`}
                     />
                   </label>
                 </div>

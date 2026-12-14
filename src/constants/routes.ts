@@ -42,6 +42,8 @@ export const ROUTES = {
   reviewLink: (slug = ':slug') => `/review/${slug}`,
   /** The bill behind the Pay button of a shop's WhatsApp payment message. */
   billPay: (id = ':id') => `/pay/${id}`,
+  /** The shop's "View order" button on WhatsApp: /biz/cake-{uuid} or /biz/order-{uuid}. */
+  bizLink: (ref = ':ref') => `/biz/${ref}`,
   /** WhatsApp recharge opened from the vendor app (Razorpay for one order, no sign-in). */
   whatsappRecharge: (id = ':id') => `/recharge/${id}`,
 

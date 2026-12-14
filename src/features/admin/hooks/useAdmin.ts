@@ -52,14 +52,31 @@ export function useBusinessActions() {
   const qc = useQueryClient()
   const done = () => invalidate(qc, 'businesses')
   return {
-    setStatus: useMutation({ mutationFn: (v: { id: string; status: string }) => adminService.setBusinessStatus(v.id, v.status), onSuccess: done }),
-    verify: useMutation({ mutationFn: (id: string) => adminService.verifyBusiness(id), onSuccess: done }),
-    feature: useMutation({ mutationFn: (id: string) => adminService.featureBusiness(id), onSuccess: done }),
-    onlinePay: useMutation({ mutationFn: (id: string) => adminService.toggleOnlinePay(id), onSuccess: done }),
-    ordering: useMutation({ mutationFn: (id: string) => adminService.toggleOrdering(id), onSuccess: done }),
+    setStatus: useMutation({
+      mutationFn: (v: { id: string; status: string }) =>
+        adminService.setBusinessStatus(v.id, v.status),
+      onSuccess: done,
+    }),
+    verify: useMutation({
+      mutationFn: (id: string) => adminService.verifyBusiness(id),
+      onSuccess: done,
+    }),
+    feature: useMutation({
+      mutationFn: (id: string) => adminService.featureBusiness(id),
+      onSuccess: done,
+    }),
+    onlinePay: useMutation({
+      mutationFn: (id: string) => adminService.toggleOnlinePay(id),
+      onSuccess: done,
+    }),
+    ordering: useMutation({
+      mutationFn: (id: string) => adminService.toggleOrdering(id),
+      onSuccess: done,
+    }),
     welcome: useMutation({ mutationFn: (id: string) => adminService.sendWelcome(id) }),
     update: useMutation({
-      mutationFn: (v: { id: string; input: BusinessUpdateInput }) => adminService.updateBusiness(v.id, v.input),
+      mutationFn: (v: { id: string; input: BusinessUpdateInput }) =>
+        adminService.updateBusiness(v.id, v.input),
       onSuccess: done,
     }),
     uploadImage: useMutation({
@@ -110,7 +127,8 @@ export function useResetCustomerPin() {
 export function useSetCustomerStatus() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: string }) => adminService.setCustomerStatus(v.id, v.status),
+    mutationFn: (v: { id: string; status: string }) =>
+      adminService.setCustomerStatus(v.id, v.status),
     onSuccess: () => invalidate(qc, 'customers'),
   })
 }
@@ -194,7 +212,8 @@ export const useAdminPlans = () =>
 export function useUpdatePlan() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { key: string; payload: Record<string, unknown> }) => adminService.updatePlan(v.key, v.payload),
+    mutationFn: (v: { key: string; payload: Record<string, unknown> }) =>
+      adminService.updatePlan(v.key, v.payload),
     onSuccess: () => void qc.invalidateQueries({ queryKey: adminKeys.plans }),
   })
 }
@@ -249,14 +268,27 @@ export function useBannerActions() {
     void qc.invalidateQueries({ queryKey: ['banners'] }) // refresh the public homepage feed
   }
   return {
-    create: useMutation({ mutationFn: (input: import('../types').BannerInput) => adminService.createBanner(input), onSuccess: done }),
-    update: useMutation({
-      mutationFn: (v: { id: string; input: import('../types').BannerInput }) => adminService.updateBanner(v.id, v.input),
+    create: useMutation({
+      mutationFn: (input: import('../types').BannerInput) => adminService.createBanner(input),
       onSuccess: done,
     }),
-    remove: useMutation({ mutationFn: (id: string) => adminService.deleteBanner(id), onSuccess: done }),
-    toggle: useMutation({ mutationFn: (id: string) => adminService.toggleBanner(id), onSuccess: done }),
-    reorder: useMutation({ mutationFn: (order: string[]) => adminService.reorderBanners(order), onSuccess: done }),
+    update: useMutation({
+      mutationFn: (v: { id: string; input: import('../types').BannerInput }) =>
+        adminService.updateBanner(v.id, v.input),
+      onSuccess: done,
+    }),
+    remove: useMutation({
+      mutationFn: (id: string) => adminService.deleteBanner(id),
+      onSuccess: done,
+    }),
+    toggle: useMutation({
+      mutationFn: (id: string) => adminService.toggleBanner(id),
+      onSuccess: done,
+    }),
+    reorder: useMutation({
+      mutationFn: (order: string[]) => adminService.reorderBanners(order),
+      onSuccess: done,
+    }),
   }
 }
 
@@ -267,7 +299,8 @@ export const useFeatureFlags = () =>
 export function useSetFeatureFlag() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { key: string; enabled: boolean }) => adminService.setFeatureFlag(v.key, v.enabled),
+    mutationFn: (v: { key: string; enabled: boolean }) =>
+      adminService.setFeatureFlag(v.key, v.enabled),
     onSuccess: () => void qc.invalidateQueries({ queryKey: adminKeys.featureFlags }),
   })
 }
@@ -312,7 +345,8 @@ export function useCustomerSound() {
   const onSuccess = (data: PlatformSettings) => qc.setQueryData(adminKeys.settings, data)
   return {
     upload: useMutation({
-      mutationFn: ({ kind, file }: { kind: 'placed' | 'accepted'; file: File }) => adminService.uploadCustomerSound(kind, file),
+      mutationFn: ({ kind, file }: { kind: 'placed' | 'accepted'; file: File }) =>
+        adminService.uploadCustomerSound(kind, file),
       onSuccess,
     }),
     remove: useMutation({
@@ -331,7 +365,10 @@ export function useAppIconActions() {
     void qc.invalidateQueries({ queryKey: ['system', 'config'] })
   }
   return {
-    upload: useMutation({ mutationFn: (file: File) => adminService.uploadAppIcon(file), onSuccess }),
+    upload: useMutation({
+      mutationFn: (file: File) => adminService.uploadAppIcon(file),
+      onSuccess,
+    }),
     remove: useMutation({ mutationFn: () => adminService.removeAppIcon(), onSuccess }),
   }
 }
@@ -378,7 +415,8 @@ export function useCategoryActions() {
       onSuccess: done,
     }),
     update: useMutation({
-      mutationFn: (v: { id: string; input: CategoryInput }) => adminService.updateCategory(v.id, v.input),
+      mutationFn: (v: { id: string; input: CategoryInput }) =>
+        adminService.updateCategory(v.id, v.input),
       onSuccess: done,
     }),
     remove: useMutation({
@@ -390,8 +428,15 @@ export function useCategoryActions() {
       onSuccess: done,
     }),
     setVisibility: useMutation({
-      mutationFn: (v: { id: string; payload: { showOnHomepage?: boolean; showInSearch?: boolean; customCakes?: boolean } }) =>
-        adminService.setCategoryVisibility(v.id, v.payload),
+      mutationFn: (v: {
+        id: string
+        payload: {
+          showOnHomepage?: boolean
+          showInSearch?: boolean
+          customCakes?: boolean
+          whatsappOrders?: boolean
+        }
+      }) => adminService.setCategoryVisibility(v.id, v.payload),
       onSuccess: done,
     }),
   }
@@ -412,9 +457,13 @@ export function useCategoryRequestActions() {
     void qc.invalidateQueries({ queryKey: adminKeys.dashboard })
   }
   return {
-    approve: useMutation({ mutationFn: (id: string) => adminService.approveCategoryRequest(id), onSuccess: done }),
+    approve: useMutation({
+      mutationFn: (id: string) => adminService.approveCategoryRequest(id),
+      onSuccess: done,
+    }),
     reject: useMutation({
-      mutationFn: (v: { id: string; note?: string }) => adminService.rejectCategoryRequest(v.id, v.note),
+      mutationFn: (v: { id: string; note?: string }) =>
+        adminService.rejectCategoryRequest(v.id, v.note),
       onSuccess: done,
     }),
   }

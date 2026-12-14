@@ -31,6 +31,10 @@ export interface CakeSettings {
   midnightSlot: string
   cancelHours: number
   advanceMode: 'none' | 'half' | 'full'
+  /** listee: the advance is paid online through Listee Pay; shop: the shop takes it itself. */
+  advanceVia?: 'listee' | 'shop'
+  /** Admin's Listee Pay fee on cake payments. */
+  listeePay?: { payer: 'shop' | 'customer'; percent: number; gstPercent: number }
   pickup: boolean
   delivery: boolean
   deliveryFee: number
@@ -43,7 +47,8 @@ export interface CakeSettings {
   onlineAdvance?: boolean
 }
 
-export type CakeOccasion = 'birthday' | 'kids' | 'anniversary' | 'wedding' | 'festival' | 'office' | 'other'
+export type CakeOccasion =
+  'birthday' | 'kids' | 'anniversary' | 'wedding' | 'festival' | 'office' | 'other'
 export type CakeForWhom = 'girl' | 'boy' | 'woman' | 'man' | 'couple' | 'family' | 'anyone'
 
 export interface CakeDesign {
@@ -78,7 +83,15 @@ export interface CakePage {
   onlineAdvance: boolean
 }
 
-export type CakeStatus = 'requested' | 'accepted' | 'confirmed' | 'making' | 'ready' | 'completed' | 'declined' | 'cancelled'
+export type CakeStatus =
+  | 'requested'
+  | 'accepted'
+  | 'confirmed'
+  | 'making'
+  | 'ready'
+  | 'completed'
+  | 'declined'
+  | 'cancelled'
 export type CakeFulfilment = 'pickup' | 'delivery' | 'midnight'
 
 export interface CakeOrder {
@@ -146,8 +159,45 @@ export interface CakeOrder {
   payOnline?: boolean
   /** The balance can be paid online now (before pickup / delivery). */
   payBalanceOnline?: boolean
+  /** Listee Pay: how the advance is taken and the fee on it. */
+  pay?: CakePay
+  /** The customer changed the order (it went back to the shop). */
+  editedAt?: string
+  /** Customer side: the order can still be changed (before the advance is paid). */
+  canEdit?: boolean
   upiId?: string
-  business?: { slug: string; name: string; phone: string | null; logoUrl: string | null; address: string | null }
+  business?: {
+    slug: string
+    name: string
+    phone: string | null
+    logoUrl: string | null
+    address: string | null
+  }
+}
+
+/** An online cake payment: the fee, its GST, what the customer pays and what the shop gets. */
+export interface CakeFeeSplit {
+  amount: number
+  fee: number
+  gst: number
+  feeTotal: number
+  customerPays: number
+  shopGets: number
+  payer: 'shop' | 'customer'
+  percent: number
+  gstPercent: number
+}
+
+export interface CakePay {
+  via: 'listee' | 'shop'
+  online: boolean
+  feePayer: 'shop' | 'customer'
+  feePercent: number
+  gstPercent: number
+  advance: CakeFeeSplit | null
+  balance: CakeFeeSplit | null
+  paidOnline: number
+  feePaid: number
 }
 
 export interface CakeOrderList {
@@ -193,7 +243,7 @@ export const CAKE_STATUS: Record<CakeStatus, { label: string; tone: string }> = 
   requested: { label: 'New request', tone: 'bg-amber-100 text-amber-900' },
   accepted: { label: 'Waiting for advance', tone: 'bg-sky-100 text-sky-900' },
   confirmed: { label: 'Booked', tone: 'bg-teal-100 text-teal-900' },
-  making: { label: 'Making', tone: 'bg-violet-100 text-violet-900' },
+  making: { label: 'Booked', tone: 'bg-violet-100 text-violet-900' },
   ready: { label: 'Ready', tone: 'bg-emerald-100 text-emerald-900' },
   completed: { label: 'Handed over', tone: 'bg-gray-100 text-gray-700' },
   declined: { label: 'Declined', tone: 'bg-red-100 text-red-800' },
