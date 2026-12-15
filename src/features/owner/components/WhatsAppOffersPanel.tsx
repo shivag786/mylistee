@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Progress } from '@/components/ui/progress'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { SkeletonList } from '@/components/feedback/skeletons'
 import { ConfirmationDialog } from '@/components/feedback/ConfirmationDialog'
@@ -217,32 +216,24 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
   const canSend = !data.blockedReason && !!template && ready && filled && count > 0
   const titleOf = (key: string) => kinds.find((k) => k.key === key)?.title ?? 'Offer'
   const statusOf = (key: string) => kinds.find((k) => k.key === key)?.status ?? 'soon'
-  const usedPct = data.quota.limit ? Math.round((data.quota.used / data.quota.limit) * 100) : 0
 
   return (
     <div className="space-y-4">
-      {data.shopPays && (
-        <Card padding="md" className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-caption text-text-secondary">
-            Each offer costs <b className="text-foreground">₹{data.price}</b> from your WhatsApp balance (₹{data.balance}) — enough for{' '}
-            <b className="text-foreground">{affordable ?? 0}</b> {affordable === 1 ? 'customer' : 'customers'}.
-          </p>
-          {onRecharge && (
-            <Button size="sm" variant="outline" onClick={onRecharge}>
-              Recharge
-            </Button>
-          )}
-        </Card>
-      )}
-
-      <Card padding="md" className="space-y-2">
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="text-caption font-medium text-text-secondary">This month</p>
-          <p className="text-body font-bold text-foreground">
-            {data.quota.limit === null ? `${data.quota.used} sent · no limit` : `${data.quota.remaining} of ${data.quota.limit} messages left`}
+      {/* The wallet pays for every offer: balance, price, how many it covers. */}
+      <Card padding="md" className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-small font-semibold text-text-muted">WhatsApp balance</p>
+          <p className={cn('text-title font-extrabold', (data.balance ?? 0) < (data.price ?? 0) ? 'text-destructive' : 'text-foreground')}>{rupee(data.balance ?? 0)}</p>
+          <p className="text-small text-text-secondary">
+            {rupee(data.price ?? 0)} per customer per offer · enough for <b className="text-foreground">{affordable ?? 0}</b>{' '}
+            {affordable === 1 ? 'customer' : 'customers'} · {data.quota.used} sent this month
           </p>
         </div>
-        {data.quota.limit !== null && data.quota.limit > 0 && <Progress value={usedPct} />}
+        {onRecharge && (
+          <Button size="sm" onClick={onRecharge}>
+            Recharge
+          </Button>
+        )}
       </Card>
 
       {data.blockedReason && !(kinds.length > 0 && !kinds.some((k) => k.status === 'ready')) && (
@@ -422,6 +413,13 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
 
       {kinds.length > 0 && template && (
         <>
+          <CostBox
+            people={selected?.count ?? 0}
+            sending={count}
+            price={data.price ?? 0}
+            balance={data.balance ?? 0}
+            onRecharge={onRecharge}
+          />
           <div className="grid gap-2 sm:grid-cols-[auto_1fr]">
             <Button size="lg" variant="outline" leftIcon={<Save className="size-4" />} isLoading={save.isPending} onClick={() => save.mutate()}>
               {draftId ? 'Save changes' : 'Save offer'}
@@ -483,15 +481,64 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
         open={confirming}
         onOpenChange={setConfirming}
         title={`Send to ${count} customers?`}
-        description={
-          data.shopPays
-            ? `“${template?.title ?? ''}” goes out on WhatsApp now. ₹${Number(((data.price ?? 0) * count).toFixed(2))} comes out of your WhatsApp balance.`
-            : `“${template?.title ?? ''}” goes out on WhatsApp now and uses ${count} of your messages this month.`
-        }
+        description={`“${template?.title ?? ''}” goes out on WhatsApp now to ${count} ${count === 1 ? 'customer' : 'customers'}. ${count} × ${rupee(data.price ?? 0)} = ${rupee((data.price ?? 0) * count)} comes out of your WhatsApp balance (${rupee(data.balance ?? 0)} → ${rupee(Math.max(0, (data.balance ?? 0) - (data.price ?? 0) * count))}).`}
         confirmLabel="Send now"
         isLoading={send.isPending}
         onConfirm={() => send.mutate()}
       />
     </div>
+  )
+}
+
+const rupee = (n: number) => `₹${(Math.round(n * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+
+/**
+ * What this send costs before it goes: customers × price per message, the
+ * balance before and after, and how much to recharge when it falls short.
+ */
+function CostBox({
+  people,
+  sending,
+  price,
+  balance,
+  onRecharge,
+}: {
+  people: number
+  sending: number
+  price: number
+  balance: number
+  onRecharge?: () => void
+}) {
+  const full = people * price
+  const cost = sending * price
+  const short = full - balance
+  return (
+    <Card padding="md" className="space-y-1.5 border-[#25D366]/50 bg-[#25D366]/5">
+      <p className="text-caption font-bold text-foreground">What this costs</p>
+      <div className="flex justify-between gap-2 text-caption">
+        <span className="text-text-secondary">
+          {sending} {sending === 1 ? 'customer' : 'customers'} × {rupee(price)}
+        </span>
+        <span className="font-extrabold text-foreground">{rupee(cost)}</span>
+      </div>
+      <div className="flex justify-between gap-2 text-small text-text-secondary">
+        <span>Balance now → after sending</span>
+        <span className="font-semibold">
+          {rupee(balance)} → {rupee(Math.max(0, balance - cost))}
+        </span>
+      </div>
+      {people > sending && short > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning-soft px-3 py-2 text-small font-semibold text-foreground">
+          <span>
+            All {people} need {rupee(full)}. Recharge {rupee(short)} more to reach everyone.
+          </span>
+          {onRecharge && (
+            <Button size="sm" variant="outline" onClick={onRecharge}>
+              Recharge
+            </Button>
+          )}
+        </div>
+      )}
+    </Card>
   )
 }

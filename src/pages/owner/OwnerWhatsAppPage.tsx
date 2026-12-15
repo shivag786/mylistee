@@ -9,8 +9,6 @@ import { WhatsAppMessagesPanel } from '@/features/owner/components/WhatsAppMessa
 import { WhatsAppOffersPanel } from '@/features/owner/components/WhatsAppOffersPanel'
 import { WhatsAppReportPanel } from '@/features/owner/components/WhatsAppReportPanel'
 import { rupees, useWhatsAppWallet } from '@/features/owner/whatsappWallet'
-import { PlanLockCard } from '@/features/owner/components/PlanLockCard'
-import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 
 const TABS = ['balance', 'messages', 'offers', 'report'] as const
 type Tab = (typeof TABS)[number]
@@ -25,10 +23,6 @@ export function OwnerWhatsAppPage() {
   const [params, setParams] = useSearchParams()
   const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'balance'
   const { data, isLoading, isError, refetch } = useWhatsAppWallet()
-  // Bills work on every plan; only offers come with the plan.
-  const { moduleAccess, isLocked } = usePlanAccess()
-  const offerAccess = moduleAccess('whatsapp')
-  const offersLocked = Boolean(offerAccess && isLocked('whatsapp'))
 
   function go(next: Tab) {
     const p = new URLSearchParams(params)
@@ -67,11 +61,8 @@ export function OwnerWhatsAppPage() {
           <WhatsAppMessagesPanel />
         </TabsContent>
         <TabsContent value="offers" className="mt-4">
-          {offersLocked && offerAccess ? (
-            <PlanLockCard module="whatsapp" access={offerAccess} />
-          ) : (
-            <WhatsAppOffersPanel onRecharge={() => go('balance')} />
-          )}
+          {/* Open to every shop: the WhatsApp balance pays for each offer. */}
+          <WhatsAppOffersPanel onRecharge={() => go('balance')} />
         </TabsContent>
         <TabsContent value="report" className="mt-4">
           <WhatsAppReportPanel />
