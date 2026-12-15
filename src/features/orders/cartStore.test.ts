@@ -33,4 +33,16 @@ describe('cart lines with sizes and add-ons', () => {
     cart.setLineQuantity(lineKey(cart.get()!.items[0]), 0)
     expect(cart.get()).toBeNull()
   })
+
+  it('changes a line\'s picks for a suggestion and merges into a twin', () => {
+    cart.add(shop, pizza('sm'))
+    cart.add(shop, pizza('lg'))
+    const small = cart.get()!.items[0]
+    cart.setLineOptions(lineKey(small), { ...small.options!, variantId: 'lg', variantName: 'Large' }, 400)
+    const items = cart.get()!.items
+    expect(items).toHaveLength(1)
+    expect(items[0].quantity).toBe(2)
+    cart.setLineOptions(lineKey(items[0]), { ...items[0].options!, addonIds: ['chz'], addonNames: ['Cheese'] }, 430)
+    expect(cartSubtotal(cart.get())).toBe(860)
+  })
 })

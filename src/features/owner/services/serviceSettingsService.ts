@@ -83,3 +83,21 @@ export const serviceSettingsService = {
 
   deleteTable: (id: string): Promise<void> => apiClient.delete(`business/tables/${id}`).then(() => undefined),
 }
+
+/** The six kinds of suggestion customers can see. Mirrors BusinessServiceSetting::UPSELL_KINDS. */
+export const UPSELL_KINDS = ['addons', 'upgrade', 'wait', 'pairs', 'target', 'together'] as const
+export type UpsellKind = (typeof UPSELL_KINDS)[number]
+
+/** Set once by the shop; every customer then sees the suggestions. */
+export interface UpsellSetup {
+  switches: Record<UpsellKind, boolean>
+  /** Dish ids offered "while you wait" (up to 8). */
+  waitItems: string[]
+  /** Per dish: what goes well with it (up to 4 each). */
+  pairs: { productId: string; pairsWith: string[] }[]
+}
+
+export const upsellService = {
+  get: (): Promise<UpsellSetup> => apiClient.get<UpsellSetup>('business/upsell'),
+  save: (input: Partial<UpsellSetup>): Promise<UpsellSetup> => apiClient.put<UpsellSetup>('business/upsell', input),
+}

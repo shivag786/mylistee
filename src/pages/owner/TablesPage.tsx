@@ -44,6 +44,7 @@ import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
+import { UpsellSetupCard } from '@/features/owner/components/UpsellSetupCard'
 
 export function TablesPage() {
   usePageTitle('Order settings')
@@ -77,6 +78,8 @@ export function TablesPage() {
       <TimerCard data={settings.data} />
 
       <PaymentSettingsCard />
+
+      <UpsellSetupCard step={5} />
 
       {settings.data.layout === 'counter' ? (
         <CounterQrNote />

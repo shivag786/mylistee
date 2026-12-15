@@ -149,6 +149,24 @@ export const cart = {
     commit({ ...current, items })
   },
 
+  /**
+   * Change a line's picks (a suggested add-on or bigger size). Merges into a
+   * line that already has the same picks.
+   */
+  setLineOptions(key: string, options: CartItemOptions, unitPrice: number) {
+    if (!current) return
+    const line = current.items.find((i) => lineKey(i) === key)
+    if (!line) return
+    const changed = { ...line, options, unitPrice }
+    const twin = current.items.find((i) => i !== line && lineKey(i) === lineKey(changed))
+    const items = twin
+      ? current.items
+          .filter((i) => i !== line)
+          .map((i) => (i === twin ? { ...i, quantity: i.quantity + line.quantity } : i))
+      : current.items.map((i) => (i === line ? changed : i))
+    commit({ ...current, items })
+  },
+
   removeLine(key: string) {
     if (!current) return
     commit({ ...current, items: current.items.filter((i) => lineKey(i) !== key) })

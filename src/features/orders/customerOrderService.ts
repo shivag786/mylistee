@@ -70,3 +70,36 @@ export const customerOrderService = {
   releasePayment: (orderId: string): Promise<Order> =>
     apiClient.post<Order>(`orders/${orderId}/payment/release`),
 }
+
+/** A dish a suggestion offers (smallest size pre-picked for one-tap add). */
+export interface SuggestedDish {
+  id: string
+  name: string
+  price: number
+  imageUrl: string | null
+  foodType: string | null
+  hasOptions: boolean
+  variant: { id: string; name: string } | null
+}
+
+/** The cart line a suggestion changes. */
+export interface SuggestionTarget {
+  type: 'product'
+  id: string
+  variant: string | null
+  addons: string[]
+}
+
+export type Suggestion =
+  | { kind: 'addon'; for: SuggestionTarget; addon: { id: string; name: string; price: number }; label: string; price: number }
+  | { kind: 'upgrade'; for: SuggestionTarget; variant: { id: string; name: string }; label: string; price: number }
+  | { kind: 'item'; reason: 'pairs' | 'target' | 'together' | 'wait'; label: string; product: SuggestedDish }
+
+export const suggestionService = {
+  /** For a cart (guests too). */
+  forCart: (business: string, items: PlaceOrderPayload['items']): Promise<Suggestion[]> =>
+    apiClient.post<{ suggestions: Suggestion[] }>('orders/suggest', { business, items }).then((r) => r.suggestions),
+  /** "While you wait" picks for an order still being made. */
+  forOrder: (orderId: string): Promise<Suggestion[]> =>
+    apiClient.get<{ suggestions: Suggestion[] }>(`orders/${orderId}/suggestions`).then((r) => r.suggestions),
+}

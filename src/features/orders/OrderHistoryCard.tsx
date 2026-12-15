@@ -14,6 +14,7 @@ import { ORDER_STATUS_TONE, type Order, type OrderStatusKey } from '@/features/o
 import { SERVICE_META, SERVICE_TONE } from './serviceTypes'
 import { PaymentBreakdown } from './PaymentBreakdown'
 import { OrderInvoiceDialog } from './OrderInvoiceDialog'
+import { WaitSuggestions } from './WaitSuggestions'
 
 const STATUS_LABEL: Record<OrderStatusKey, string> = {
   awaiting_payment: 'Awaiting payment',
@@ -151,6 +152,8 @@ export function OrderHistoryCard({ order }: { order: Order }) {
       )}
 
       <ReadyTimer order={order} />
+
+      {canAddMore && <WaitSuggestions order={order} />}
 
       {canAddMore && (
         <Button

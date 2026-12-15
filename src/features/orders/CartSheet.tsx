@@ -41,6 +41,7 @@ import { useCartQuote } from '@/features/rewards/useRewards'
 import { BillDiscountProgress, CouponPicker, NextRewardHint } from '@/features/rewards/CartRewards'
 import { customerOrderService, type PlaceOrderPayload } from './customerOrderService'
 import type { Cart } from './cartStore'
+import { CartSuggestions } from './CartSuggestions'
 
 /** ₹ value of one coin — mirrors backend config('loyalty.coin_value') default. */
 const COIN_VALUE = 1
@@ -424,6 +425,8 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                       </li>
                     ))}
                   </ul>
+
+                  <CartSuggestions current={current} lines={orderLines(current)} addingTo={Boolean(addTo)} />
 
                   {addTo && (
                     <div className="space-y-2 rounded-2xl border-2 border-violet-400 bg-violet-50 p-3 text-caption dark:bg-violet-950/40">
