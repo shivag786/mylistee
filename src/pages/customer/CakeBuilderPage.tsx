@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -38,6 +38,8 @@ const ymd = (d: Date) =>
 
 const PEOPLE = [5, 10, 15, 20, 30, 50]
 
+type Mode = 'choose' | 'quick' | 'design'
+
 /**
  * Two ways in. Quick: send a photo and/or a note, the day, pickup or delivery
  * — the shop sends the price. Or design your own cake, in six short steps. Only flavour, size and the day are
@@ -56,9 +58,22 @@ export function CakeBuilderPage() {
   const s = page.data?.settings ?? null
   const designs = page.data?.designs ?? []
 
-  const [mode, setMode] = useState<'choose' | 'quick' | 'design'>('choose')
+  // Each screen (and each design step) is its own history entry, so the
+  // phone's back button goes one step back instead of leaving the page.
+  const location = useLocation()
+  const at = (location.state as { cake?: { mode: Mode; step: number } } | null)?.cake
+  const mode: Mode = at?.mode ?? 'choose'
+  const step = at?.step ?? 0
+  const go = (m: Mode, st = 0) =>
+    navigate(location.pathname + location.search, { state: { cake: { mode: m, step: st } } })
+  const back = () => navigate(-1)
+  // Opened fresh on a later step (a reload, or back from a sent order): the
+  // answers are gone, so start again from the first screen.
+  useEffect(() => {
+    if (at && at.mode !== 'choose') navigate(location.pathname + location.search, { replace: true, state: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [people, setPeople] = useState<number | null>(null)
-  const [step, setStep] = useState(0)
   const [occasion, setOccasion] = useState<CakeOccasion | null>(null)
   const [forWhom, setForWhom] = useState<CakeForWhom | null>(null)
   const [age, setAge] = useState<number | null>(null)
@@ -236,14 +251,14 @@ export function CakeBuilderPage() {
     const p = problem(step)
     if (p) return toast.error(p)
     if (step < 5) {
-      setStep(step + 1)
+      go('design', step + 1)
       window.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
     for (let i = 2; i <= 5; i++) {
       const q = problem(i)
       if (q) {
-        setStep(i)
+        if (i < step) navigate(i - step)
         return toast.error(q)
       }
     }
@@ -293,7 +308,7 @@ export function CakeBuilderPage() {
                 key={v}
                 type="button"
                 onClick={() => setFulfilment(v)}
-                className={`rounded-2xl p-3 text-center transition ${fulfilment === v ? 'bg-pink-700 text-white' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+                className={`rounded-2xl p-3 text-center transition ${fulfilment === v ? 'bg-pink-700 text-white' : 'bg-white ring-1 ring-pink-200 hover:ring-pink-400'}`}
               >
                 <span className="block font-bold">{label}</span>
                 <span
@@ -328,7 +343,7 @@ export function CakeBuilderPage() {
                   setDate(d.date)
                   setSlot(null)
                 }}
-                className={`flex w-16 shrink-0 flex-col items-center rounded-2xl py-2 transition disabled:opacity-40 ${on ? 'bg-pink-700 text-white shadow-lg' : 'bg-[#FEF8EA]'}`}
+                className={`flex w-16 shrink-0 flex-col items-center rounded-2xl py-2 transition disabled:opacity-40 ${on ? 'bg-pink-700 text-white shadow-lg' : 'bg-white ring-1 ring-pink-200'}`}
               >
                 <span className="text-[11px] font-semibold uppercase opacity-80">
                   {d.date === ymd(new Date())
@@ -357,7 +372,7 @@ export function CakeBuilderPage() {
                 type="button"
                 disabled={!ok}
                 onClick={() => setSlot(sl)}
-                className={`rounded-2xl px-3 py-3 font-bold transition disabled:opacity-35 ${slot === sl ? 'bg-pink-700 text-white' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+                className={`rounded-2xl px-3 py-3 font-bold transition disabled:opacity-35 ${slot === sl ? 'bg-pink-700 text-white' : 'bg-white ring-1 ring-pink-200 hover:ring-pink-400'}`}
               >
                 {slotLabel(sl)}
               </button>
@@ -400,12 +415,12 @@ export function CakeBuilderPage() {
   if (mode !== 'design') {
     const quick = mode === 'quick'
     return (
-      <div className="min-h-dvh bg-gradient-to-b from-pink-50 via-background to-background pb-36">
+      <div className="min-h-dvh bg-gradient-to-b from-pink-100 via-background to-background pb-36">
         <header className="sticky top-0 z-30 border-b border-black/5 bg-white/90 backdrop-blur-xl">
           <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
             <button
               type="button"
-              onClick={() => (quick ? setMode('choose') : navigate(-1))}
+              onClick={back}
               className="grid size-11 place-items-center rounded-full hover:bg-black/5"
               aria-label="Back"
             >
@@ -427,7 +442,7 @@ export function CakeBuilderPage() {
             <>
               <button
                 type="button"
-                onClick={() => setMode('quick')}
+                onClick={() => go('quick')}
                 className="flex w-full items-center gap-4 rounded-3xl bg-gradient-to-br from-pink-600 to-fuchsia-600 p-5 text-left text-white shadow-lg shadow-pink-500/25 transition hover:scale-[1.01]"
               >
                 <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/20">
@@ -445,10 +460,10 @@ export function CakeBuilderPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setMode('design')}
+                onClick={() => go('design')}
                 className="flex w-full items-center gap-4 rounded-3xl bg-white p-5 text-left shadow-sm ring-1 ring-black/5 transition hover:scale-[1.01]"
               >
-                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-pink-50 text-pink-700">
+                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-pink-100 text-pink-700">
                   <Sparkles className="size-7" />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -587,12 +602,12 @@ export function CakeBuilderPage() {
   const advance = advanceFor(s, total)
 
   return (
-    <div className="min-h-dvh bg-gradient-to-b from-pink-50 via-background to-background pb-36">
+    <div className="min-h-dvh bg-gradient-to-b from-pink-100 via-background to-background pb-36">
       <header className="sticky top-0 z-30 border-b border-black/5 bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <button
             type="button"
-            onClick={() => (step > 0 ? setStep(step - 1) : setMode('choose'))}
+            onClick={back}
             className="grid size-11 place-items-center rounded-full hover:bg-black/5"
             aria-label="Back"
           >
@@ -612,7 +627,7 @@ export function CakeBuilderPage() {
               key={t}
               type="button"
               aria-label={`Go to ${t}`}
-              onClick={() => i < step && setStep(i)}
+              onClick={() => i < step && navigate(i - step)}
               className={`h-1.5 flex-1 rounded-full transition ${i <= step ? 'bg-gradient-to-r from-pink-600 to-fuchsia-500' : 'bg-black/10'}`}
             />
           ))}
@@ -622,7 +637,7 @@ export function CakeBuilderPage() {
       <main className="mx-auto max-w-3xl space-y-4 px-4 pt-4">
         {/* Live cake */}
         <div className="flex items-center gap-4 rounded-3xl bg-white p-3 shadow-sm ring-1 ring-black/5">
-          <div className="size-28 shrink-0 overflow-hidden rounded-2xl bg-[#FEF8EA]">
+          <div className="size-28 shrink-0 overflow-hidden rounded-2xl bg-pink-100">
             {design?.thumbUrl ? (
               <CakeImg src={design.thumbUrl} alt={design.name} className="size-full object-cover" />
             ) : (
@@ -681,7 +696,7 @@ export function CakeBuilderPage() {
                         key={o.value}
                         type="button"
                         onClick={() => setOccasion(occasion === o.value ? null : o.value)}
-                        className={`flex flex-col items-center gap-1 rounded-2xl p-2 text-small font-semibold transition ${occasion === o.value ? 'bg-pink-100 ring-2 ring-pink-500' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+                        className={`flex flex-col items-center gap-1 rounded-2xl p-2 text-small font-semibold transition ${occasion === o.value ? 'bg-pink-200 ring-2 ring-pink-600' : 'bg-white ring-1 ring-pink-200 hover:ring-pink-400'}`}
                       >
                         <span className="text-2xl" aria-hidden>
                           {o.emoji}
@@ -697,7 +712,7 @@ export function CakeBuilderPage() {
                     value={forWhom}
                     onChange={(v) => setForWhom(v as CakeForWhom | null)}
                   />
-                  <div className="mt-3 flex items-center justify-between rounded-2xl bg-[#FEF8EA] p-3">
+                  <div className="mt-3 flex items-center justify-between rounded-2xl bg-pink-100 p-3">
                     <span className="font-semibold">
                       Age they’re turning{' '}
                       <span className="font-normal text-text-secondary">(optional)</span>
@@ -735,7 +750,7 @@ export function CakeBuilderPage() {
                     onClick={() => pickDesign(null)}
                     className={`flex flex-col overflow-hidden rounded-2xl text-left ring-1 transition ${designId === null ? 'ring-2 ring-pink-600' : 'ring-black/10'}`}
                   >
-                    <div className="aspect-square bg-[#FEF8EA] p-3">
+                    <div className="aspect-square bg-pink-100 p-3">
                       <CakeArt
                         flavour={flavour}
                         style={style}
@@ -802,7 +817,7 @@ export function CakeBuilderPage() {
                   </button>
                 )}
                 {designId === 'own' && (
-                  <div className="mt-4 rounded-2xl bg-[#FEF8EA] p-3">
+                  <div className="mt-4 rounded-2xl bg-pink-100 p-3">
                     <p className="mb-2 text-caption font-semibold">Photos of the cake you want</p>
                     <PhotoSlots files={photos} onChange={setPhotos} max={3} />
                     <p className="mt-2 text-small text-text-secondary">
@@ -822,7 +837,7 @@ export function CakeBuilderPage() {
                         key={f.name}
                         type="button"
                         onClick={() => setFlavour(f.name)}
-                        className={`rounded-2xl p-3 text-left transition ${flavour === f.name ? 'bg-pink-100 ring-2 ring-pink-600' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+                        className={`rounded-2xl p-3 text-left transition ${flavour === f.name ? 'bg-pink-200 ring-2 ring-pink-600' : 'bg-white ring-1 ring-pink-200 hover:ring-pink-400'}`}
                       >
                         <span className="block font-bold">{f.name}</span>
                         <span className="text-small text-text-secondary">{inr(f.price)}/kg</span>
@@ -840,7 +855,7 @@ export function CakeBuilderPage() {
                           type="button"
                           disabled={tooSmall}
                           onClick={() => setWeight(w)}
-                          className={`min-w-20 rounded-2xl px-3 py-2 text-center transition disabled:opacity-35 ${weight === w ? 'bg-pink-700 text-white' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+                          className={`min-w-20 rounded-2xl px-3 py-2 text-center transition disabled:opacity-35 ${weight === w ? 'bg-pink-700 text-white' : 'bg-white ring-1 ring-pink-200 hover:ring-pink-400'}`}
                         >
                           <span className="block font-extrabold">{kg(w)}</span>
                           <span
@@ -853,7 +868,7 @@ export function CakeBuilderPage() {
                     })}
                   </div>
                   {s.eggless && (
-                    <label className="mt-3 flex cursor-pointer items-center justify-between rounded-2xl bg-[#FEF8EA] p-3">
+                    <label className="mt-3 flex cursor-pointer items-center justify-between rounded-2xl bg-pink-100 p-3">
                       <span className="font-semibold">
                         Eggless{' '}
                         {s.egglessExtra > 0 && (
@@ -879,7 +894,7 @@ export function CakeBuilderPage() {
                           key={x.name}
                           type="button"
                           onClick={() => setStyle(x.name)}
-                          className={`rounded-2xl p-3 text-left transition ${style === x.name ? 'bg-pink-100 ring-2 ring-pink-600' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+                          className={`rounded-2xl p-3 text-left transition ${style === x.name ? 'bg-pink-200 ring-2 ring-pink-600' : 'bg-white ring-1 ring-pink-200 hover:ring-pink-400'}`}
                         >
                           <span className="block font-bold">{x.name}</span>
                           <span className="text-small text-text-secondary">
@@ -939,7 +954,7 @@ export function CakeBuilderPage() {
                       {s.extras.map((x) => (
                         <div
                           key={x.name}
-                          className="flex items-center justify-between rounded-2xl bg-[#FEF8EA] p-3"
+                          className="flex items-center justify-between rounded-2xl bg-pink-100 p-3"
                         >
                           <span className="font-semibold">
                             {x.name}{' '}
@@ -1055,7 +1070,7 @@ export function CakeBuilderPage() {
           {(step === 0 || step === 1 || step === 3) && (
             <button
               type="button"
-              onClick={() => setStep(step + 1)}
+              onClick={() => go('design', step + 1)}
               className="min-h-11 rounded-full px-3 text-caption font-semibold text-text-secondary hover:bg-black/5"
             >
               Skip
@@ -1157,7 +1172,7 @@ function Chips({
           key={o.value}
           type="button"
           onClick={() => onChange(value === o.value ? null : o.value)}
-          className={`min-h-11 rounded-full px-4 text-caption font-semibold transition ${value === o.value ? 'bg-pink-700 text-white' : 'bg-[#FEF8EA] hover:bg-pink-50'}`}
+          className={`min-h-11 rounded-full px-4 text-caption font-semibold transition ${value === o.value ? 'bg-pink-700 text-white' : 'bg-white ring-1 ring-pink-200 hover:ring-pink-400'}`}
         >
           {o.label}
         </button>

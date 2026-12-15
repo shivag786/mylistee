@@ -31,7 +31,7 @@ export function MyCakeOrdersPage() {
       <h1 className="font-heading text-2xl font-extrabold">My cake orders</h1>
       {isLoading && <Loader2 className="size-6 animate-spin text-pink-600" />}
       {data && data.length === 0 && (
-        <div className="rounded-3xl bg-gradient-to-br from-pink-50 to-amber-50 p-8 text-center">
+        <div className="rounded-3xl bg-gradient-to-br from-pink-100 to-amber-50 p-8 text-center">
           <p className="text-4xl">🎂</p>
           <p className="mt-2 font-bold">No cake orders yet</p>
           <p className="text-text-secondary">Open a bakery and tap “Custom cake”.</p>
@@ -48,7 +48,7 @@ function Thumb({ o, className }: { o: CakeOrder; className: string }) {
   return src ? (
     <CakeImg src={src} alt="" loading="lazy" className={`${className} object-cover`} />
   ) : (
-    <div className={`${className} bg-[#FEF8EA]`}>
+    <div className={`${className} bg-pink-100`}>
       <CakeArt
         flavour={o.flavour}
         style={o.style}
@@ -270,7 +270,7 @@ export function CakeOrderPage() {
             ))}
           </ol>
         )}
-        <p className="mt-3 rounded-2xl bg-pink-50 p-3 text-center font-bold text-pink-900">
+        <p className="mt-3 rounded-2xl bg-pink-100 p-3 text-center font-bold text-pink-900">
           {o.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'} · {o.when}
         </p>
         {o.status === 'requested' && (
@@ -331,7 +331,7 @@ export function CakeOrderPage() {
                         ?.writeText(o.upiId!)
                         .then(() => toast.success('UPI ID copied'))
                     }
-                    className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#FEF8EA] px-4 font-bold"
+                    className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-full bg-pink-100 px-4 font-bold"
                   >
                     UPI: {o.upiId} <Copy className="size-4" />
                   </button>

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CakeSlice,
   Camera,
   Check,
+  ChevronDown,
   Images,
   Loader2,
   MapPin,
@@ -93,7 +94,7 @@ export function OwnerCakesPage() {
       </header>
 
       {settings.data && !settings.data.enabled && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-pink-50 p-4 ring-1 ring-pink-200">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-pink-100 p-4 ring-1 ring-pink-200">
           <span className="text-2xl">🎂</span>
           <p className="flex-1 text-small text-pink-950">
             Check your flavours, rates and rules in Settings, add a few design photos, then switch
@@ -149,7 +150,7 @@ function Thumb({ o, className }: { o: CakeOrder; className: string }) {
   return src ? (
     <CakeImg src={src} alt="" loading="lazy" className={`${className} object-cover`} />
   ) : (
-    <div className={`${className} bg-[#FEF8EA]`}>
+    <div className={`${className} bg-pink-100`}>
       <CakeArt
         flavour={o.flavour}
         style={o.style}
@@ -654,7 +655,7 @@ function OrderSheet({
                 ],
                 ['Age', o.age ? `Turning ${o.age}` : '—'],
               ].map(([k, v]) => (
-                <div key={k} className="rounded-xl bg-[#FEF8EA] p-2.5">
+                <div key={k} className="rounded-xl bg-pink-100 p-2.5">
                   <p className="text-[11px] text-text-secondary">{k}</p>
                   <p className="font-bold">{v}</p>
                 </div>
@@ -763,7 +764,7 @@ function OrderSheet({
             {/* What to do next */}
             {(o.status === 'requested' ||
               (o.status === 'accepted' && o.advanceStatus !== 'paid')) && (
-              <div className="space-y-2 rounded-2xl bg-pink-50 p-3">
+              <div className="space-y-2 rounded-2xl bg-pink-100 p-3">
                 <p className="text-caption font-semibold">
                   {o.status === 'requested' ? 'Price for this cake' : 'Change the price'}
                 </p>
@@ -1014,7 +1015,7 @@ function DesignsTab({ settings }: { settings: CakeSettings }) {
           hidden
         </p>
         <Button className="ml-auto" onClick={() => setEditing('new')}>
-          <Plus className="mr-1.5 size-4" /> Add design
+          <Plus className="mr-1.5 size-4" /> Add designs
         </Button>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -1102,6 +1103,11 @@ function DesignsTab({ settings }: { settings: CakeSettings }) {
   )
 }
 
+/**
+ * Add designs in one go: pick several photos, choose once what they are good
+ * for, save. Names, decoration charge, size, style and shape are optional.
+ * Editing a saved design uses the same form for that one photo.
+ */
 function DesignDialog({
   design,
   settings,
@@ -1113,34 +1119,60 @@ function DesignDialog({
   onClose: () => void
   onSaved: () => void
 }) {
-  const [photo, setPhoto] = useState<File[]>([])
-  const [name, setName] = useState(design?.name ?? '')
+  const [photos, setPhotos] = useState<File[]>([])
+  const [names, setNames] = useState<string[]>(design ? [design.name] : [])
   const [occasions, setOccasions] = useState<string[]>(design?.occasions ?? ['birthday'])
   const [forWhom, setForWhom] = useState<string[]>(design?.forWhom ?? ['anyone'])
   const [extra, setExtra] = useState(design?.extra ?? 0)
-  const [minWeight, setMinWeight] = useState(design?.minWeight ?? 1)
+  const [minWeight, setMinWeight] = useState(design?.minWeight ?? settings.weights[0] ?? 1)
   const [style, setStyle] = useState<string>(design?.style ?? '')
   const [shape, setShape] = useState<string>(design?.shape ?? '')
+  const [more, setMore] = useState(Boolean(design && (design.extra > 0 || design.style || design.shape)))
+  const [done, setDone] = useState(0)
+  const saved = useRef(0)
+
+  // The name a photo gets when left empty: "Birthday cake 3".
+  const firstOccasion = CAKE_OCCASIONS.find((o) => occasions.includes(o.value))?.label ?? 'Cake'
+  const autoName = (i: number) => `${firstOccasion} cake ${i + 1}`
+  const nameAt = (i: number) => (names[i] ?? '').trim() || (design ? design.name : autoName(i))
+
+  const common = {
+    occasions,
+    forWhom,
+    extra,
+    minWeight,
+    style: style || null,
+    shape: shape || null,
+  }
   const save = useMutation({
-    mutationFn: () => {
-      const input = {
-        name: name.trim(),
-        photo: photo[0] ?? null,
-        occasions,
-        forWhom,
-        extra,
-        minWeight,
-        style: style || null,
-        shape: shape || null,
+    mutationFn: async () => {
+      if (design) {
+        return void (await cakeService.saveDesign(design.id, { ...common, name: nameAt(0), photo: photos[0] ?? null }))
       }
-      return design ? cakeService.saveDesign(design.id, input) : cakeService.addDesign(input)
+      saved.current = 0
+      setDone(0)
+      for (let i = 0; i < photos.length; i++) {
+        await cakeService.addDesign({ ...common, name: nameAt(i).slice(0, 60), photo: photos[i] })
+        saved.current = i + 1
+        setDone(i + 1)
+      }
     },
     onSuccess: () => {
-      toast.success(design ? 'Design saved' : 'Design added')
+      toast.success(design ? 'Design saved' : `${photos.length} design${photos.length === 1 ? '' : 's'} added`)
       onSaved()
       onClose()
     },
-    onError: err,
+    onError: (e) => {
+      // Some photos may already be saved: show them and keep the rest here.
+      const n = saved.current
+      if (!design && n > 0) {
+        onSaved()
+        setPhotos((p) => p.slice(n))
+        setNames((x) => x.slice(n))
+        setDone(0)
+      }
+      err(e)
+    },
   })
   const toggleIn = (list: string[], v: string) =>
     list.includes(v) ? list.filter((x) => x !== v) : [...list, v]
@@ -1153,138 +1185,162 @@ function DesignDialog({
       (settings.shapes.find((s) => s.name === shape)?.price ?? 0) +
       extra
     : extra
+  const chip = (on: boolean) =>
+    `min-h-10 rounded-full px-3.5 text-caption font-semibold ring-1 transition ${on ? 'bg-pink-700 text-white ring-pink-700' : 'bg-white text-foreground ring-pink-200 hover:ring-pink-400'}`
+  const allOcc = occasions.length === CAKE_OCCASIONS.length
+  const whoList = CAKE_FOR_WHOM.filter((f) => f.value !== 'family')
+  const canSave = design ? true : photos.length > 0
 
   return (
-    <Dialog open onOpenChange={(v) => !v && onClose()}>
+    <Dialog open onOpenChange={(v) => !v && !save.isPending && onClose()}>
       <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{design ? 'Edit design' : 'Add a cake design'}</DialogTitle>
+          <DialogTitle>{design ? 'Edit design' : 'Add cake designs'}</DialogTitle>
         </DialogHeader>
-        <div className="space-y-4">
-          <div className="flex items-start gap-3">
-            {design?.thumbUrl && photo.length === 0 && (
-              <CakeImg src={design.thumbUrl} alt="" className="size-24 rounded-2xl object-cover" />
-            )}
-            <PhotoSlots
-              files={photo}
-              onChange={setPhoto}
-              max={1}
-              label={design ? 'New photo' : 'Add photo'}
-            />
-          </div>
-          <label className="block">
-            <span className="text-caption font-semibold">Name</span>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value.slice(0, 60))}
-              placeholder="Unicorn dream"
-              className="mt-1 h-11 w-full rounded-xl border border-border px-3"
-            />
-          </label>
-          <div>
-            <p className="text-caption font-semibold">Good for</p>
-            <div className="mt-1 flex flex-wrap gap-1.5">
+        <div className="space-y-5">
+          <section className="space-y-2">
+            <p className="text-body font-bold">
+              {design ? 'Photo' : '1. Photos'}{' '}
+              {!design && <span className="font-normal text-text-secondary">· pick many at once (up to 12)</span>}
+            </p>
+            <div className="flex items-start gap-3">
+              {design?.thumbUrl && photos.length === 0 && (
+                <CakeImg src={design.thumbUrl} alt="" className="size-24 rounded-2xl object-cover" />
+              )}
+              <PhotoSlots
+                files={photos}
+                onChange={(f) => {
+                  setPhotos(f)
+                  setNames((n) => (f.length < n.length && !design ? n.slice(0, f.length) : n))
+                }}
+                max={design ? 1 : 12}
+                many={!design}
+                label={design ? 'New photo' : 'Add photos'}
+              />
+            </div>
+          </section>
+
+          {(design || photos.length > 0) && (
+            <section className="space-y-2">
+              <p className="text-body font-bold">
+                {design ? 'Name' : 'Names'} <span className="font-normal text-text-secondary">· optional</span>
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(design ? [0] : photos.map((_, i) => i)).map((i) => (
+                  <input
+                    key={i}
+                    value={names[i] ?? ''}
+                    onChange={(e) => {
+                      const next = [...names]
+                      next[i] = e.target.value.slice(0, 60)
+                      setNames(next)
+                    }}
+                    placeholder={design ? design.name : autoName(i)}
+                    aria-label={`Name of photo ${i + 1}`}
+                    className="h-11 w-full rounded-xl border border-pink-200 bg-white px-3 focus:border-pink-500 focus:outline-none"
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="space-y-2">
+            <p className="text-body font-bold">{design ? 'Good for' : '2. Good for'} <span className="font-normal text-text-secondary">· choose any</span></p>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" onClick={() => setOccasions(allOcc ? [] : CAKE_OCCASIONS.map((o) => o.value))} className={chip(allOcc)}>
+                ✨ All
+              </button>
               {CAKE_OCCASIONS.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  onClick={() => setOccasions(toggleIn(occasions, o.value))}
-                  className={`min-h-9 rounded-full px-3 text-caption font-semibold ring-1 ${occasions.includes(o.value) ? 'bg-pink-700 text-white ring-pink-700' : 'ring-border'}`}
-                >
+                <button key={o.value} type="button" onClick={() => setOccasions(toggleIn(occasions, o.value))} className={chip(occasions.includes(o.value))}>
                   {o.emoji} {o.label}
                 </button>
               ))}
             </div>
-          </div>
-          <div>
-            <p className="text-caption font-semibold">Made for</p>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {CAKE_FOR_WHOM.filter((f) => f.value !== 'family').map((f) => (
-                <button
-                  key={f.value}
-                  type="button"
-                  onClick={() => setForWhom(toggleIn(forWhom, f.value))}
-                  className={`min-h-9 rounded-full px-3 text-caption font-semibold ring-1 ${forWhom.includes(f.value) ? 'bg-pink-700 text-white ring-pink-700' : 'ring-border'}`}
-                >
+          </section>
+
+          <section className="space-y-2">
+            <p className="text-body font-bold">{design ? 'Made for' : '3. Made for'} <span className="font-normal text-text-secondary">· choose any</span></p>
+            <div className="flex flex-wrap gap-1.5">
+              {whoList.map((f) => (
+                <button key={f.value} type="button" onClick={() => setForWhom(toggleIn(forWhom, f.value))} className={chip(forWhom.includes(f.value))}>
                   {f.label}
                 </button>
               ))}
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="text-caption font-semibold">Decoration charge ₹</span>
-              <input
-                type="number"
-                min={0}
-                value={extra}
-                onChange={(e) => setExtra(Math.max(0, Number(e.target.value) || 0))}
-                className="mt-1 h-11 w-full rounded-xl border border-border px-3"
-              />
-            </label>
-            <label className="block">
-              <span className="text-caption font-semibold">Smallest size</span>
-              <select
-                value={minWeight}
-                onChange={(e) => setMinWeight(Number(e.target.value))}
-                className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3"
-              >
-                {settings.weights.map((x) => (
-                  <option key={x} value={x}>
-                    {kg(x)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-caption font-semibold">Style</span>
-              <select
-                value={style}
-                onChange={(e) => setStyle(e.target.value)}
-                className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3"
-              >
-                <option value="">Customer picks</option>
-                {settings.styles
-                  .filter((s) => s.on)
-                  .map((s) => (
-                    <option key={s.name} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-caption font-semibold">Shape</span>
-              <select
-                value={shape}
-                onChange={(e) => setShape(e.target.value)}
-                className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3"
-              >
-                <option value="">Customer picks</option>
-                {settings.shapes
-                  .filter((s) => s.on)
-                  .map((s) => (
-                    <option key={s.name} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          </div>
-          <p className="rounded-xl bg-pink-50 p-3 text-caption text-pink-950">
-            Customers see: <b>from {inr(from)}</b> (cheapest flavour, {kg(w)}). The price goes up
-            with flavour, size and extras.
+          </section>
+
+          <section className="rounded-2xl ring-1 ring-pink-200">
+            <button
+              type="button"
+              onClick={() => setMore(!more)}
+              className="flex w-full items-center justify-between gap-2 p-3 text-left"
+              aria-expanded={more}
+            >
+              <span>
+                <span className="block text-body font-bold">More options</span>
+                <span className="block text-caption text-text-secondary">Optional · decoration charge, smallest size, style, shape</span>
+              </span>
+              <ChevronDown className={`size-5 shrink-0 transition ${more ? 'rotate-180' : ''}`} aria-hidden />
+            </button>
+            {more && (
+              <div className="grid grid-cols-2 gap-3 border-t border-pink-100 p-3">
+                <label className="block">
+                  <span className="text-caption font-semibold">Decoration charge ₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={extra}
+                    onChange={(e) => setExtra(Math.max(0, Number(e.target.value) || 0))}
+                    className="mt-1 h-11 w-full rounded-xl border border-pink-200 bg-white px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-caption font-semibold">Smallest size</span>
+                  <select value={minWeight} onChange={(e) => setMinWeight(Number(e.target.value))} className="mt-1 h-11 w-full rounded-xl border border-pink-200 bg-white px-3">
+                    {settings.weights.map((x) => (
+                      <option key={x} value={x}>{kg(x)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-caption font-semibold">Style</span>
+                  <select value={style} onChange={(e) => setStyle(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-pink-200 bg-white px-3">
+                    <option value="">Customer picks</option>
+                    {settings.styles.filter((x) => x.on).map((x) => (
+                      <option key={x.name} value={x.name}>{x.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-caption font-semibold">Shape</span>
+                  <select value={shape} onChange={(e) => setShape(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-pink-200 bg-white px-3">
+                    <option value="">Customer picks</option>
+                    {settings.shapes.filter((x) => x.on).map((x) => (
+                      <option key={x.name} value={x.name}>{x.name}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+          </section>
+
+          <p className="rounded-xl bg-pink-100 p-3 text-caption text-pink-950">
+            Customers see: <b>from {inr(from)}</b> (cheapest flavour, {kg(w)}). The price goes up with flavour, size and extras.
           </p>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose} disabled={save.isPending}>
             Cancel
           </Button>
-          <Button
-            disabled={save.isPending || name.trim().length < 2 || (!design && photo.length === 0)}
-            onClick={() => save.mutate()}
-          >
-            {save.isPending && <Loader2 className="mr-1.5 size-4 animate-spin" />}Save
+          <Button disabled={save.isPending || !canSave} onClick={() => save.mutate()}>
+            {save.isPending && <Loader2 className="mr-1.5 size-4 animate-spin" />}
+            {save.isPending && !design
+              ? `Saving ${done + 1} of ${photos.length}…`
+              : design
+                ? 'Save'
+                : photos.length > 1
+                  ? `Add ${photos.length} designs`
+                  : 'Add design'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1585,7 +1641,7 @@ function SettingsTab({ initial }: { initial: CakeSettings }) {
               key={v}
               type="button"
               onClick={() => up({ priceMode: v })}
-              className={`block w-full rounded-xl p-3 text-left ring-1 ${s.priceMode === v ? 'bg-pink-50 ring-2 ring-pink-600' : 'ring-border'}`}
+              className={`block w-full rounded-xl p-3 text-left ring-1 ${s.priceMode === v ? 'bg-pink-200 ring-2 ring-pink-600' : 'ring-border'}`}
             >
               <span className="font-semibold">{l}</span>
               <span className="block text-small text-text-secondary">{h}</span>
@@ -1602,7 +1658,7 @@ function SettingsTab({ initial }: { initial: CakeSettings }) {
           />
         </label>
         {preview && (
-          <p className="mt-3 rounded-xl bg-[#FEF8EA] p-3 text-caption">
+          <p className="mt-3 rounded-xl bg-pink-100 p-3 text-caption">
             Customers see:{' '}
             <b>
               {preview.name} 1 kg {inr(preview.price)}

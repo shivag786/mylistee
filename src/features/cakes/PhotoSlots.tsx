@@ -19,6 +19,7 @@ export function PhotoSlots({
   aspect = 1,
   label = 'Add photo',
   maxDimension = 1280,
+  many = false,
 }: {
   files: File[]
   onChange: (files: File[]) => void
@@ -26,6 +27,8 @@ export function PhotoSlots({
   aspect?: number
   label?: string
   maxDimension?: number
+  /** Pick several photos at once; each is centre-cropped to the frame, no crop step. */
+  many?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [src, setSrc] = useState<string | null>(null)
@@ -43,9 +46,43 @@ export function PhotoSlots({
 
   const onComplete = useCallback((_: Area, px: Area) => setArea(px), [])
 
+  async function pickMany(list: File[]) {
+    const room = max - files.length
+    const photos = list.filter((f) => f.type.startsWith('image/')).slice(0, room)
+    if (photos.length === 0) return toast.error('Please pick photos.')
+    if (list.length > room) toast.info(`Only ${room} more photo${room === 1 ? '' : 's'} can be added.`)
+    setBusy(true)
+    const out: File[] = []
+    for (const f of photos) {
+      const url = URL.createObjectURL(f)
+      try {
+        const img = await new Promise<HTMLImageElement>((ok, bad) => {
+          const i = new Image()
+          i.onload = () => ok(i)
+          i.onerror = bad
+          i.src = url
+        })
+        const w = img.naturalWidth
+        const h = img.naturalHeight
+        const cw = Math.min(w, h * aspect)
+        const ch = cw / aspect
+        const area = { x: (w - cw) / 2, y: (h - ch) / 2, width: cw, height: ch }
+        out.push(await getCroppedImageFile(url, area, `cake-${Date.now()}-${out.length}.jpg`, 'image/jpeg', '#ffffff', { maxDimension, quality: 0.82 }))
+      } catch {
+        toast.error(`Could not use ${f.name}.`)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    }
+    onChange([...files, ...out].slice(0, max))
+    setBusy(false)
+  }
+
   function pick(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]
+    const list = Array.from(e.target.files ?? [])
     e.target.value = ''
+    if (many && list.length > 1) return void pickMany(list)
+    const f = list[0]
     if (!f) return
     if (!f.type.startsWith('image/')) {
       toast.error('Please pick a photo.')
@@ -98,15 +135,16 @@ export function PhotoSlots({
         {files.length < max && (
           <button
             type="button"
+            disabled={busy}
             onClick={() => input.current?.click()}
-            className="flex size-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-pink-300 bg-pink-50/60 text-caption font-semibold text-pink-800 hover:bg-pink-50"
+            className="flex size-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-pink-400 bg-pink-100 text-caption font-semibold text-pink-800 hover:bg-pink-200"
           >
-            <ImagePlus className="size-6" />
+            {busy && !src ? <Loader2 className="size-6 animate-spin" /> : <ImagePlus className="size-6" />}
             {label}
           </button>
         )}
       </div>
-      <input ref={input} type="file" accept="image/*" className="hidden" onChange={pick} />
+      <input ref={input} type="file" accept="image/*" multiple={many} className="hidden" onChange={pick} />
 
       <Dialog open={!!src} onOpenChange={(o) => !o && close()}>
         <DialogContent className="max-w-lg">
