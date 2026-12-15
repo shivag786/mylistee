@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Send, Clock, Users, Info, CheckCircle2, AlertTriangle, UserCheck } from 'lucide-react'
+import { Send, Clock, Users, Info, CheckCircle2, AlertTriangle, UserCheck, Save, Pencil, Trash2, Hourglass } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -33,7 +33,35 @@ interface OfferTemplate {
   fields: { key: string; label: string; sample: string }[]
 }
 
+/** A kind of offer message: ready (approved by WhatsApp) or still waiting. */
+interface OfferKind extends Omit<OfferTemplate, 'id' | 'name'> {
+  key: string
+  templateId: string | null
+  title: string
+  status: 'ready' | 'pending' | 'rejected' | 'soon'
+}
+
+interface OfferDraft {
+  id: string
+  kind: string
+  values: Record<string, string>
+  audience: string
+  phones: string[]
+  timesSent: number
+  lastSentAt: string | null
+  updatedAt: string | null
+}
+
+const KIND_STATUS: Record<OfferKind['status'], { label: string; tone: string }> = {
+  ready: { label: 'Ready to send', tone: 'bg-emerald-100 text-emerald-800' },
+  pending: { label: 'Waiting for WhatsApp approval', tone: 'bg-amber-100 text-amber-900' },
+  rejected: { label: 'Not approved', tone: 'bg-rose-100 text-rose-700' },
+  soon: { label: 'Coming soon', tone: 'bg-surface-muted text-text-secondary' },
+}
+
 interface WhatsAppSummary {
+  kinds: OfferKind[]
+  drafts: OfferDraft[]
   blockedReason: string | null
   quota: { limit: number | null; used: number; remaining: number | null }
   perPhoneLimit: number
@@ -69,8 +97,10 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
   const qc = useQueryClient()
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: KEY, queryFn: () => apiClient.get<WhatsAppSummary>('business/whatsapp') })
 
-  const [templateId, setTemplateId] = useState<string | null>(null)
+  const [kindKey, setKindKey] = useState<string | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
+  // The saved offer being changed or sent, if any.
+  const [draftId, setDraftId] = useState<string | null>(null)
   const [audience, setAudience] = useState('everyone')
   const [howMany, setHowMany] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -78,15 +108,63 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
   const [phones, setPhones] = useState<string[]>([])
   const [picking, setPicking] = useState(false)
 
-  const template = data?.templates.find((t) => t.id === templateId) ?? data?.templates[0] ?? null
-  useEffect(() => setValues({}), [template?.id])
+  const kinds = data?.kinds ?? []
+  const template = kinds.find((k) => k.key === kindKey) ?? kinds.find((k) => k.status === 'ready') ?? kinds[0] ?? null
   useEffect(() => setHowMany(''), [audience])
+
+  function chooseKind(key: string) {
+    if (key === template?.key) return
+    setKindKey(key)
+    setValues({})
+    setDraftId(null)
+  }
+
+  function openDraft(d: OfferDraft) {
+    setKindKey(d.kind)
+    setValues({ ...d.values })
+    setAudience(d.audience)
+    setPhones(d.phones)
+    setDraftId(d.id)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function startNew() {
+    setValues({})
+    setDraftId(null)
+    setPhones([])
+  }
+
+  const save = useMutation({
+    mutationFn: () => {
+      const body = { kind: template?.key, values, audience, ...(audience === 'picked' ? { phones } : {}) }
+      return draftId
+        ? apiClient.put<{ drafts: OfferDraft[] }>(`business/whatsapp/drafts/${draftId}`, body)
+        : apiClient.post<{ drafts: OfferDraft[] }>('business/whatsapp/drafts', body)
+    },
+    onSuccess: (res) => {
+      toast.success(template?.status === 'ready' ? 'Offer saved. Send it whenever you like.' : 'Offer saved. You can send it once WhatsApp approves this message.')
+      if (!draftId) setDraftId(res.drafts[0]?.id ?? null)
+      qc.setQueryData<WhatsAppSummary>(KEY, (old) => (old ? { ...old, drafts: res.drafts } : old))
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? ((e.errors && Object.values(e.errors)[0]?.[0]) ?? e.message) : MESSAGES.errors.generic),
+  })
+
+  const remove = useMutation({
+    mutationFn: (id: string) => apiClient.delete<{ drafts: OfferDraft[] }>(`business/whatsapp/drafts/${id}`),
+    onSuccess: (res, id) => {
+      toast.success('Offer deleted')
+      if (id === draftId) startNew()
+      qc.setQueryData<WhatsAppSummary>(KEY, (old) => (old ? { ...old, drafts: res.drafts } : old))
+    },
+    onError: () => toast.error(MESSAGES.errors.generic),
+  })
 
   const send = useMutation({
     mutationFn: () =>
       apiClient.post<{ recipients: number }>('business/whatsapp', {
-        template: template?.id,
+        template: template?.templateId,
         audience,
+        draft: draftId ?? undefined,
         values,
         limit: count || undefined,
         ...(audience === 'picked' ? { phones } : {}),
@@ -94,8 +172,6 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
     onSuccess: (res) => {
       toast.success(`Sending to ${res.recipients} customers on WhatsApp`)
       setConfirming(false)
-      setValues({})
-      setPhones([])
       void qc.invalidateQueries({ queryKey: KEY })
       void qc.invalidateQueries({ queryKey: ['owner', 'whatsapp-report'] })
       void qc.invalidateQueries({ queryKey: ['owner', 'whatsapp-wallet'] })
@@ -137,7 +213,10 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
     : 0
   const count = howMany ? Math.min(Number(howMany) || 0, maxSend) : maxSend
   const filled = template ? template.fields.every((f) => (values[f.key] ?? '').trim() !== '') : false
-  const canSend = !data.blockedReason && !!template && filled && count > 0
+  const ready = template?.status === 'ready'
+  const canSend = !data.blockedReason && !!template && ready && filled && count > 0
+  const titleOf = (key: string) => kinds.find((k) => k.key === key)?.title ?? 'Offer'
+  const statusOf = (key: string) => kinds.find((k) => k.key === key)?.status ?? 'soon'
   const usedPct = data.quota.limit ? Math.round((data.quota.used / data.quota.limit) * 100) : 0
 
   return (
@@ -166,35 +245,85 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
         {data.quota.limit !== null && data.quota.limit > 0 && <Progress value={usedPct} />}
       </Card>
 
-      {data.blockedReason && (
+      {data.blockedReason && !(kinds.length > 0 && !kinds.some((k) => k.status === 'ready')) && (
         <Card padding="md" className="flex items-start gap-3 border-warning/40 bg-warning-soft">
           <Clock className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden />
           <p className="text-caption font-medium text-foreground">{data.blockedReason}</p>
         </Card>
       )}
 
-      {data.templates.length > 0 && template && (
+      {data.drafts.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-body font-semibold text-foreground">Your saved offers</h2>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {data.drafts.map((d) => {
+              const st = KIND_STATUS[statusOf(d.kind)]
+              return (
+                <li key={d.id}>
+                  <Card padding="sm" className={cn('min-w-0 space-y-1.5', d.id === draftId && 'border-primary ring-1 ring-primary')}>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 truncate text-caption font-bold text-foreground">{titleOf(d.kind)}</p>
+                      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', st.tone)}>{st.label}</span>
+                    </div>
+                    <p className="line-clamp-2 text-small text-text-secondary">{Object.values(d.values).join(' · ') || 'Nothing filled in yet'}</p>
+                    <p className="text-[11px] text-text-muted">
+                      {d.audience === 'picked' ? `${d.phones.length} chosen customers` : data.audiences.find((a) => a.key === d.audience)?.label ?? d.audience}
+                      {d.timesSent > 0 ? ` · sent ${d.timesSent}×` : ''}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      <Button size="sm" variant="outline" leftIcon={<Pencil className="size-3.5" />} onClick={() => openDraft(d)}>
+                        Open
+                      </Button>
+                      <Button size="sm" variant="ghost" aria-label="Delete offer" onClick={() => window.confirm('Delete this saved offer?') && remove.mutate(d.id)}>
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  </Card>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      {kinds.length > 0 && template && (
         <div className="grid gap-4 md:grid-cols-[1fr_300px]">
           <div className="space-y-4">
             {/* 1. Message */}
             <Card padding="md" className="space-y-3">
-              <h2 className="text-body font-semibold text-foreground">1. Pick a message</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-body font-semibold text-foreground">1. Pick a message</h2>
+                {draftId && (
+                  <button type="button" onClick={startNew} className="text-small font-semibold text-primary underline">
+                    Start a new offer
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2">
-                {data.templates.map((t) => (
+                {kinds.map((t) => (
                   <button
-                    key={t.id}
+                    key={t.key}
                     type="button"
-                    onClick={() => setTemplateId(t.id)}
-                    aria-pressed={template.id === t.id}
+                    onClick={() => chooseKind(t.key)}
+                    aria-pressed={template.key === t.key}
                     className={cn(
-                      'rounded-full border px-3 py-1.5 text-small font-medium transition-colors',
-                      template.id === t.id ? 'border-[#25D366] bg-[#25D366]/10 text-foreground' : 'border-border text-text-secondary hover:border-border-strong',
+                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-small font-medium transition-colors',
+                      template.key === t.key ? 'border-[#25D366] bg-[#25D366]/10 text-foreground' : 'border-border text-text-secondary hover:border-border-strong',
                     )}
                   >
-                    {t.name}
+                    {t.status === 'ready' ? (
+                      <CheckCircle2 className="size-3.5 text-success" aria-hidden />
+                    ) : (
+                      <Hourglass className="size-3.5 text-amber-600" aria-hidden />
+                    )}
+                    {t.title}
                   </button>
                 ))}
               </div>
+              <p className={cn('rounded-lg px-3 py-2 text-small font-semibold', KIND_STATUS[template.status].tone)}>
+                {KIND_STATUS[template.status].label}
+                {template.status === 'ready' ? '' : ' · fill it in and save it now, send it once it is approved.'}
+              </p>
               {template.fields.length > 0 && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {template.fields.map((f) => (
@@ -291,11 +420,24 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
         </div>
       )}
 
-      {data.templates.length > 0 && (
+      {kinds.length > 0 && template && (
         <>
-          <Button className="w-full" size="lg" leftIcon={<Send className="size-4" />} disabled={!canSend} onClick={() => setConfirming(true)}>
-            {!filled ? 'Fill in your offer first' : count > 0 ? `Send on WhatsApp to ${count} ${count === 1 ? 'customer' : 'customers'}` : 'Nobody to send to yet'}
-          </Button>
+          <div className="grid gap-2 sm:grid-cols-[auto_1fr]">
+            <Button size="lg" variant="outline" leftIcon={<Save className="size-4" />} isLoading={save.isPending} onClick={() => save.mutate()}>
+              {draftId ? 'Save changes' : 'Save offer'}
+            </Button>
+            <Button size="lg" leftIcon={<Send className="size-4" />} disabled={!canSend} onClick={() => setConfirming(true)}>
+              {!ready
+                ? 'Send after WhatsApp approves it'
+                : !filled
+                  ? 'Fill in your offer first'
+                  : data.blockedReason
+                    ? 'Sending is paused (see above)'
+                    : count > 0
+                      ? `Send on WhatsApp to ${count} ${count === 1 ? 'customer' : 'customers'}`
+                      : 'Nobody to send to yet'}
+            </Button>
+          </div>
           <p className="flex items-start gap-1.5 text-small text-text-muted">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             One offer a day, between 9 AM and 9 PM. One number gets at most {data.perPhoneLimit} offers from you a month, and anyone who replies STOP gets none.
@@ -343,8 +485,8 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
         title={`Send to ${count} customers?`}
         description={
           data.shopPays
-            ? `“${template?.name ?? ''}” goes out on WhatsApp now. ₹${Number(((data.price ?? 0) * count).toFixed(2))} comes out of your WhatsApp balance.`
-            : `“${template?.name ?? ''}” goes out on WhatsApp now and uses ${count} of your messages this month.`
+            ? `“${template?.title ?? ''}” goes out on WhatsApp now. ₹${Number(((data.price ?? 0) * count).toFixed(2))} comes out of your WhatsApp balance.`
+            : `“${template?.title ?? ''}” goes out on WhatsApp now and uses ${count} of your messages this month.`
         }
         confirmLabel="Send now"
         isLoading={send.isPending}
