@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { Menu, LogOut, ShieldCheck } from 'lucide-react'
 import { Logo } from '@/components/icons/Logo'
@@ -23,7 +23,6 @@ import { cn } from '@/utils/cn'
  */
 export function AdminLayout() {
   const { user, signOut } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const { data: config } = useAppConfig()
@@ -35,8 +34,10 @@ export function AdminLayout() {
   }, [location.pathname])
 
   async function handleSignOut() {
-    await signOut()
-    navigate(ROUTES.home, { replace: true })
+    await signOut().catch(() => undefined)
+    // Back to the main website (listee.org), not the login page: a full load,
+    // so the sign-in guard cannot catch the empty session first.
+    window.location.replace(ROUTES.home)
   }
 
   return (

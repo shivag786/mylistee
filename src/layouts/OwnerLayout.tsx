@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { Clock, Lock, LogOut, Menu, Store } from 'lucide-react'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
@@ -29,7 +29,6 @@ import { cn } from '@/utils/cn'
 export function OwnerLayout() {
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
-  const navigate = useNavigate()
   const { user, signOut } = useAuth()
   const { data: business, isLoading, isError } = useOwnerBusiness()
   const { data: config } = useAppConfig()
@@ -47,8 +46,10 @@ export function OwnerLayout() {
   }, [location.pathname])
 
   async function handleSignOut() {
-    await signOut()
-    navigate(ROUTES.home, { replace: true })
+    await signOut().catch(() => undefined)
+    // Back to the main website (listee.org), not the login page: a full load,
+    // so the sign-in guard cannot catch the empty session first.
+    window.location.replace(ROUTES.home)
   }
 
   if (isLoading) {
