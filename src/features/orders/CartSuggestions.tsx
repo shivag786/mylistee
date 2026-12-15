@@ -70,7 +70,7 @@ export function CartSuggestions({ current, lines, addingTo }: Props) {
   }
 
   return (
-    <div className="space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50/70 p-3 dark:border-amber-700 dark:bg-amber-950/30">
+    <div className="min-w-0 space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50/70 p-3 dark:border-amber-700 dark:bg-amber-950/30">
       <p className="flex items-center gap-1.5 text-caption font-bold text-foreground">
         <Sparkles className="size-4 text-amber-600" aria-hidden /> Make it better
       </p>

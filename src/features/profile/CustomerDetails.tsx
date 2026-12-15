@@ -19,6 +19,7 @@ import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
+import { DayMonthInput } from './DayMonthInput'
 
 type Gender = 'male' | 'female' | 'other'
 
@@ -62,8 +63,6 @@ const GENDERS: { value: Gender; label: string }[] = [
 ]
 
 const RELATIONS = ['Mother', 'Father', 'Wife', 'Husband', 'Son', 'Daughter', 'Sister', 'Brother', 'Friend']
-
-const today = () => new Date().toISOString().slice(0, 10)
 
 function fail(err: unknown) {
   toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic)
@@ -219,18 +218,18 @@ function MyDetailsCard({ profile }: { profile: Profile }) {
         {profile.phoneLocked && <p className="text-small text-text-muted">Your mobile is how you sign in, so it stays as it is.</p>}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="me-dob" className="flex items-center gap-1">
-            <Cake className="size-3.5" aria-hidden /> Date of birth
+            <Cake className="size-3.5" aria-hidden /> Birthday
           </Label>
-          <Input id="me-dob" type="date" max={today()} value={dob} onChange={(e) => setDob(e.target.value)} />
+          <DayMonthInput id="me-dob" label="Birthday" value={dob} onChange={setDob} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="me-ann" className="flex items-center gap-1">
             <Heart className="size-3.5" aria-hidden /> Anniversary
           </Label>
-          <Input id="me-ann" type="date" max={today()} value={anniversary} onChange={(e) => setAnniversary(e.target.value)} />
+          <DayMonthInput id="me-ann" label="Anniversary" value={anniversary} onChange={setAnniversary} />
         </div>
       </div>
 
@@ -343,14 +342,14 @@ function PersonDialog({ person, onClose, onSaved }: { person: Person | 'new' | n
             </datalist>
           </div>
           <GenderPicker value={gender} onChange={setGender} />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="p-dob">Birthday</Label>
-              <Input id="p-dob" type="date" max={today()} value={dob} onChange={(e) => setDob(e.target.value)} />
+              <DayMonthInput id="p-dob" label="Birthday" value={dob} onChange={setDob} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="p-ann">Anniversary</Label>
-              <Input id="p-ann" type="date" max={today()} value={anniversary} onChange={(e) => setAnniversary(e.target.value)} />
+              <DayMonthInput id="p-ann" label="Anniversary" value={anniversary} onChange={setAnniversary} />
             </div>
           </div>
           {!dob && !anniversary && <p className="text-small text-text-muted">Add a birthday or an anniversary.</p>}

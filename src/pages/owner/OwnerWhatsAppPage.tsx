@@ -7,11 +7,12 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { WhatsAppBalancePanel } from '@/features/owner/components/WhatsAppBalancePanel'
 import { WhatsAppMessagesPanel } from '@/features/owner/components/WhatsAppMessagesPanel'
 import { WhatsAppOffersPanel } from '@/features/owner/components/WhatsAppOffersPanel'
+import { WhatsAppReportPanel } from '@/features/owner/components/WhatsAppReportPanel'
 import { rupees, useWhatsAppWallet } from '@/features/owner/whatsappWallet'
 import { PlanLockCard } from '@/features/owner/components/PlanLockCard'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 
-const TABS = ['balance', 'messages', 'offers'] as const
+const TABS = ['balance', 'messages', 'offers', 'report'] as const
 type Tab = (typeof TABS)[number]
 
 /**
@@ -37,7 +38,7 @@ export function OwnerWhatsAppPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="mx-auto min-w-0 max-w-4xl space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="inline-flex items-center gap-2 text-title font-bold text-foreground">
@@ -53,10 +54,11 @@ export function OwnerWhatsAppPage() {
       </header>
 
       <Tabs value={tab} onValueChange={(v) => go(v as Tab)}>
-        <TabsList>
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="balance">Balance</TabsTrigger>
           <TabsTrigger value="messages">Messages</TabsTrigger>
           <TabsTrigger value="offers">Offers</TabsTrigger>
+          <TabsTrigger value="report">Report</TabsTrigger>
         </TabsList>
         <TabsContent value="balance" className="mt-4">
           {isLoading ? <SkeletonList rows={4} /> : isError || !data ? <ErrorState onRetry={() => refetch()} /> : <WhatsAppBalancePanel wallet={data} />}
@@ -70,6 +72,9 @@ export function OwnerWhatsAppPage() {
           ) : (
             <WhatsAppOffersPanel onRecharge={() => go('balance')} />
           )}
+        </TabsContent>
+        <TabsContent value="report" className="mt-4">
+          <WhatsAppReportPanel />
         </TabsContent>
       </Tabs>
     </div>

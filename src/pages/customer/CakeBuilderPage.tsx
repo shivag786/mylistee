@@ -1018,20 +1018,36 @@ export function CakeBuilderPage() {
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-          {(step === 0 || step === 1 || step === 3) && (
-            <button
-              type="button"
-              onClick={() => go('design', step + 1)}
-              className="min-h-11 rounded-full px-3 text-caption font-semibold text-text-secondary hover:bg-black/5"
+          {/* The price shows once the flavour and size are being chosen. */}
+          {step >= 2 && flavour && weight && (
+            <div className="min-w-0 flex-1">
+              <p className="text-small text-text-secondary">{quote ? 'About' : 'Total'}</p>
+              <p className="text-lg font-extrabold leading-tight">{inr(total)}</p>
+            </div>
+          )}
+          {step === 5 ? (
+            <Link
+              to={ROUTES.home}
+              className="inline-flex min-h-12 shrink-0 items-center rounded-full px-3 text-caption font-bold text-foreground ring-1 ring-pink-300 hover:bg-pink-50"
             >
-              Skip
-            </button>
+              Back to home
+            </Link>
+          ) : (
+            (step === 0 || step === 1 || step === 3) && (
+              <button
+                type="button"
+                onClick={() => go('design', step + 1)}
+                className="ml-auto min-h-11 rounded-full px-3 text-caption font-semibold text-text-secondary hover:bg-black/5"
+              >
+                Skip
+              </button>
+            )
           )}
           <button
             type="button"
             onClick={next}
             disabled={send.isPending}
-            className="ml-auto inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 px-6 font-bold text-white shadow-lg shadow-pink-500/30 disabled:opacity-60 sm:flex-none"
+            className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 px-5 font-bold text-white shadow-lg shadow-pink-500/30 disabled:opacity-60 ${step >= 2 ? '' : 'ml-auto flex-1 sm:flex-none'}`}
           >
             {send.isPending && <Loader2 className="size-4 animate-spin" />}
             {step === 5 ? 'Send to shop' : 'Next'}

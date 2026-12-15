@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Send, Clock, Users, Info, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { Send, Clock, Users, Info, CheckCircle2, AlertTriangle, UserCheck } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +17,7 @@ import { MESSAGES } from '@/constants/messages'
 import { cn } from '@/utils/cn'
 import { WhatsAppPreview } from '@/features/whatsapp/components/WhatsAppPreview'
 import type { TemplateButton, TemplateVariables } from '@/features/whatsapp/types'
+import { WhatsAppPeoplePicker } from './WhatsAppPeoplePicker'
 
 interface OfferTemplate {
   id: string
@@ -73,6 +74,9 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
   const [audience, setAudience] = useState('everyone')
   const [howMany, setHowMany] = useState('')
   const [confirming, setConfirming] = useState(false)
+  // "Choose customers": the numbers ticked in the picker.
+  const [phones, setPhones] = useState<string[]>([])
+  const [picking, setPicking] = useState(false)
 
   const template = data?.templates.find((t) => t.id === templateId) ?? data?.templates[0] ?? null
   useEffect(() => setValues({}), [template?.id])
@@ -85,12 +89,15 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
         audience,
         values,
         limit: count || undefined,
+        ...(audience === 'picked' ? { phones } : {}),
       }),
     onSuccess: (res) => {
       toast.success(`Sending to ${res.recipients} customers on WhatsApp`)
       setConfirming(false)
       setValues({})
+      setPhones([])
       void qc.invalidateQueries({ queryKey: KEY })
+      void qc.invalidateQueries({ queryKey: ['owner', 'whatsapp-report'] })
       void qc.invalidateQueries({ queryKey: ['owner', 'whatsapp-wallet'] })
     },
     onError: (e) => {
@@ -121,7 +128,8 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
   if (isLoading) return <SkeletonList rows={4} />
   if (isError || !data) return <ErrorState onRetry={() => refetch()} />
 
-  const selected = data.audiences.find((a) => a.key === audience)
+  const selected =
+    audience === 'picked' ? { key: 'picked', label: 'Chosen customers', count: phones.length } : data.audiences.find((a) => a.key === audience)
   const remaining = data.quota.remaining
   const affordable = data.affordable ?? null
   const maxSend = selected
@@ -228,7 +236,7 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
                   </button>
                 ))}
               </div>
-              {selected && selected.count > 0 && (
+              {selected && selected.count > 0 && audience !== 'picked' && (
                 <div className="flex items-center gap-3">
                   <Label htmlFor="wa-count" className="shrink-0">Send to</Label>
                   <Input
@@ -245,6 +253,23 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
                   <span className="text-small text-text-muted">of {maxSend} (newest first)</span>
                 </div>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  setAudience('picked')
+                  setPicking(true)
+                }}
+                aria-pressed={audience === 'picked'}
+                className={cn(
+                  'flex w-full items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-colors',
+                  audience === 'picked' ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-dashed border-border-strong hover:border-primary',
+                )}
+              >
+                <span className="flex items-center gap-2 text-caption font-semibold text-foreground">
+                  <UserCheck className="size-4 text-primary" aria-hidden /> Choose customers one by one
+                </span>
+                <Badge tone={audience === 'picked' ? 'primary' : 'neutral'}>{phones.length > 0 ? `${phones.length} chosen` : 'Pick'}</Badge>
+              </button>
               <p className="text-small text-text-muted">Only people with a mobile number. Counts are numbers, one message each.</p>
             </Card>
           </div>
@@ -298,6 +323,18 @@ export function WhatsAppOffersPanel({ onRecharge }: { onRecharge?: () => void })
             </Card>
           ))}
         </section>
+      )}
+
+      {picking && (
+        <WhatsAppPeoplePicker
+          open
+          value={phones}
+          onClose={() => setPicking(false)}
+          onDone={(next) => {
+            setPhones(next)
+            setPicking(false)
+          }}
+        />
       )}
 
       <ConfirmationDialog

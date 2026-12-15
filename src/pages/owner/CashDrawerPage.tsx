@@ -51,6 +51,20 @@ interface DayReport {
   closing: Closing | null
 }
 
+/** The last `n` days back from `today` (Y-m-d), newest first. */
+function lastDays(today: string, n: number): string[] {
+  const [y, m, d] = today.split('-').map(Number)
+  return Array.from({ length: n }, (_, i) => {
+    const t = new Date(Date.UTC(y, m - 1, d - i))
+    return t.toISOString().slice(0, 10)
+  })
+}
+
+/** "Mon, 14 Dec". */
+function dayName(ymd: string): string {
+  return new Date(`${ymd}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
 const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const fail = (err: unknown) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic)
 const KEY = ['owner', 'day-report'] as const
@@ -68,7 +82,14 @@ export function CashDrawerPage() {
   const qc = useQueryClient()
   const [entry, setEntry] = useState<'in' | 'out' | null>(null)
   const [closing, setClosing] = useState(false)
-  const report = useQuery({ queryKey: KEY, queryFn: () => apiClient.get<DayReport>('business/day-report'), refetchInterval: 60_000 })
+  // '' = the current business day; else a past day (Y-m-d).
+  const [day, setDay] = useState('')
+  const report = useQuery({
+    queryKey: [...KEY, day],
+    queryFn: () => apiClient.get<DayReport>('business/day-report', day ? { query: { date: day } } : undefined),
+    refetchInterval: day ? false : 60_000,
+    placeholderData: (prev) => prev,
+  })
   const remove = useMutation({
     mutationFn: (id: string) => apiClient.delete<null>(`business/cash-movements/${id}`),
     onSuccess: () => {
@@ -91,6 +112,8 @@ export function CashDrawerPage() {
   const r = report.data
   const c = r.cash
   const closed = r.closing
+  const past = r.date !== r.today
+  const days = lastDays(r.today, 30)
 
   return (
     <div className="space-y-4">
@@ -98,21 +121,75 @@ export function CashDrawerPage() {
         <div>
           <h1 className="text-title font-bold text-foreground">Cash & day close</h1>
           <p className="text-caption text-text-secondary">
-            {closed ? `Day closed${closed.closedBy ? ` by ${closed.closedBy}` : ''} at ${timeIST(closed.closedAt)}.` : 'What should be in the drawer right now.'}
+            {closed
+              ? `${past ? dayName(r.date) : 'Day'} closed${closed.closedBy ? ` by ${closed.closedBy}` : ''} at ${timeIST(closed.closedAt)}.`
+              : past
+                ? `${dayName(r.date)} · not closed.`
+                : 'What should be in the drawer right now.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" leftIcon={<ArrowDownLeft className="size-4" />} onClick={() => setEntry('in')} disabled={Boolean(closed)}>
-            Cash in
-          </Button>
-          <Button variant="outline" size="sm" leftIcon={<ArrowUpRight className="size-4" />} onClick={() => setEntry('out')} disabled={Boolean(closed)}>
-            Cash out
-          </Button>
+          {!past && (
+            <>
+              <Button variant="outline" size="sm" leftIcon={<ArrowDownLeft className="size-4" />} onClick={() => setEntry('in')} disabled={Boolean(closed)}>
+                Cash in
+              </Button>
+              <Button variant="outline" size="sm" leftIcon={<ArrowUpRight className="size-4" />} onClick={() => setEntry('out')} disabled={Boolean(closed)}>
+                Cash out
+              </Button>
+            </>
+          )}
           <Button size="sm" leftIcon={<Lock className="size-4" />} onClick={() => setClosing(true)}>
             {closed ? 'Recount' : 'Close the day'}
           </Button>
         </div>
       </header>
+
+      {/* Which day: a drop-down on phones, quick buttons + a date box on laptops. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={day}
+          onChange={(e) => setDay(e.target.value)}
+          aria-label="Day"
+          className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-body font-semibold text-foreground md:hidden"
+        >
+          <option value="">Today</option>
+          {days.slice(1).map((d, i) => (
+            <option key={d} value={d}>
+              {i === 0 ? `Yesterday · ${dayName(d)}` : dayName(d)}
+            </option>
+          ))}
+        </select>
+        <div className="hidden items-center gap-2 md:flex">
+          {[
+            ['', 'Today'],
+            [days[1], 'Yesterday'],
+            [days[2], dayName(days[2])],
+          ].map(([v, label]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => setDay(v)}
+              className={cn(
+                'h-9 rounded-full px-4 text-caption font-semibold ring-1',
+                day === v ? 'bg-foreground text-background ring-foreground' : 'bg-surface text-foreground ring-border hover:bg-surface-muted',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+          <input
+            type="date"
+            value={day}
+            max={r.today}
+            min={days[days.length - 1]}
+            onChange={(e) => setDay(e.target.value === r.today ? '' : e.target.value)}
+            aria-label="Pick a day"
+            className="h-9 rounded-full border border-border bg-surface px-3 text-caption font-semibold text-foreground"
+          />
+        </div>
+        {report.isFetching && <Spinner size={16} label="Loading" />}
+      </div>
 
       <section className="grid gap-3 md:grid-cols-[1.2fr_1fr]">
         <Card padding="md" className="bg-slate-800 text-white">
@@ -121,7 +198,7 @@ export function CashDrawerPage() {
           </p>
           <p className="mt-1 text-[2rem] font-extrabold leading-tight">{money(c.expected)}</p>
           <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-caption sm:grid-cols-4">
-            <Row label="Opening" value={money(c.opening)} />
+            <Row label="Opening (left at the last close)" value={money(c.opening)} />
             <Row label="Cash sales" value={`+ ${money(c.sales)}`} />
             <Row label="Cash in" value={`+ ${money(c.in)}`} />
             <Row label="Cash out" value={`− ${money(c.out)}`} />
@@ -136,7 +213,7 @@ export function CashDrawerPage() {
         </Card>
 
         <Card padding="md">
-          <h2 className="mb-2 text-body font-bold text-foreground">Money today by way of paying</h2>
+          <h2 className="mb-2 text-body font-bold text-foreground">Money {past ? 'that day' : 'today'} by way of paying</h2>
           {r.payments.length === 0 ? (
             <p className="text-caption text-text-secondary">No paid bills yet.</p>
           ) : (
@@ -170,7 +247,7 @@ export function CashDrawerPage() {
       </section>
 
       <Card padding="md">
-        <h2 className="mb-2 text-body font-bold text-foreground">Cash in & out today</h2>
+        <h2 className="mb-2 text-body font-bold text-foreground">Cash in & out {past ? 'that day' : 'today'}</h2>
         {c.movements.length === 0 ? (
           <p className="text-caption text-text-secondary">Nothing yet. Use Cash out for shop expenses (milk, gas, change to the bank) so the count matches.</p>
         ) : (
@@ -188,7 +265,7 @@ export function CashDrawerPage() {
                   </span>
                 </span>
                 <span className="font-bold text-foreground">{money(m.amount)}</span>
-                {!closed && (
+                {!closed && !past && (
                   <Button variant="ghost" size="sm" aria-label="Remove" onClick={() => remove.mutate(m.id)} disabled={remove.isPending}>
                     <Trash2 className="size-4" />
                   </Button>
@@ -200,7 +277,7 @@ export function CashDrawerPage() {
       </Card>
 
       {entry && <MovementDialog type={entry} onClose={() => setEntry(null)} />}
-      {closing && <CloseDialog expected={c.expected} previous={closed} onClose={() => setClosing(false)} />}
+      {closing && <CloseDialog date={r.date} expected={c.expected} previous={closed} onClose={() => setClosing(false)} />}
     </div>
   )
 }
@@ -258,7 +335,7 @@ function MovementDialog({ type, onClose }: { type: 'in' | 'out'; onClose: () => 
   )
 }
 
-function CloseDialog({ expected, previous, onClose }: { expected: number; previous: Closing | null; onClose: () => void }) {
+function CloseDialog({ date, expected, previous, onClose }: { date: string; expected: number; previous: Closing | null; onClose: () => void }) {
   const qc = useQueryClient()
   const [counted, setCounted] = useState(previous ? String(previous.countedCash) : '')
   const [left, setLeft] = useState(previous ? String(previous.cashLeft) : '')
@@ -267,6 +344,7 @@ function CloseDialog({ expected, previous, onClose }: { expected: number; previo
   const save = useMutation({
     mutationFn: () =>
       apiClient.post<DayReport>('business/day-close', {
+        date,
         countedCash: Number(counted),
         cashLeft: left === '' ? undefined : Number(left),
         note: note.trim() || undefined,

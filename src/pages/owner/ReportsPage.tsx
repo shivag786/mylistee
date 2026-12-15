@@ -494,7 +494,6 @@ function Daily({ h }: { h: History }) {
               {h.full && <th className="px-3 py-2 text-right">Khata</th>}
               <th className="px-3 py-2 text-right">Cash in</th>
               <th className="px-3 py-2 text-right">Cash out</th>
-              <th className="px-3 py-2 text-right">Expected</th>
               <th className="px-3 py-2 text-right">Counted</th>
               <th className="px-3 py-2 text-right">Diff.</th>
             </tr>
@@ -515,7 +514,6 @@ function Daily({ h }: { h: History }) {
                 {h.full && <td className="px-3 py-2 text-right tabular-nums">{money(d.credit)}</td>}
                 <td className="px-3 py-2 text-right tabular-nums text-sky-700">{money(d.cashIn)}</td>
                 <td className="px-3 py-2 text-right tabular-nums text-rose-700">{money(d.cashOut)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(d.expected)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">
                   {d.closed ? money(d.counted) : <span className="text-small text-text-muted">not closed</span>}
                 </td>

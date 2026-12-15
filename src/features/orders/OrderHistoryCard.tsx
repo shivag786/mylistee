@@ -75,7 +75,7 @@ function ReadyTimer({ order }: { order: Order }) {
   return (
     <div className="flex items-center gap-4 rounded-xl bg-surface-muted p-3">
       {order.showCountdown !== false ? (
-        <svg width="84" height="84" viewBox="0 0 84 84" role="img" aria-label={late ? 'Almost ready' : `Ready in ${mmss(left)}`}>
+        <svg width="84" height="84" className="shrink-0" viewBox="0 0 84 84" role="img" aria-label={late ? 'Almost ready' : `Ready in ${mmss(left)}`}>
           <circle cx="42" cy="42" r={r} fill="none" strokeWidth="8" className="stroke-border" />
           <circle
             cx="42"
@@ -117,7 +117,7 @@ export function OrderHistoryCard({ order }: { order: Order }) {
   const canReview = paid && !order.reviewed && Boolean(order.businessSlug)
 
   return (
-    <Card padding="md" className="space-y-3">
+    <Card padding="md" className="min-w-0 space-y-3 overflow-hidden">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="inline-flex items-center gap-1.5 text-body font-semibold text-foreground">
@@ -130,7 +130,7 @@ export function OrderHistoryCard({ order }: { order: Order }) {
             </p>
           )}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
+        <div className="flex max-w-[45%] shrink-0 flex-col items-end gap-1">
           <Badge tone={ORDER_STATUS_TONE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
           {(() => {
             const Icon = SERVICE_META[order.serviceType]?.icon
@@ -147,7 +147,7 @@ export function OrderHistoryCard({ order }: { order: Order }) {
       {(order.status === 'placed' || order.status === 'confirmed' || order.status === 'paid') && (
         <div className="flex items-center justify-between rounded-xl bg-surface-muted px-3 py-2">
           <span className="text-caption text-text-muted">Show this token</span>
-          <span className="font-mono text-xl font-bold tracking-widest text-foreground">{order.token}</span>
+          <span className="truncate font-mono text-xl font-bold tracking-widest text-foreground">{order.token}</span>
         </div>
       )}
 
@@ -189,25 +189,25 @@ export function OrderHistoryCard({ order }: { order: Order }) {
       {/* Totals */}
       <div className="space-y-1 border-t border-border pt-2 text-caption">
         {order.coinsUsed > 0 && (
-          <div className="flex justify-between text-text-muted">
+          <div className="flex justify-between gap-2 text-text-muted">
             <span>Coins used ({order.coinsUsed})</span>
             <span>−₹{order.coinDiscount}</span>
           </div>
         )}
         {tax && tax.serviceCharge > 0 && (
-          <div className="flex justify-between text-text-muted">
+          <div className="flex justify-between gap-2 text-text-muted">
             <span>Service charge ({tax.serviceChargePercent}%)</span>
             <span>₹{tax.serviceCharge}</span>
           </div>
         )}
         {tax && tax.cgst + tax.sgst > 0 && (
-          <div className="flex justify-between text-text-muted">
-            <span>GST{tax.mode === 'inclusive' ? ' (included)' : ''} · CGST ₹{tax.cgst} + SGST ₹{tax.sgst}</span>
-            <span>₹{tax.total}</span>
+          <div className="flex justify-between gap-2 text-text-muted">
+            <span className="min-w-0">GST{tax.mode === 'inclusive' ? ' (included)' : ''} · CGST ₹{tax.cgst} + SGST ₹{tax.sgst}</span>
+            <span className="shrink-0">₹{tax.total}</span>
           </div>
         )}
         {tax && tax.roundOff !== 0 && (
-          <div className="flex justify-between text-text-muted">
+          <div className="flex justify-between gap-2 text-text-muted">
             <span>Round off</span>
             <span>{tax.roundOff < 0 ? '−' : ''}₹{Math.abs(tax.roundOff)}</span>
           </div>

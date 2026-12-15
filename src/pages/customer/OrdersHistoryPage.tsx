@@ -56,7 +56,7 @@ export function OrdersHistoryPage() {
   const total = mine.length
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <OrderKindTabs active="orders" />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -104,9 +104,9 @@ export function OrdersHistoryPage() {
           }
         />
       ) : (
-        <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {orders.map((order) => (
-            <StaggerItem key={order.id}>
+            <StaggerItem key={order.id} className="min-w-0">
               <OrderHistoryCard order={order} />
             </StaggerItem>
           ))}
