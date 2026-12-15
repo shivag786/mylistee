@@ -48,8 +48,10 @@ export const ownerOrderService = {
     paymentMethod?: PaymentMethodKey,
     payment?: PaymentInput,
     reason?: string,
+    prepMinutes?: number,
   ): Promise<Order> =>
     apiClient.patch<Order>(`business/orders/${id}/status`, {
+      prepMinutes,
       status,
       payment_method: paymentMethod ?? payment?.paid,
       payments: payment?.payments,
@@ -57,6 +59,14 @@ export const ownerOrderService = {
       customerName: payment?.customerName,
       reason: reason?.trim() || undefined,
     }),
+
+  /** A few more minutes on the timer; the customer is told the new time. */
+  addTime: (id: string, addMinutes: number): Promise<Order> =>
+    apiClient.patch<Order>(`business/orders/${id}/timer`, { addMinutes }),
+
+  /** The kitchen's progress: ready tells the customer to collect it. */
+  kitchen: (id: string, status: 'queued' | 'preparing' | 'ready'): Promise<Order> =>
+    apiClient.patch<Order>(`business/orders/${id}/kitchen`, { status }),
 
   /** Tables joined: this bill's items move into [into]. */
   merge: (id: string, into: string): Promise<Order> => apiClient.post<Order>(`business/orders/${id}/merge`, { into }),

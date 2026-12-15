@@ -104,6 +104,13 @@ export interface PublicServiceConfig {
   deliveryFee: number
   /** Absent on an API from before online payment -- treat as cash only. */
   payment?: PublicPaymentOptions
+  /** A stall / cart has no tables (absent on older APIs: tables). */
+  layout?: 'tables' | 'counter'
+  /** The shop's usual making time in minutes. */
+  prepMinutes?: number
+  showCountdown?: boolean
+  /** The customer may pick a later pickup time. */
+  pickupLater?: boolean
 }
 
 /** A dine-in table the customer can pick (Phase 7.6). */

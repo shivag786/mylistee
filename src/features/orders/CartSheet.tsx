@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Minus, Plus, Trash2, Coins, Utensils, Smartphone, Banknote, CheckCircle2, Info, Store, Bike, Clock } from 'lucide-react'
+import { Minus, Plus, Trash2, Coins, Utensils, Smartphone, Banknote, CheckCircle2, Info, Store, Bike, Clock, Timer, PlusCircle } from 'lucide-react'
 import { SERVICE_META, type ServiceType } from './serviceTypes'
 import { DeliveryDetails } from './delivery/DeliveryDetails'
 import {
@@ -39,7 +39,7 @@ import { SignInDialog } from '@/features/auth/components/SignInDialog'
 import { ROUTES } from '@/constants/routes'
 import { useCartQuote } from '@/features/rewards/useRewards'
 import { BillDiscountProgress, CouponPicker, NextRewardHint } from '@/features/rewards/CartRewards'
-import type { PlaceOrderPayload } from './customerOrderService'
+import { customerOrderService, type PlaceOrderPayload } from './customerOrderService'
 import type { Cart } from './cartStore'
 
 /** ₹ value of one coin — mirrors backend config('loyalty.coin_value') default. */
@@ -63,6 +63,19 @@ function orderLines(cart: Cart): PlaceOrderPayload['items'] {
 /** "Cash on delivery" only reads right for delivery; otherwise it is paid at the counter. */
 function codLabel(serviceType: ServiceType): string {
   return serviceType === 'delivery' ? 'Cash on delivery' : 'Pay at counter'
+}
+
+/** Today's date in India, "2026-12-15". */
+function istToday(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+}
+
+/** "18:30" picked today (or tomorrow, if that time has passed) as an ISO time in IST. */
+function pickupIso(hhmm: string): string | undefined {
+  if (!/^\d{2}:\d{2}$/.test(hhmm)) return undefined
+  let at = new Date(`${istToday()}T${hhmm}:00+05:30`)
+  if (at.getTime() < Date.now()) at = new Date(at.getTime() + 24 * 3600_000)
+  return at.toISOString()
 }
 
 function placeLabel(signedIn: boolean, chargedNow: number, stage: string, total: number): string {
@@ -105,6 +118,14 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
   const [changingTable, setChangingTable] = useState(false)
   const pickedTable = tableId ? tables.find((t) => t.id === tableId) ?? null : null
   const [delivery, setDelivery] = useState<DeliveryDraft>(() => readSavedDelivery())
+  // Pickup: as soon as possible, or a time later today the customer picks.
+  const [pickupWhen, setPickupWhen] = useState<'asap' | 'later'>('asap')
+  const [pickupTime, setPickupTime] = useState('')
+  const prepMinutes = service?.prepMinutes ?? null
+  const isCounterShop = service?.layout === 'counter'
+  // "Order more" on an order already placed: these items join it.
+  const addTo = current?.addTo ?? null
+  const [adding, setAdding] = useState(false)
 
   // "Order at shop" covers every counter / table mode; "Home delivery" is its own.
   const shopModes: ServiceType[] = modes.filter((m) => m !== 'delivery')
@@ -149,6 +170,8 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
       // Last address used on this device; the account's number if none saved.
       setDelivery(readSavedDelivery(user?.phone))
       setPaymentChoice(defaultChoice(payment))
+      setPickupWhen('asap')
+      setPickupTime('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -159,6 +182,10 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
   const deliveryPhone = normalisePhone(delivery.phone)
   const addressReady = !isDelivery || (delivery.address.trim().length > 0 && isValidPhone(deliveryPhone))
   const fee = isDelivery ? deliveryFee : 0
+  const isPickupLike = serviceType === 'pickup' || serviceType === 'takeaway'
+  const offersLater = isPickupLike && service?.pickupLater !== false
+  const laterIso = offersLater && pickupWhen === 'later' ? pickupIso(pickupTime) : undefined
+  const laterMissing = offersLater && pickupWhen === 'later' && !laterIso
 
   function chooseFulfilment(next: 'shop' | 'delivery') {
     if (next === 'delivery') {
@@ -253,6 +280,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
         deliveryLat: isDelivery ? delivery.point?.lat : undefined,
         deliveryLng: isDelivery ? delivery.point?.lng : undefined,
         paymentChoice,
+        pickupAt: laterIso,
       })
       if (isDelivery) saveDelivery({ ...delivery, phone: deliveryPhone })
 
@@ -281,7 +309,36 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
     }
   }
 
+  /** "Order more": the cart joins the order already placed; paid at the counter. */
+  async function addToOrder() {
+    if (!current || !addTo) return
+    if (!isAuthenticated) {
+      setAskSignIn(true)
+      return
+    }
+    setAdding(true)
+    try {
+      const order = await customerOrderService.addItems(addTo.id, orderLines(current))
+      cart.clear()
+      void queryClient.invalidateQueries({ queryKey: ['customer', 'orders'] })
+      toast.success(`Added to order ${order.token}. The shop has it. Pay the rest at the counter.`)
+      navigate(ROUTES.orders, { replace: true })
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : MESSAGES.errors.generic)
+    } finally {
+      setAdding(false)
+    }
+  }
+
   async function handlePlace() {
+    if (addTo) {
+      await addToOrder()
+      return
+    }
+    if (laterMissing) {
+      toast.info('Pick a pickup time, or choose “As soon as possible”.')
+      return
+    }
     if (isDelivery && !delivery.address.trim()) {
       toast.info('Please add a delivery address.')
       return
@@ -302,7 +359,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
       <SheetContent side="right" className="flex w-full max-w-md flex-col gap-0 p-0">
         <>
             <SheetHeader className="border-b border-border px-5 py-4">
-              <SheetTitle>Your order</SheetTitle>
+              <SheetTitle>{addTo ? `Add to order ${addTo.token}` : 'Your order'}</SheetTitle>
               <SheetDescription>{current?.businessName}</SheetDescription>
             </SheetHeader>
 
@@ -368,8 +425,28 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                     ))}
                   </ul>
 
+                  {addTo && (
+                    <div className="space-y-2 rounded-2xl border-2 border-violet-400 bg-violet-50 p-3 text-caption dark:bg-violet-950/40">
+                      <p className="flex items-center gap-1.5 font-bold text-foreground">
+                        <PlusCircle className="size-4 text-violet-600" aria-hidden /> These items join order {addTo.token}
+                      </p>
+                      <p className="text-text-secondary">
+                        The shop gets a kitchen ticket for them straight away. Pay for them at the counter when you collect.
+                      </p>
+                      <button type="button" onClick={() => cart.stopAddTo()} className="text-caption font-semibold text-primary underline">
+                        Start a new order instead
+                      </button>
+                    </div>
+                  )}
+
+                  {!addTo && isCounterShop && (
+                    <p className="flex items-center gap-2 rounded-xl bg-info-soft px-3 py-2 text-caption font-semibold text-info">
+                      <Store className="size-4 shrink-0" aria-hidden /> Pickup only · you’ll get a token number
+                    </p>
+                  )}
+
                   {/* Order at shop vs home delivery — only when the shop delivers. */}
-                  {offersDelivery && (
+                  {!addTo && offersDelivery && (
                     <div className="space-y-2">
                       <p className="text-caption font-bold text-foreground">How would you like your order?</p>
                       <div role="radiogroup" className="relative grid grid-cols-2 gap-1 rounded-2xl bg-surface-muted p-1">
@@ -427,7 +504,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                   )}
 
                   {/* At the shop: pickup / dine-in / takeaway, when the shop offers more than one. */}
-                  {showShopModes && (
+                  {!addTo && showShopModes && (
                     <div className="space-y-2">
                       {!offersDelivery && <p className="text-caption font-medium text-foreground">How would you like it?</p>}
                       <div className="grid grid-cols-2 gap-2">
@@ -461,7 +538,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                   )}
 
                   {/* Dine-in table (Phase 7.6). Pre-bound from a table QR, else pickable. */}
-                  {serviceType === 'dine_in' && (
+                  {!addTo && serviceType === 'dine_in' && (
                     pickedTable && !changingTable ? (
                       <div className="flex items-center gap-3 rounded-2xl border-2 border-primary bg-primary/10 p-3">
                         <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-primary p-1 text-primary-foreground">
@@ -508,10 +585,57 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
 
                   {/* Home delivery: address (typed, current location or map) + mobile. */}
                   <AnimatePresence initial={false}>
-                    {isDelivery && <DeliveryDetails key="delivery" value={delivery} onChange={setDelivery} />}
+                    {!addTo && isDelivery && <DeliveryDetails key="delivery" value={delivery} onChange={setDelivery} />}
                   </AnimatePresence>
 
-                  {isAuthenticated && coinsAccepted && (
+                  {/* Pickup: as soon as possible, or a time later today. */}
+                  {!addTo && offersLater && (
+                    <div className="space-y-2">
+                      <p className="text-caption font-bold text-foreground">When will you pick it up?</p>
+                      <div role="radiogroup" className="grid gap-2">
+                        {([
+                          { key: 'asap', label: prepMinutes ? `As soon as possible · ~${prepMinutes} min` : 'As soon as possible' },
+                          { key: 'later', label: 'Later today · pick a time' },
+                        ] as const).map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            role="radio"
+                            aria-checked={pickupWhen === opt.key}
+                            onClick={() => setPickupWhen(opt.key)}
+                            className={cn(
+                              'flex h-12 items-center rounded-xl border px-3.5 text-left text-caption font-semibold transition-colors',
+                              pickupWhen === opt.key ? 'border-2 border-primary bg-primary-soft text-primary' : 'border-border bg-surface text-foreground hover:bg-surface-muted',
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      {pickupWhen === 'later' && (
+                        <label className="flex items-center gap-3">
+                          <span className="text-caption font-medium text-foreground">Pickup at</span>
+                          <input
+                            type="time"
+                            value={pickupTime}
+                            onChange={(e) => setPickupTime(e.target.value)}
+                            className="h-11 rounded-xl border border-border bg-surface px-3 text-body text-foreground focus:border-primary focus:outline-none"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
+
+                  {!addTo && prepMinutes && !isDelivery && (
+                    <p className="flex items-center gap-2 rounded-xl bg-surface-muted px-3 py-2 text-caption text-text-secondary">
+                      <Timer className="size-4 shrink-0 text-primary" aria-hidden />
+                      <span>
+                        Ready in about <b className="text-foreground">{prepMinutes} min</b> after the shop accepts. You’ll see a live timer.
+                      </span>
+                    </p>
+                  )}
+
+                  {!addTo && isAuthenticated && coinsAccepted && (
                     <label className="flex items-center justify-between gap-4 rounded-xl bg-surface-muted p-3">
                       <span className="min-w-0">
                         <span className="flex items-center gap-2 text-caption font-medium text-foreground">
@@ -527,20 +651,20 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                     </label>
                   )}
 
-                  <Textarea
+                  {!addTo && <Textarea
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     rows={2}
                     placeholder="Add a note (optional)"
-                  />
+                  />}
 
                   {/* Rewards: the bill-discount nudge, the coupon, what this order earns. */}
-                  {quote && <BillDiscountProgress quote={quote} />}
-                  {quote && (
+                  {!addTo && quote && <BillDiscountProgress quote={quote} />}
+                  {!addTo && quote && (
                     <CouponPicker quote={quote} applied={couponCode} onApply={setCouponCode} signedIn={isAuthenticated} />
                   )}
 
-                  {showPaymentPicker && (
+                  {!addTo && showPaymentPicker && (
                     <div className="space-y-2">
                       <p className="text-caption font-bold text-foreground">Pay with</p>
                       <div role="radiogroup" className="grid grid-cols-2 gap-2">
@@ -576,8 +700,15 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                     </div>
                   )}
 
+                  {addTo && (
+                    <div className="flex items-center justify-between rounded-2xl border border-border bg-surface p-3.5 text-body font-extrabold text-foreground">
+                      <span>Adds about</span>
+                      <span className="tabular-nums">₹{subtotal}</span>
+                    </div>
+                  )}
+
                   {/* The bill. Savings in green, then one clear "To pay". */}
-                  <div className="space-y-1.5 rounded-2xl border border-border bg-surface p-3.5">
+                  {!addTo && <div className="space-y-1.5 rounded-2xl border border-border bg-surface p-3.5">
                     <p className="text-caption font-bold text-foreground">Bill details</p>
                     <BillRow label="Item total" value={`₹${subtotal}`} />
                     {(quote?.billDiscount ?? 0) > 0 && <BillRow label="Bill discount" value={`−₹${quote!.billDiscount}`} saving />}
@@ -615,15 +746,15 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                         ₹{split.chargedNow} now ({payment?.partialPercent}% advance) · ₹{split.atCounter} at the counter
                       </p>
                     )}
-                  </div>
+                  </div>}
 
-                  {totalSaved > 0 && (
+                  {!addTo && totalSaved > 0 && (
                     <p className="flex items-center justify-center gap-1.5 rounded-xl bg-success-soft py-2 text-caption font-bold text-success">
                       🎉 You’re saving ₹{totalSaved} on this order
                     </p>
                   )}
 
-                  {quote && <NextRewardHint quote={quote} />}
+                  {!addTo && quote && <NextRewardHint quote={quote} />}
                 </>
               )}
             </div>
@@ -635,10 +766,14 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
               <Button
                 className="flex-1"
                 onClick={() => void handlePlace()}
-                isLoading={checkout.isPending}
-                disabled={!current || current.items.length === 0 || !addressReady || notTaking}
+                isLoading={checkout.isPending || adding}
+                disabled={!current || current.items.length === 0 || (!addTo && !addressReady) || notTaking}
               >
-                {notTaking ? 'Not taking orders' : placeLabel(isAuthenticated, split.chargedNow, checkout.stage, payable)}
+                {notTaking
+                  ? 'Not taking orders'
+                  : addTo
+                    ? `Add to order ${addTo.token}`
+                    : placeLabel(isAuthenticated, split.chargedNow, checkout.stage, payable)}
               </Button>
             </SheetFooter>
         </>

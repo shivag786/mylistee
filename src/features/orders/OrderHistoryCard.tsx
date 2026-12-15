@@ -1,6 +1,11 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Store, Coins, Clock, Star, ReceiptText } from 'lucide-react'
+import { Store, Coins, Clock, Star, ReceiptText, PlusCircle, ChefHat } from 'lucide-react'
+import { cart } from './cartStore'
+import { ROUTES } from '@/constants/routes'
+import { mmss, useNow } from '@/features/owner/timer'
+import { cn } from '@/utils/cn'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -31,10 +36,78 @@ function formatWhen(iso: string | null): string {
   })
 }
 
+/** "03:57 PM", Indian time. */
+function clock(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+}
+
+/** The shop's timer, live: a ring that empties as the food gets ready. */
+function ReadyTimer({ order }: { order: Order }) {
+  const making = order.status === 'confirmed' || order.status === 'paid'
+  const ready = order.kitchenStatus === 'ready'
+  const now = useNow(making && !ready && Boolean(order.readyBy))
+  if (!making) {
+    if (order.status === 'placed') {
+      return (
+        <p className="rounded-xl bg-warning-soft px-3 py-2 text-caption text-foreground">
+          Waiting for the shop to accept. You’ll see the timer then.
+          {order.pickupAt ? ` You asked to pick up at ${clock(order.pickupAt)}.` : ''}
+        </p>
+      )
+    }
+    return null
+  }
+  if (ready) {
+    return (
+      <p className="flex items-center gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-body font-bold text-success">
+        <ChefHat className="size-5" aria-hidden /> Your order is ready. Show your token at the counter.
+      </p>
+    )
+  }
+  if (!order.readyBy) return null
+  const left = new Date(order.readyBy).getTime() - now
+  const total = Math.max(60_000, (order.prepMinutes ?? 15) * 60_000)
+  const pct = Math.min(1, Math.max(0, left / total))
+  const late = left < 0
+  const r = 34
+  const c = 2 * Math.PI * r
+  return (
+    <div className="flex items-center gap-4 rounded-xl bg-surface-muted p-3">
+      {order.showCountdown !== false ? (
+        <svg width="84" height="84" viewBox="0 0 84 84" role="img" aria-label={late ? 'Almost ready' : `Ready in ${mmss(left)}`}>
+          <circle cx="42" cy="42" r={r} fill="none" strokeWidth="8" className="stroke-border" />
+          <circle
+            cx="42"
+            cy="42"
+            r={r}
+            fill="none"
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - pct)}
+            transform="rotate(-90 42 42)"
+            className="stroke-primary transition-[stroke-dashoffset] duration-1000"
+          />
+          <text x="42" y="47" textAnchor="middle" className="fill-foreground font-mono text-[15px] font-bold">
+            {late ? '00:00' : mmss(left)}
+          </text>
+        </svg>
+      ) : null}
+      <div className="min-w-0 text-caption">
+        <p className="font-bold text-foreground">{late ? 'Almost ready…' : 'Being made'}</p>
+        <p className="text-text-secondary">Ready by {clock(order.readyBy)}. We’ll tell you when it’s ready.</p>
+      </div>
+    </div>
+  )
+}
+
 /** One past order for the customer's order history — details + coins/rewards. */
 export function OrderHistoryCard({ order }: { order: Order }) {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const [reviewOpen, setReviewOpen] = useState(false)
+  // Still new or being made: the customer can add more to it.
+  const canAddMore = (order.status === 'placed' || order.status === 'confirmed') && Boolean(order.businessSlug)
   const [billOpen, setBillOpen] = useState(false)
   const tax = order.tax ?? null
   const when = formatWhen(order.createdAt ?? order.placedAt)
@@ -75,6 +148,24 @@ export function OrderHistoryCard({ order }: { order: Order }) {
           <span className="text-caption text-text-muted">Show this token</span>
           <span className="font-mono text-xl font-bold tracking-widest text-foreground">{order.token}</span>
         </div>
+      )}
+
+      <ReadyTimer order={order} />
+
+      {canAddMore && (
+        <Button
+          size="sm"
+          variant="outline"
+          fullWidth
+          className={cn('border-violet-400 text-violet-700 dark:text-violet-300')}
+          leftIcon={<PlusCircle className="size-4" />}
+          onClick={() => {
+            cart.startAddTo({ slug: order.businessSlug!, name: order.businessName ?? 'Shop' }, { id: order.id, token: order.token })
+            navigate(ROUTES.businessProfile(order.businessSlug!))
+          }}
+        >
+          Order more on this order
+        </Button>
       )}
 
       {/* Items */}

@@ -25,6 +25,8 @@ export interface PlaceOrderPayload {
   paymentChoice?: PaymentMethodKey
   /** A coupon the customer applied. */
   couponCode?: string
+  /** A later pickup time (ISO 8601). Omit ⇒ as soon as possible. */
+  pickupAt?: string
 }
 
 /** Everything Razorpay Checkout needs, straight from the server. */
@@ -49,6 +51,9 @@ export interface VerifyOrderPaymentPayload {
 
 export const customerOrderService = {
   place: (payload: PlaceOrderPayload): Promise<Order> => apiClient.post<Order>('orders', payload),
+  /** More on an order still new or being made; the extra is paid at the counter. */
+  addItems: (orderId: string, items: PlaceOrderPayload['items']): Promise<Order> =>
+    apiClient.post<Order>(`orders/${orderId}/items`, { items }),
   list: (): Promise<Order[]> => apiClient.get<Order[]>('orders'),
   /** One order, with the shop's GSTIN and address for the tax invoice. */
   get: (id: string): Promise<Order> => apiClient.get<Order>(`orders/${id}`),

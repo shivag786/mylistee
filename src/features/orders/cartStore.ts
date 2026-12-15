@@ -48,6 +48,9 @@ export interface CartService {
   tables: { id: string; label: string; capacity?: number | null }[]
   /** How this shop takes payment. Absent ⇒ cash only, as before. */
   payment?: PublicPaymentOptions
+  layout?: 'tables' | 'counter'
+  prepMinutes?: number
+  pickupLater?: boolean
 }
 
 /** Extra context passed alongside items (service config + a scanned table). */
@@ -65,11 +68,15 @@ export interface Cart {
   service?: CartService
   /** Dine-in table bound from a table-QR scan, if any. */
   tableId?: string | null
+  /** Ordering more on an order already placed: its id and token. */
+  addTo?: { id: string; token: string } | null
 }
 
 const KEY = 'listee.cart'
 const listeners = new Set<() => void>()
 let current: Cart | null = load()
+/** "Order more" chosen, cart still empty. */
+let pendingAddTo: { business: { slug: string; name: string }; order: { id: string; token: string } } | null = null
 
 function load(): Cart | null {
   try {
@@ -108,7 +115,12 @@ export const cart = {
   ): 'ok' | 'conflict' {
     if (current && current.businessSlug !== business.slug) return 'conflict'
 
-    const base: Cart = current ?? { businessSlug: business.slug, businessName: business.name, items: [] }
+    const base: Cart = current ?? {
+      businessSlug: business.slug,
+      businessName: business.name,
+      items: [],
+      addTo: pendingAddTo?.business.slug === business.slug ? pendingAddTo.order : null,
+    }
     const key = lineKey(item)
     const existing = base.items.find((i) => lineKey(i) === key)
     const items = existing
@@ -156,6 +168,31 @@ export const cart = {
 
   clear() {
     commit(null)
+    pendingAddTo = null
+  },
+
+  /**
+   * "Order more" on a placed order: what goes in the cart next joins that
+   * order. Starts a fresh cart for its shop.
+   */
+  startAddTo(business: { slug: string; name: string }, order: { id: string; token: string }) {
+    pendingAddTo = { business, order }
+    if (current && (current.businessSlug !== business.slug || current.addTo?.id !== order.id)) commit(null)
+    if (current) commit({ ...current, addTo: order })
+    listeners.forEach((l) => l())
+  },
+
+  /** Back to a normal cart (a new order). */
+  stopAddTo() {
+    pendingAddTo = null
+    if (current) commit({ ...current, addTo: null })
+    else listeners.forEach((l) => l())
+  },
+
+  /** The order "Order more" is adding to, before or after the first item. */
+  addingTo(): { id: string; token: string; slug: string } | null {
+    if (current?.addTo) return { ...current.addTo, slug: current.businessSlug }
+    return pendingAddTo ? { ...pendingAddTo.order, slug: pendingAddTo.business.slug } : null
   },
 
   /** Put back a cart saved before clearing it (the cart bar's Undo). */

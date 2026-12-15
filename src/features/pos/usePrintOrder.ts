@@ -10,7 +10,7 @@ export function usePrintOrder() {
   const { data: business } = useOwnerBusiness()
   const qc = useQueryClient()
 
-  return async function print(order: Order, what: 'bill' | 'kot' | 'both' = 'both') {
+  return async function print(order: Order, what: 'bill' | 'kot' | 'both' | 'kot-added' = 'both') {
     const settings = loadPrinter()
     try {
       // The shop's UPI ID, for the pay-by-UPI QR on an unpaid bill (same cache as the POS).

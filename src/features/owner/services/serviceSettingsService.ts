@@ -9,6 +9,13 @@ import type { ServiceType } from '@/features/orders/serviceTypes'
 /** How the shop takes payment for orders. */
 export type PaymentMode = 'full' | 'partial'
 
+/** A cafe with tables, or a stall / cart / vending-zone counter without them. */
+export type ShopLayout = 'tables' | 'counter'
+
+/** Mirrors BusinessServiceSetting::PREP_MIN / PREP_MAX. */
+export const PREP_MIN = 1
+export const PREP_MAX = 180
+
 export interface ServiceSettings {
   modes: ServiceType[]
   defaultMode: ServiceType
@@ -17,6 +24,15 @@ export interface ServiceSettings {
   /** Share taken online up front when paymentMode is 'partial'. 10-90. */
   partialPercent: number
   codEnabled: boolean
+  layout: ShopLayout
+  /** The usual making time, pre-picked when an order is accepted. */
+  prepMinutes: number
+  /** The customer sees a live "ready in" countdown. */
+  showCountdown: boolean
+  /** The customer may pick a later pickup time. */
+  pickupLater: boolean
+  /** Ring once on the Orders page when an order runs late. */
+  lateRing: boolean
 }
 
 export interface ServiceSettingsInput {
@@ -27,6 +43,11 @@ export interface ServiceSettingsInput {
   paymentMode?: PaymentMode
   partialPercent?: number
   codEnabled?: boolean
+  layout?: ShopLayout
+  prepMinutes?: number
+  showCountdown?: boolean
+  pickupLater?: boolean
+  lateRing?: boolean
 }
 
 export interface OwnerTable {

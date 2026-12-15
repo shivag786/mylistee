@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, QrCode as QrIcon, Download, Link2, Bike, Info } from 'lucide-react'
+import { Plus, Pencil, Trash2, QrCode as QrIcon, Download, Link2, Bike, Info, Armchair, Truck, Timer, BellRing, CalendarClock, Eye } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ROUTES } from '@/constants/routes'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -25,7 +27,14 @@ import {
   useUpdateTable,
   useDeleteTable,
 } from '@/features/owner/hooks/useServiceSettings'
-import type { OwnerTable, PaymentMode } from '@/features/owner/services/serviceSettingsService'
+import {
+  PREP_MAX,
+  PREP_MIN,
+  type OwnerTable,
+  type PaymentMode,
+  type ServiceSettings,
+  type ShopLayout,
+} from '@/features/owner/services/serviceSettingsService'
 import { SERVICE_TYPES, SERVICE_META, type ServiceType } from '@/features/orders/serviceTypes'
 import { generateQrDataUrl, downloadDataUrl } from '@/utils/qr'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -37,7 +46,7 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 
 export function TablesPage() {
-  usePageTitle('Tables & service')
+  usePageTitle('Order settings')
   const settings = useServiceSettings()
   const tables = useTables()
 
@@ -55,18 +64,236 @@ export function TablesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-title font-bold text-foreground">Tables &amp; service</h1>
+        <h1 className="text-title font-bold text-foreground">Order settings</h1>
         <p className="text-caption text-text-secondary">
-          Choose how customers get their order, and set up dining tables for QR self-ordering.
+          How customers order from you before they reach the shop, how long food takes, and how they pay.
         </p>
       </div>
 
+      <ShopTypeCard data={settings.data} />
+
       <ServiceModesCard />
+
+      <TimerCard data={settings.data} />
 
       <PaymentSettingsCard />
 
-      <TablesSection dineInEnabled={settings.data.modes.includes('dine_in')} tables={tables.data ?? []} />
+      {settings.data.layout === 'counter' ? (
+        <CounterQrNote />
+      ) : (
+        <TablesSection dineInEnabled={settings.data.modes.includes('dine_in')} tables={tables.data ?? []} />
+      )}
     </div>
+  )
+}
+
+/* -------------------------------------------------------------- shop type -- */
+
+/** The saved modes and payment, so a card that changes one thing keeps the rest. */
+function keep(data: ServiceSettings) {
+  return { modes: data.modes, defaultMode: data.defaultMode, deliveryFee: data.deliveryFee }
+}
+
+/**
+ * Cafe with tables, or a stall / cart / vending zone without them. A stall has
+ * no dine-in, no table QRs and no table booking: customers order ahead and
+ * pick up with a token.
+ */
+function ShopTypeCard({ data }: { data: ServiceSettings }) {
+  const update = useUpdateServiceSettings()
+  const layout = data.layout ?? 'tables'
+
+  function choose(next: ShopLayout) {
+    if (next === layout) return
+    update.mutate(
+      { ...keep(data), layout: next },
+      {
+        onSuccess: () =>
+          toast.success(next === 'counter' ? 'Saved: no tables. Customers order ahead and pick up.' : 'Saved: cafe with tables.'),
+        onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+      },
+    )
+  }
+
+  return (
+    <Card className="space-y-4" padding="lg">
+      <div>
+        <h2 className="text-body-lg font-semibold text-foreground">1. Your shop type</h2>
+        <p className="text-caption text-text-secondary">This decides what customers see when they order from your link.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {([
+          { key: 'tables', icon: Armchair, title: 'Cafe with tables', body: 'Customers sit and order from the table QR, or order ahead for pickup.' },
+          { key: 'counter', icon: Truck, title: 'No tables · stall / cart', body: 'Momos, chaat, food cart, vending zone. Customer orders ahead, waits, picks up.' },
+        ] as const).map((opt) => {
+          const active = layout === opt.key
+          const Icon = opt.icon
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => choose(opt.key)}
+              disabled={update.isPending}
+              aria-pressed={active}
+              className={cn(
+                'flex flex-col gap-1.5 rounded-xl border-2 p-4 text-left transition-colors disabled:opacity-60',
+                active ? 'border-primary bg-primary-soft' : 'border-border hover:bg-surface-muted',
+              )}
+            >
+              <Icon className={cn('size-6', active ? 'text-primary' : 'text-text-muted')} aria-hidden />
+              <span className="text-body font-semibold text-foreground">{opt.title}</span>
+              <span className="text-caption text-text-secondary">{opt.body}</span>
+            </button>
+          )
+        })}
+      </div>
+      {layout === 'counter' && (
+        <p className="rounded-xl bg-surface-muted p-3 text-caption text-text-secondary">
+          No tables: dine-in, table QRs and table booking are hidden. Customers get pickup with a token number.
+        </p>
+      )}
+    </Card>
+  )
+}
+
+/* ------------------------------------------------------------------ timer -- */
+
+const PREP_CHOICES = [5, 10, 15, 20, 30] as const
+
+/** The usual making time, and what the customer sees while they wait. */
+function TimerCard({ data }: { data: ServiceSettings }) {
+  const update = useUpdateServiceSettings()
+  const [minutes, setMinutes] = useState(15)
+  const [custom, setCustom] = useState('')
+  const [countdown, setCountdown] = useState(true)
+  const [later, setLater] = useState(true)
+  const [ring, setRing] = useState(true)
+
+  useEffect(() => {
+    setMinutes(data.prepMinutes ?? 15)
+    setCustom(PREP_CHOICES.includes((data.prepMinutes ?? 15) as (typeof PREP_CHOICES)[number]) ? '' : String(data.prepMinutes))
+    setCountdown(data.showCountdown ?? true)
+    setLater(data.pickupLater ?? true)
+    setRing(data.lateRing ?? true)
+  }, [data])
+
+  const customNumber = Number(custom)
+  const usingCustom = custom !== ''
+  const customValid = Number.isInteger(customNumber) && customNumber >= PREP_MIN && customNumber <= PREP_MAX
+  const chosen = usingCustom ? customNumber : minutes
+
+  function save() {
+    if (usingCustom && !customValid) {
+      toast.error(`Making time must be ${PREP_MIN} to ${PREP_MAX} minutes.`)
+      return
+    }
+    update.mutate(
+      { ...keep(data), prepMinutes: chosen, showCountdown: countdown, pickupLater: later, lateRing: ring },
+      {
+        onSuccess: () => toast.success('Timer settings saved'),
+        onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+      },
+    )
+  }
+
+  const toggles = [
+    { key: 'countdown', icon: Eye, on: countdown, set: setCountdown, title: 'Customer sees a live countdown', body: '“Ready in 14:32” on their order screen' },
+    { key: 'later', icon: CalendarClock, on: later, set: setLater, title: 'Customer can pick a pickup time', body: '“As soon as possible” or a time later today' },
+    { key: 'ring', icon: BellRing, on: ring, set: setRing, title: 'Ring when an order is late', body: 'The card turns red and rings once when time is up' },
+  ]
+
+  return (
+    <Card className="space-y-4" padding="lg">
+      <div>
+        <h2 className="flex items-center gap-2 text-body-lg font-semibold text-foreground">
+          <Timer className="size-5 text-primary" aria-hidden /> 3. Timer (making time)
+        </h2>
+        <p className="text-caption text-text-secondary">
+          Pre-picked when you accept an order. You can pick other minutes on each order.
+        </p>
+      </div>
+      <div className="space-y-2">
+        <p className="text-caption font-medium text-foreground">Usual making time</p>
+        <div className="flex flex-wrap gap-2">
+          {PREP_CHOICES.map((m) => {
+            const active = !usingCustom && minutes === m
+            return (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setMinutes(m)
+                  setCustom('')
+                }}
+                aria-pressed={active}
+                className={cn(
+                  'h-10 rounded-full border px-4 text-caption font-semibold transition-colors',
+                  active ? 'border-2 border-primary bg-primary-soft text-primary' : 'border-border bg-surface hover:bg-surface-muted',
+                )}
+              >
+                {m} min
+              </button>
+            )
+          })}
+          <label className="flex items-center gap-1.5">
+            <span className="sr-only">Other minutes</span>
+            <Input
+              inputMode="numeric"
+              value={custom}
+              onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 3))}
+              placeholder="Other"
+              aria-invalid={usingCustom && !customValid}
+              className="h-10 w-24"
+            />
+            <span className="text-caption text-text-muted">min</span>
+          </label>
+        </div>
+      </div>
+      <div className="space-y-2">
+        {toggles.map((t) => {
+          const Icon = t.icon
+          return (
+            <label key={t.key} className="flex items-center justify-between gap-4 rounded-xl border border-border p-3">
+              <span className="flex min-w-0 items-start gap-3">
+                <Icon className="mt-0.5 size-4 shrink-0 text-text-muted" aria-hidden />
+                <span className="min-w-0">
+                  <span className="block text-caption font-medium text-foreground">{t.title}</span>
+                  <span className="block text-small text-text-secondary">{t.body}</span>
+                </span>
+              </span>
+              <Switch checked={t.on} onCheckedChange={t.set} aria-label={t.title} />
+            </label>
+          )
+        })}
+      </div>
+      <div className="flex justify-end">
+        <Button onClick={save} isLoading={update.isPending}>
+          Save timer
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
+/** A stall needs no table QRs: the shop's own QR / link is the one to put up. */
+function CounterQrNote() {
+  return (
+    <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" padding="lg">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
+          <QrIcon className="size-5" aria-hidden />
+        </span>
+        <div>
+          <h2 className="text-body-lg font-semibold text-foreground">No table QRs needed</h2>
+          <p className="text-caption text-text-secondary">
+            Put up your shop’s own QR or share your link. Customers order ahead, pay the advance and pick up with their token.
+          </p>
+        </div>
+      </div>
+      <Button asChild variant="outline" className="shrink-0">
+        <Link to={ROUTES.owner.qr}>Get my shop QR</Link>
+      </Button>
+    </Card>
   )
 }
 
@@ -111,9 +338,7 @@ function PaymentSettingsCard() {
       {
         // The endpoint also takes the service modes; send the saved ones so this
         // card changes payment and nothing else.
-        modes: data.modes,
-        defaultMode: data.defaultMode,
-        deliveryFee: data.deliveryFee,
+        ...keep(data),
         paymentMode: mode,
         partialPercent: mode === 'partial' ? percentNumber : undefined,
         codEnabled: cod,
@@ -128,9 +353,10 @@ function PaymentSettingsCard() {
   return (
     <Card className="space-y-4" padding="lg">
       <div>
-        <h2 className="text-body-lg font-semibold text-foreground">How you get paid</h2>
+        <h2 className="text-body-lg font-semibold text-foreground">4. Payment (Listee Pay)</h2>
         <p className="text-caption text-text-secondary">
-          Take the whole amount online, or an advance with the rest at the counter.
+          Online orders are paid with Listee Pay (UPI / cards). Take the whole amount, or an advance with the rest at the
+          counter. An advance reaches you once you complete the order.
         </p>
       </div>
 
@@ -146,8 +372,8 @@ function PaymentSettingsCard() {
 
       <div className="grid gap-2 sm:grid-cols-2">
         {([
-          { key: 'full', title: 'Full payment', body: 'The whole order is paid online.' },
-          { key: 'partial', title: 'Partial payment', body: 'An advance online, the rest at the counter.' },
+          { key: 'full', title: 'Full bill', body: 'The whole order is paid online before you make it.' },
+          { key: 'partial', title: 'Advance only', body: 'An advance online, the rest at the counter.' },
         ] as const).map((opt) => (
           <button
             key={opt.key}
@@ -221,6 +447,7 @@ function ServiceModesCard() {
   })
   const [defaultMode, setDefaultMode] = useState<ServiceType>('pickup')
   const [deliveryFee, setDeliveryFee] = useState('0')
+  const isCounter = data?.layout === 'counter'
 
   // Sync local form from server whenever it (re)loads.
   useEffect(() => {
@@ -237,8 +464,8 @@ function ServiceModesCard() {
   }, [data])
 
   const enabledList = useMemo(
-    () => SERVICE_TYPES.filter((t) => enabled[t]),
-    [enabled],
+    () => SERVICE_TYPES.filter((t) => enabled[t] && !(isCounter && t === 'dine_in')),
+    [enabled, isCounter],
   )
 
   function toggle(mode: ServiceType, next: boolean) {
@@ -263,12 +490,12 @@ function ServiceModesCard() {
   return (
     <Card className="space-y-4" padding="lg">
       <div>
-        <h2 className="text-body-lg font-semibold text-foreground">How customers get their order</h2>
-        <p className="text-caption text-text-secondary">Turn on every mode your business offers.</p>
+        <h2 className="text-body-lg font-semibold text-foreground">2. Order types customers can pick</h2>
+        <p className="text-caption text-text-secondary">Turn on every way your shop serves.</p>
       </div>
 
       <div className="space-y-2">
-        {SERVICE_TYPES.map((mode) => {
+        {SERVICE_TYPES.filter((mode) => !(isCounter && mode === 'dine_in')).map((mode) => {
           const meta = SERVICE_META[mode]
           const Icon = meta.icon
           const isPickup = mode === 'pickup'

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import {
   Coins,
-  Check,
   X,
   CheckCheck,
   Utensils,
@@ -47,6 +46,7 @@ import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { SendPayMessageButton, WhatsAppStatusChip } from './SendPayMessageButton'
 import { FinalBillButton } from './FinalBillButton'
+import { AcceptWithTimer, AddedItems, TimerPanel } from './OrderTimer'
 import {
   STAGE_CLASS,
   UNPAID_STAGE,
@@ -66,14 +66,19 @@ interface OrderCardProps {
     paymentMethod?: PaymentMethodKey,
     payment?: PaymentInput,
     reason?: string,
+    prepMinutes?: number,
   ) => void
   busy?: boolean
   /** Other open bills, to merge this one into. */
   openBills?: Order[]
+  /** The shop's usual making time, pre-picked when accepting. */
+  prepDefault?: number
+  /** Ring once when an order runs late. */
+  lateRing?: boolean
 }
 
 /** Owner order card (Phase 7.5) — token, items, totals, and the next action(s). */
-export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardProps) {
+export function OrderCard({ order, onAction, busy, openBills = [], prepDefault = 15, lateRing = true }: OrderCardProps) {
   // Only an advance leaves a specific sum to collect; a cash order has no
   // online share, so its due is just the total and the old labels still fit.
   const hasOnlineShare = (order.onlineAmount ?? 0) > 0
@@ -281,32 +286,20 @@ export function OrderCard({ order, onAction, busy, openBills = [] }: OrderCardPr
         </p>
       )}
 
+      <AddedItems order={order} />
+
       <div className="mt-auto space-y-2 pt-1">
         {/* The one thing to do next, full width. */}
         {order.status === 'placed' && (
-          <div className="flex gap-2">
-            <Button
-              size="md"
-              variant="success"
-              className="flex-[2] font-extrabold"
-              leftIcon={<Check className="size-5" />}
-              onClick={() => onAction(order.id, 'confirmed')}
-              disabled={busy}
-            >
-              Accept
-            </Button>
-            <Button
-              size="md"
-              variant="outline"
-              className="flex-1 border-destructive/40 text-destructive"
-              leftIcon={<X className="size-4" />}
-              onClick={() => setCancelling(true)}
-              disabled={busy}
-            >
-              Reject
-            </Button>
-          </div>
+          <AcceptWithTimer
+            order={order}
+            defaultMinutes={prepDefault}
+            busy={busy}
+            onAccept={(minutes) => onAction(order.id, 'confirmed', undefined, undefined, undefined, minutes)}
+            onReject={() => setCancelling(true)}
+          />
         )}
+        <TimerPanel order={order} lateRing={lateRing} />
         {order.status === 'confirmed' && fullyPrepaid && (
           // Nothing to collect: the money already landed online.
           <Button

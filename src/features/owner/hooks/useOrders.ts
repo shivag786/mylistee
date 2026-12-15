@@ -33,8 +33,30 @@ export function useEditOrder() {
 export function useOrderStatus() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: Exclude<OrderStatusKey, 'placed'>; paymentMethod?: PaymentMethodKey; payment?: PaymentInput; reason?: string }) =>
-      ownerOrderService.setStatus(v.id, v.status, v.paymentMethod, v.payment, v.reason),
+    mutationFn: (v: { id: string; status: Exclude<OrderStatusKey, 'placed'>; paymentMethod?: PaymentMethodKey; payment?: PaymentInput; reason?: string; prepMinutes?: number }) =>
+      ownerOrderService.setStatus(v.id, v.status, v.paymentMethod, v.payment, v.reason, v.prepMinutes),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
+    },
+  })
+}
+
+/** +N minutes on an order's timer. */
+export function useAddTime() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; minutes: number }) => ownerOrderService.addTime(v.id, v.minutes),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
+    },
+  })
+}
+
+/** Food ready (or back to making). */
+export function useKitchenStatus() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; status: 'queued' | 'preparing' | 'ready' }) => ownerOrderService.kitchen(v.id, v.status),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
     },

@@ -65,11 +65,15 @@ type Line =
   | { kind: 'center'; text: string; big?: boolean; bold?: boolean; dim?: boolean }
   | { kind: 'row'; left: string; right: string; bold?: boolean; dim?: boolean }
   | { kind: 'text'; text: string; bold?: boolean; big?: boolean; dim?: boolean }
-  | { kind: 'rule' }
+  | { kind: 'rule'; solid?: boolean }
   | { kind: 'gap' }
   | { kind: 'qr'; data: string }
+  // The bill's item table: name, qty, rate, amount. `head` is the header row.
+  | { kind: 'item'; name: string; qty: string; rate: string; amount: string; head?: boolean }
+  | { kind: 'sub'; text: string; bold?: boolean }
 
 const rupees = (n: number) => `Rs ${n % 1 === 0 ? n.toFixed(0) : n.toFixed(2)}`
+const money = (n: number) => n.toFixed(2)
 
 function when(order: Order): string {
   const iso = order.placedAt ?? order.createdAt
@@ -78,45 +82,112 @@ function when(order: Order): string {
   return d.toLocaleString('en-IN', {
     day: '2-digit',
     month: 'short',
-    year: 'numeric',
+    year: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     timeZone: 'Asia/Kolkata',
   })
 }
 
-/** The customer's bill, top to bottom. */
+/** "03:57 PM", Indian time. */
+function clock(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }).toUpperCase()
+}
+
+/**
+ * The customer's bill as a proper invoice, top to bottom: who issued it, the
+ * bill's details, an item table (item, qty, rate, amount), the tax and
+ * totals, how it was paid, and the footer.
+ */
 export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] {
-  const lines: Line[] = [
-    { kind: 'center', text: shop.name, big: true, bold: true },
-  ]
-  if (shop.address) lines.push({ kind: 'center', text: shop.address })
-  if (shop.phone) lines.push({ kind: 'center', text: `Ph: ${shop.phone}` })
+  const seller = order.seller
+  const lines: Line[] = [{ kind: 'center', text: (seller?.name ?? shop.name).toUpperCase(), big: true, bold: true }]
+  if (seller?.legalName && seller.legalName !== seller.name) lines.push({ kind: 'center', text: seller.legalName })
+  const address = seller?.address ?? shop.address
+  const phone = seller?.phone ?? shop.phone
+  if (address) lines.push({ kind: 'center', text: address })
+  if (phone) lines.push({ kind: 'center', text: `Ph: ${phone}` })
+  if (seller?.gstin) lines.push({ kind: 'center', text: `GSTIN: ${seller.gstin}` })
+  if (seller?.fssai) lines.push({ kind: 'center', text: `FSSAI: ${seller.fssai}` })
+  if (seller?.isTaxInvoice) lines.push({ kind: 'center', text: 'TAX INVOICE', bold: true })
+
   lines.push(
     { kind: 'rule' },
-    { kind: 'row', left: `Bill #${order.token}`, right: when(order) },
+    {
+      kind: 'row',
+      left: order.invoiceNo ? `Inv: ${order.invoiceNo}` : `Bill: ${order.token}`,
+      right: order.invoiceNo ? `Token ${order.token}` : order.serial ? `No. ${order.serial}` : '',
+    },
+    { kind: 'text', text: when(order) },
     { kind: 'text', text: [order.serviceLabel, order.tableLabel && `Table ${order.tableLabel}`].filter(Boolean).join(' · ') },
   )
-  if (order.customerName) lines.push({ kind: 'text', text: `Customer: ${order.customerName}` })
-  if (order.deliveryPhone) lines.push({ kind: 'text', text: `Mobile: ${order.deliveryPhone}` })
-  lines.push({ kind: 'rule' })
-  for (const item of order.items) {
-    lines.push({ kind: 'row', left: `${item.quantity} x ${item.name}`, right: rupees(item.lineTotal) })
-    if (item.addons?.length) lines.push({ kind: 'text', text: `   + ${item.addons.join(', ')}` })
-    if (item.note) lines.push({ kind: 'text', text: `   * ${item.note}` })
-  }
-  lines.push({ kind: 'rule' }, { kind: 'row', left: 'Subtotal', right: rupees(order.subtotal) })
-  if (order.billDiscount) lines.push({ kind: 'row', left: 'Shop discount', right: `-${rupees(order.billDiscount)}` })
-  if (order.couponDiscount) lines.push({ kind: 'row', left: `Coupon ${order.couponCode ?? ''}`.trim(), right: `-${rupees(order.couponDiscount)}` })
-  if (order.coinDiscount) lines.push({ kind: 'row', left: 'Coins', right: `-${rupees(order.coinDiscount)}` })
-  if (order.deliveryFee) lines.push({ kind: 'row', left: 'Delivery', right: rupees(order.deliveryFee) })
+  const who = [order.customerName, order.deliveryPhone].filter(Boolean).join(' · ')
+  if (who) lines.push({ kind: 'text', text: `Cust: ${who}` })
+  if (order.createdBy) lines.push({ kind: 'text', text: `By: ${order.createdBy}`, dim: true })
+  if (order.serviceAddress) lines.push({ kind: 'text', text: `Deliver to: ${order.serviceAddress}` })
+
   lines.push(
-    { kind: 'row', left: 'TOTAL', right: rupees(order.total), bold: true },
-    { kind: 'text', text: order.paymentLabel ? `Paid: ${order.paymentLabel}` : order.status === 'paid' || order.status === 'completed' ? 'Paid' : 'Payment due' },
+    { kind: 'rule' },
+    { kind: 'item', name: 'Item', qty: 'Qty', rate: 'Rate', amount: 'Amt', head: true },
+    { kind: 'rule' },
   )
-  // Not paid yet: a QR the customer scans to pay the shop by UPI.
+  for (const item of order.items) {
+    const rate = item.unitPrice % 1 === 0 ? item.unitPrice.toFixed(0) : money(item.unitPrice)
+    lines.push({ kind: 'item', name: item.name, qty: String(item.quantity), rate, amount: money(item.lineTotal) })
+    if (item.addons?.length) lines.push({ kind: 'sub', text: `+ ${item.addons.join(', ')}` })
+    if (item.note) lines.push({ kind: 'sub', text: `* ${item.note}` })
+  }
+
+  const count = order.items.reduce((s, i) => s + i.quantity, 0)
+  lines.push({ kind: 'rule' }, { kind: 'row', left: `Items: ${count}`, right: `Subtotal ${money(order.subtotal)}` })
+  if (order.billDiscount) lines.push({ kind: 'row', left: 'Shop discount', right: `-${money(order.billDiscount)}` })
+  if (order.manualDiscount) {
+    const pct = order.manualDiscountPercent ? ` ${order.manualDiscountPercent}%` : ''
+    lines.push({ kind: 'row', left: `Discount${pct}`, right: `-${money(order.manualDiscount)}` })
+  }
+  if (order.couponDiscount) lines.push({ kind: 'row', left: `Coupon ${order.couponCode ?? ''}`.trim(), right: `-${money(order.couponDiscount)}` })
+  if (order.coinDiscount) lines.push({ kind: 'row', left: 'Coins', right: `-${money(order.coinDiscount)}` })
+  if (order.deliveryFee) lines.push({ kind: 'row', left: 'Delivery', right: money(order.deliveryFee) })
+  const tax = order.tax
+  if (tax) {
+    if (tax.serviceCharge) lines.push({ kind: 'row', left: `Service charge ${tax.serviceChargePercent}%`, right: money(tax.serviceCharge) })
+    const inc = tax.mode === 'inclusive' ? ' (incl.)' : ''
+    const rates = tax.rates?.filter((r) => r.tax > 0) ?? []
+    if (rates.length > 0) {
+      for (const r of rates) {
+        const half = r.rate / 2
+        lines.push(
+          { kind: 'row', left: `CGST ${half}%${inc}`, right: money(r.tax / 2) },
+          { kind: 'row', left: `SGST ${half}%${inc}`, right: money(r.tax / 2) },
+        )
+      }
+    } else if (tax.cgst + tax.sgst > 0) {
+      lines.push({ kind: 'row', left: `CGST${inc}`, right: money(tax.cgst) }, { kind: 'row', left: `SGST${inc}`, right: money(tax.sgst) })
+    }
+    if (tax.roundOff) lines.push({ kind: 'row', left: 'Round off', right: money(tax.roundOff) })
+  }
+  lines.push(
+    { kind: 'rule', solid: true },
+    { kind: 'row', left: 'TOTAL', right: rupees(order.total), bold: true },
+    { kind: 'rule', solid: true },
+  )
+
+  // How it was paid: the parts, or the online advance and what is left.
   const due = order.amountDue ?? order.total
-  if (shop.upi && (order.status === 'placed' || order.status === 'confirmed') && !order.paymentLabel && due > 0) {
+  const paid = order.status === 'paid' || order.status === 'completed'
+  if (order.paymentSplit?.length) {
+    for (const part of order.paymentSplit) lines.push({ kind: 'row', left: `Paid · ${part.label ?? part.method}`, right: money(part.amount) })
+  } else if ((order.onlineAmount ?? 0) > 0 && order.paidOnline) {
+    lines.push({ kind: 'row', left: due > 0 && !paid ? 'Listee Pay (advance)' : 'Paid · Listee Pay', right: money(order.onlineAmount ?? 0) })
+    if (paid && due > 0) lines.push({ kind: 'row', left: `Paid · ${order.paymentLabel ?? 'Counter'}`, right: money(due) })
+  } else if (order.paymentLabel) {
+    lines.push({ kind: 'row', left: `Paid · ${order.paymentLabel}`, right: money(order.total) })
+  }
+  if (!paid && due > 0) lines.push({ kind: 'row', left: 'Due at counter', right: money(due), bold: true })
+  if (paid && !order.paymentSplit?.length && !order.paymentLabel && !order.paidOnline) lines.push({ kind: 'center', text: 'PAID', bold: true })
+
+  // Not paid yet: a QR the customer scans to pay the shop by UPI.
+  if (shop.upi && (order.status === 'placed' || order.status === 'confirmed') && due > 0) {
     lines.push(
       { kind: 'rule' },
       { kind: 'center', text: 'SCAN & PAY BY UPI', bold: true },
@@ -126,8 +197,9 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
     )
   }
   lines.push({ kind: 'rule' })
-  if (footer.trim()) lines.push({ kind: 'center', text: footer.trim() })
-  lines.push({ kind: 'center', text: 'Powered by Listee' }, { kind: 'gap' })
+  const thanks = (seller?.footer ?? '').trim() || footer.trim()
+  if (thanks) lines.push({ kind: 'center', text: thanks })
+  lines.push({ kind: 'center', text: 'Powered by Listee', dim: true }, { kind: 'gap' })
   return lines
 }
 
@@ -144,6 +216,11 @@ export function kotLines(order: Order): Line[] {
     { kind: 'center', text: where, big: true, bold: true },
   ]
   if (order.tableLabel) lines.push({ kind: 'center', text: order.serviceLabel, dim: true })
+  if (order.readyBy) {
+    const mins = order.prepMinutes ? ` (${order.prepMinutes} min)` : ''
+    lines.push({ kind: 'center', text: `READY BY ${clock(order.readyBy)}${mins}`, bold: true })
+  }
+  if (order.pickupAt) lines.push({ kind: 'center', text: `Customer picks up ${clock(order.pickupAt)}`, bold: true })
   lines.push({ kind: 'center', text: when(order), dim: true })
   // Who took it, so the kitchen knows whom to call.
   if (order.createdBy) lines.push({ kind: 'center', text: `Order by ${order.createdBy}`, dim: true })
@@ -161,27 +238,63 @@ export function kotLines(order: Order): Line[] {
   return lines
 }
 
+/**
+ * A ticket for just what was added to an order the kitchen already has (the
+ * customer ordered more, or the shop added items).
+ */
+export function kotAddedLines(order: Order): Line[] {
+  const where = order.tableLabel ? `TABLE ${order.tableLabel}` : (order.serviceLabel ?? '').toUpperCase()
+  const added = (order.kitchenChanges ?? []).filter((c) => c.quantity !== 0)
+  const lines: Line[] = [
+    { kind: 'center', text: 'KOT · ADDED', bold: true },
+    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, big: true, bold: true },
+    { kind: 'center', text: where, big: true, bold: true },
+    { kind: 'center', text: when({ ...order, placedAt: order.kitchenUpdatedAt ?? null, createdAt: null }), dim: true },
+    { kind: 'rule' },
+  ]
+  for (const c of added) {
+    lines.push({ kind: 'text', text: c.quantity > 0 ? `+ ${c.quantity} x ${c.name}` : `REMOVE ${-c.quantity} x ${c.name}`, bold: true, big: true })
+    if (c.addons?.length) lines.push({ kind: 'text', text: `   + ${c.addons.join(', ')}`, bold: true })
+    if (c.note) lines.push({ kind: 'text', text: `   >> ${c.note.toUpperCase()}`, bold: true })
+  }
+  lines.push({ kind: 'rule' }, { kind: 'gap' })
+  return lines
+}
+
 /* ---------------------------------------------------- browser printing -- */
+
+/** What the printer can actually reach on each paper (the rest is margin). */
+const PRINTABLE_MM: Record<PaperWidth, number> = { 58: 48, 80: 72 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-function receiptHtml(pages: Line[][], paper: PaperWidth): string {
+export function receiptHtml(pages: Line[][], paper: PaperWidth): string {
   const body = pages
     .map(
-      (lines) =>
-        `<section>${lines
+      (lines, i) =>
+        `<section style="page: p${i}">${lines
           .map((l) => {
             switch (l.kind) {
               case 'center':
                 return `<p class="c${l.big ? ' big' : ''}${l.bold ? ' b' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
               case 'row':
-                return `<p class="row${l.bold ? ' b' : ''}${l.dim ? ' dim' : ''}"><span>${esc(l.left)}</span><span>${esc(l.right)}</span></p>`
+                return `<p class="row${l.bold ? ' b tot' : ''}${l.dim ? ' dim' : ''}"><span>${esc(l.left)}</span><span>${esc(l.right)}</span></p>`
               case 'text':
                 return `<p class="${l.bold ? 'b' : ''}${l.big ? ' big' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
+              case 'item':
+                // 58 mm is too narrow for four columns: the name gets its own line.
+                if (paper === 58) {
+                  return l.head
+                    ? `<p class="row b"><span>${esc(l.name)} (${esc(l.qty)} x ${esc(l.rate)})</span><span>${esc(l.amount)}</span></p>`
+                    : `<p>${esc(l.name)}</p><p class="row"><span class="ind">${esc(l.qty)} x ${esc(l.rate)}</span><span>${esc(l.amount)}</span></p>`
+                }
+                return `<p class="it${l.head ? ' b' : ''}"><span>${esc(l.name)}</span><span>${esc(l.qty)}</span><span>${esc(l.rate)}</span><span>${esc(l.amount)}</span></p>`
+              case 'sub':
+                return `<p class="sub${l.bold ? ' b' : ''}">${esc(l.text)}</p>`
               case 'rule':
-                return '<hr>'
+                return l.solid ? '<hr class="solid">' : '<hr>'
               case 'gap':
-                return '<p>&nbsp;</p>'
+                return '<p class="gap"></p>'
               case 'qr':
                 return `<div class="qr">${qrSvg(l.data, 168)}</div>`
             }
@@ -189,19 +302,43 @@ function receiptHtml(pages: Line[][], paper: PaperWidth): string {
           .join('')}</section>`,
     )
     .join('')
-  const width = paper === 80 ? '72mm' : '48mm'
+  const side = (paper - PRINTABLE_MM[paper]) / 2
+  // Rate and amount columns sized for "1234.00"; the item name takes the rest and wraps.
+  const cols = '1fr 4ch 8ch 9ch'
   return `<!doctype html><html><head><meta charset="utf-8"><title>Bill</title><style>
-@page { size: ${paper}mm auto; margin: 0 }
+@page { size: ${paper}mm 200mm; margin: 0 }
 * { box-sizing: border-box }
-body { margin: 0; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #000 }
-section { width: ${width}; margin: 0 auto; padding: 2mm 0; page-break-after: always }
-section:last-child { page-break-after: auto }
-p { margin: 0; word-break: break-word }
-.c { text-align: center } .b { font-weight: 700 } .big { font-size: 17px } .dim { color: #555; font-size: 11px }
-.row { display: flex; justify-content: space-between; gap: 6px } .row span:last-child { white-space: nowrap }
-.qr { display: flex; justify-content: center; margin: 2mm 0 } .qr svg { width: 34mm; height: 34mm }
-hr { border: 0; border-top: 1px dashed #000; margin: 4px 0 }
+html, body { margin: 0; padding: 0; width: ${paper}mm; background: #fff }
+body { font: 11px/1.4 ui-monospace, Menlo, Consolas, 'Courier New', monospace; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+section { width: ${paper}mm; padding: 3mm ${side}mm 4mm; break-after: page; overflow: hidden }
+section:last-child { break-after: auto }
+p { margin: 0; overflow-wrap: anywhere }
+.c { text-align: center } .b { font-weight: 700 } .big { font-size: 14px; line-height: 1.3 } .dim { color: #444; font-size: 10px }
+.row { display: flex; justify-content: space-between; gap: 2mm } .row span:first-child { min-width: 0 } .row span:last-child { white-space: nowrap; text-align: right }
+.tot { font-size: 13px }
+.it { display: grid; grid-template-columns: ${cols}; column-gap: 1.5mm; align-items: start }
+.it span { min-width: 0 } .it span:not(:first-child) { text-align: right; white-space: nowrap }
+.ind { padding-left: 2ch } .sub { padding-left: 2ch; color: #222; font-size: 10px }
+.gap { height: 4mm }
+.qr { display: flex; justify-content: center; margin: 2mm 0 } .qr svg { width: 32mm; height: 32mm }
+hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0 } hr.solid { border-top-style: solid }
 </style></head><body>${body}</body></html>`
+}
+
+/**
+ * Each receipt's page as tall as the receipt itself (named pages), so the
+ * print preview and the paper show the whole bill on one strip -- never cut
+ * off at a default page height, never a long blank tail.
+ */
+function fitPages(doc: Document, paper: PaperWidth): void {
+  const mmPerPx = 25.4 / 96
+  const rules = Array.from(doc.querySelectorAll('section')).map((section, i) => {
+    const mm = Math.ceil(section.getBoundingClientRect().height * mmPerPx) + 2
+    return `@page p${i} { size: ${paper}mm ${Math.max(30, mm)}mm; margin: 0 }`
+  })
+  const style = doc.createElement('style')
+  style.textContent = rules.join('\n')
+  doc.head.appendChild(style)
 }
 
 /** Opens the print dialog with the receipts, in a hidden frame. */
@@ -212,12 +349,15 @@ export function printInBrowser(pages: Line[][], paper: PaperWidth): void {
   document.body.appendChild(frame)
   const doc = frame.contentDocument
   if (!doc) return
+  // Laid out at the paper's real width, so the measured heights are right.
+  Object.assign(frame.style, { left: '-10000px', right: 'auto', width: `${paper}mm`, height: '10px' })
   doc.open()
   doc.write(receiptHtml(pages, paper))
   doc.close()
   const done = () => setTimeout(() => frame.remove(), 1000)
   frame.contentWindow?.addEventListener('afterprint', done)
   setTimeout(() => {
+    fitPages(doc, paper)
     frame.contentWindow?.focus()
     frame.contentWindow?.print()
     done()
@@ -269,7 +409,30 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           cmd(0x1d, 0x21, 0x00)
           break
         case 'rule':
-          write('-'.repeat(cols))
+          write((l.solid ? '=' : '-').repeat(cols))
+          break
+        case 'item': {
+          // 80 mm: one row in columns. 58 mm: the name on its own line, then
+          // qty x rate and the amount, so nothing is squeezed or cut.
+          const qty = ascii(l.qty)
+          const rate = ascii(l.rate)
+          const amount = ascii(l.amount)
+          if (l.head && paper === 58) {
+            write(`${ascii(l.name)} (${qty} x ${rate})`.padEnd(cols - amount.length) + amount)
+          } else if (paper === 80) {
+            const nums = qty.padStart(4) + rate.padStart(9) + amount.padStart(10)
+            const room = cols - nums.length
+            const name = wrap(l.name, room)
+            name.forEach((part, i) => write(i === 0 ? part.padEnd(room) + nums : part))
+          } else {
+            for (const part of wrap(l.name, cols)) write(part)
+            const left = `  ${qty} x ${rate}`
+            write(left + amount.padStart(cols - left.length))
+          }
+          break
+        }
+        case 'sub':
+          for (const part of wrap(`  ${l.text}`, cols)) write(part)
           break
         case 'gap':
           write('')
@@ -387,7 +550,13 @@ export async function printPages(pages: Line[][], settings: PrinterSettings): Pr
 }
 
 /** The bill (and KOT when switched on) for one order. */
-export function orderPages(order: Order, shop: ShopInfo, settings: PrinterSettings, what: 'bill' | 'kot' | 'both' = 'bill'): Line[][] {
+export function orderPages(
+  order: Order,
+  shop: ShopInfo,
+  settings: PrinterSettings,
+  what: 'bill' | 'kot' | 'both' | 'kot-added' = 'bill',
+): Line[][] {
+  if (what === 'kot-added') return [kotAddedLines(order)]
   const pages: Line[][] = []
   if (what !== 'kot') pages.push(billLines(order, shop, settings.footer))
   if (what === 'kot' || (what === 'both' && settings.kot)) pages.push(kotLines(order))

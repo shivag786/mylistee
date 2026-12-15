@@ -132,6 +132,17 @@ export interface Order {
   mergedInto?: string | null
   source?: 'app' | 'counter'
   kitchenStatus?: 'queued' | 'preparing' | 'ready' | null
+  readyAt?: string | null
+  /** Items added after the kitchen had the order (by the shop or the customer). */
+  kitchenChanges?: { name: string; addons?: string[]; note?: string | null; quantity: number }[]
+  kitchenUpdatedAt?: string | null
+  /** The timer: minutes promised on accepting, and when it runs out. */
+  prepMinutes?: number | null
+  readyBy?: string | null
+  /** The later pickup time the customer asked for (null = as soon as possible). */
+  pickupAt?: string | null
+  /** Customer side: whether the shop shows the live countdown. */
+  showCountdown?: boolean
   placedAt: string | null
   confirmedAt: string | null
   paidAt: string | null

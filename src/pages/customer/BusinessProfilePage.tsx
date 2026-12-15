@@ -56,6 +56,8 @@ export function BusinessProfilePage() {
   const [tab, setTab] = useState('menu')
   const [conflictItem, setConflictItem] = useState<Omit<CartItem, 'quantity'> | null>(null)
   const cartData = useCart()
+  // Re-draw after leaving "Order more" (the cart may still be empty).
+  const [, redraw] = useState(0)
   const [resultIndex, setResultIndex] = useState<number | null>(null)
   const [pendingReward, setPendingReward] = useState<WonReward | null>(null)
   const [pendingCoins, setPendingCoins] = useState(0)
@@ -135,6 +137,9 @@ export function BusinessProfilePage() {
         deliveryFee: business!.service.deliveryFee,
         tables: business!.tables.map((t) => ({ id: t.id, label: t.label, capacity: t.capacity })),
         payment: business!.service.payment,
+        layout: business!.service.layout,
+        prepMinutes: business!.service.prepMinutes,
+        pickupLater: business!.service.pickupLater,
       },
       tableId: boundTable?.id ?? null,
     }
@@ -223,6 +228,28 @@ export function BusinessProfilePage() {
 
       {/* What ordering here gets you — bill discount, stamps, coupons. */}
       <ShopPerksStrip perks={data?.perks} isAuthenticated={isAuthenticated} />
+
+      {/* "Order more": what they pick now joins an order already placed. */}
+      {(() => {
+        const adding = cart.addingTo()
+        return adding && adding.slug === slug ? (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-violet-400 bg-violet-50 px-4 py-3 text-caption dark:bg-violet-950/40">
+            <span className="font-semibold text-foreground">
+              Adding to your order <span className="font-mono">{adding.token}</span>. Pick items, then open the cart.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                cart.stopAddTo()
+                redraw((n) => n + 1)
+              }}
+              className="shrink-0 font-semibold text-primary underline"
+            >
+              New order
+            </button>
+          </div>
+        ) : null
+      })()}
 
       {/* Table QR binding — the customer scanned a specific table's code. */}
       {boundTable && (

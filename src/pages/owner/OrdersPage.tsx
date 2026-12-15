@@ -22,6 +22,9 @@ import { armBeep, beep } from '@/utils/beep'
 import { cn } from '@/utils/cn'
 import type { Order, OrderStatusKey, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
+import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
+import { usePrintOrder } from '@/features/pos/usePrintOrder'
+import { loadPrinter } from '@/features/pos/printing'
 
 const TABS = [
   { value: 'active', label: 'Active' },
@@ -98,6 +101,16 @@ function matches(order: Order, f: { range: Range; payment: string; service: stri
   return true
 }
 
+/** The timer ran out and the food isn't ready yet. */
+function isLate(o: Order): boolean {
+  return (
+    (o.status === 'confirmed' || o.status === 'paid') &&
+    o.kitchenStatus !== 'ready' &&
+    Boolean(o.readyBy) &&
+    new Date(o.readyBy!).getTime() < Date.now()
+  )
+}
+
 export function OrdersPage() {
   usePageTitle('Orders')
   // Every filter lives in the address, so the dashboard links straight to
@@ -160,6 +173,8 @@ export function OrdersPage() {
     return [...(live.data ?? [])]
       .filter((o) => matches(o, { range, payment, service, source, q }))
       .sort((a, b) => (sort === 'oldest' ? at(a) - at(b) : at(b) - at(a)))
+      // Late orders (timer run out, not ready yet) go to the front.
+      .sort((a, b) => Number(isLate(b)) - Number(isLate(a)))
   }, [live.data, range, payment, service, source, q, sort])
 
   const shown = isLive ? queue : (history.data?.items ?? [])
@@ -170,10 +185,29 @@ export function OrdersPage() {
   const filtered = Boolean(payment || service || source || q) || range !== defaultRange
   const extraCount = [payment, service, source].filter(Boolean).length
 
-  function handleAction(id: string, next: Exclude<OrderStatusKey, 'placed'>, paymentMethod?: PaymentMethodKey, payment?: PaymentInput, reason?: string) {
+  // The shop's usual making time and late ring (staff without access: defaults).
+  const serviceSettings = useServiceSettings()
+  const prepDefault = serviceSettings.data?.prepMinutes ?? 15
+  const lateRing = serviceSettings.data?.lateRing ?? true
+  const print = usePrintOrder()
+
+  function handleAction(
+    id: string,
+    next: Exclude<OrderStatusKey, 'placed'>,
+    paymentMethod?: PaymentMethodKey,
+    payment?: PaymentInput,
+    reason?: string,
+    prepMinutes?: number,
+  ) {
     status.mutate(
-      { id, status: next, paymentMethod, payment, reason },
-      { onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic) },
+      { id, status: next, paymentMethod, payment, reason, prepMinutes },
+      {
+        // Accepted: the kitchen ticket (with its ready-by time) prints at once.
+        onSuccess: (order) => {
+          if (next === 'confirmed' && loadPrinter().kot) void print(order, 'kot')
+        },
+        onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+      },
     )
   }
 
@@ -351,6 +385,8 @@ export function OrdersPage() {
               onAction={handleAction}
               busy={status.isPending}
               openBills={isLive ? (live.data ?? []).filter((o) => o.id !== order.id && o.status === 'confirmed' && !o.paidOnline) : []}
+              prepDefault={prepDefault}
+              lateRing={lateRing}
             />
           ))}
         </div>
