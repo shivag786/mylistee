@@ -61,9 +61,13 @@ export function CakeBuilderPage() {
   // Each screen (and each design step) is its own history entry, so the
   // phone's back button goes one step back instead of leaving the page.
   const location = useLocation()
-  const at = (location.state as { cake?: { mode: Mode; step: number } } | null)?.cake
+  const at = (location.state as { cake?: { mode: Mode; step: number; view?: string } } | null)?.cake
   const mode: Mode = at?.mode ?? 'choose'
   const step = at?.step ?? 0
+  // A design opened to see it fully; the phone's back closes it.
+  const viewing = at?.view ?? null
+  const openDesign = (id: string) =>
+    navigate(location.pathname + location.search, { state: { cake: { mode, step, view: id } } })
   const go = (m: Mode, st = 0) =>
     navigate(location.pathname + location.search, { state: { cake: { mode: m, step: st } } })
   const back = () => navigate(-1)
@@ -562,15 +566,11 @@ export function CakeBuilderPage() {
         {quick && (
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-white/95 backdrop-blur-xl">
             <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-small text-text-secondary">Price</p>
-                <p className="font-extrabold">From the shop</p>
-              </div>
               <button
                 type="button"
                 onClick={sendQuick}
                 disabled={send.isPending}
-                className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 px-6 font-bold text-white shadow-lg shadow-pink-500/30 disabled:opacity-60"
+                className="inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 px-6 font-bold text-white shadow-lg shadow-pink-500/30 disabled:opacity-60"
               >
                 {send.isPending && <Loader2 className="size-4 animate-spin" />} Send to shop
               </button>
@@ -635,46 +635,6 @@ export function CakeBuilderPage() {
       </header>
 
       <main className="mx-auto max-w-3xl space-y-4 px-4 pt-4">
-        {/* Live cake */}
-        <div className="flex items-center gap-4 rounded-3xl bg-white p-3 shadow-sm ring-1 ring-black/5">
-          <div className="size-28 shrink-0 overflow-hidden rounded-2xl bg-pink-100">
-            {design?.thumbUrl ? (
-              <CakeImg src={design.thumbUrl} alt={design.name} className="size-full object-cover" />
-            ) : (
-              <CakeArt
-                flavour={flavour}
-                style={style}
-                shape={shape}
-                message={message}
-                number={age}
-                className="size-full"
-              />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-heading font-extrabold">
-              {design?.name ?? (designId === 'own' ? 'Your own design' : 'Your cake')}
-            </p>
-            <p className="truncate text-caption text-text-secondary">
-              {[weight && kg(weight), flavour, eggless && 'Eggless', style, shape]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-            {weight ? (
-              <p className="text-caption text-text-secondary">Serves {serves(weight)}</p>
-            ) : null}
-            <motion.p
-              key={total}
-              initial={{ scale: 1.15 }}
-              animate={{ scale: 1 }}
-              className="mt-1 text-xl font-extrabold text-pink-800"
-            >
-              {quote ? 'About ' : ''}
-              {inr(total)}
-            </motion.p>
-          </div>
-        </div>
-
         <AnimatePresence mode="wait">
           <motion.div
             key={step}
@@ -759,9 +719,9 @@ export function CakeBuilderPage() {
                       />
                     </div>
                     <span className="p-2 text-caption font-bold">
-                      Simple cake
+                      Custom cake
                       <span className="block font-normal text-text-secondary">
-                        You choose below
+                        You choose flavour, size and style
                       </span>
                     </span>
                   </button>
@@ -784,7 +744,7 @@ export function CakeBuilderPage() {
                     <button
                       key={d.id}
                       type="button"
-                      onClick={() => pickDesign(d)}
+                      onClick={() => openDesign(d.id)}
                       className={`relative flex flex-col overflow-hidden rounded-2xl text-left ring-1 transition ${designId === d.id ? 'ring-2 ring-pink-600' : 'ring-black/10'}`}
                     >
                       <CakeImg
@@ -800,9 +760,7 @@ export function CakeBuilderPage() {
                       )}
                       <span className="p-2 text-caption font-bold">
                         {d.name}
-                        <span className="block font-normal text-text-secondary">
-                          from {inr(d.fromPrice)}
-                        </span>
+                        <span className="block font-semibold text-pink-700">View details</span>
                       </span>
                     </button>
                   ))}
@@ -1060,13 +1018,6 @@ export function CakeBuilderPage() {
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-small text-text-secondary">
-              {quote ? 'About' : 'Total'}
-              {advance > 0 && step === 5 ? ` · advance ${inr(advance)} after the shop accepts` : ''}
-            </p>
-            <p className="text-xl font-extrabold">{inr(total)}</p>
-          </div>
           {(step === 0 || step === 1 || step === 3) && (
             <button
               type="button"
@@ -1080,7 +1031,7 @@ export function CakeBuilderPage() {
             type="button"
             onClick={next}
             disabled={send.isPending}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 px-6 font-bold text-white shadow-lg shadow-pink-500/30 disabled:opacity-60"
+            className="ml-auto inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 px-6 font-bold text-white shadow-lg shadow-pink-500/30 disabled:opacity-60 sm:flex-none"
           >
             {send.isPending && <Loader2 className="size-4 animate-spin" />}
             {step === 5 ? 'Send to shop' : 'Next'}
@@ -1088,6 +1039,64 @@ export function CakeBuilderPage() {
           </button>
         </div>
       </div>
+
+      {viewing && (() => {
+        const d = designs.find((x) => x.id === viewing)
+        if (!d) return null
+        const occ = CAKE_OCCASIONS.filter((o) => d.occasions.includes(o.value))
+        const who = CAKE_FOR_WHOM.filter((f) => d.forWhom.includes(f.value) && f.value !== 'anyone')
+        const rows: [string, string][] = [
+          ['Good for', occ.map((o) => `${o.emoji} ${o.label}`).join(', ') || 'Any occasion'],
+          ['Made for', who.map((f) => f.label).join(', ') || 'Anyone'],
+          ['Smallest size', `${kg(d.minWeight)} · serves ${serves(d.minWeight)}`],
+          ['Style', d.style ?? 'You choose'],
+          ['Shape', d.shape ?? 'You choose'],
+          ['Flavour', 'You choose next'],
+        ]
+        return (
+          <div className="fixed inset-0 z-50 flex flex-col bg-white" role="dialog" aria-modal="true" aria-label={d.name}>
+            <div className="flex items-center gap-3 border-b border-black/5 px-4 py-3">
+              <button type="button" onClick={back} className="grid size-11 place-items-center rounded-full hover:bg-black/5" aria-label="Back">
+                <ArrowLeft className="size-5" />
+              </button>
+              <h2 className="min-w-0 flex-1 truncate font-heading text-lg font-extrabold">{d.name}</h2>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              <div className="mx-auto max-w-3xl">
+                <CakeImg src={d.imageUrl ?? d.thumbUrl ?? ''} alt={d.name} className="aspect-square max-h-[60dvh] w-full bg-pink-100 object-contain" />
+                <dl className="divide-y divide-pink-100 px-4 py-2">
+                  {rows.map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-4 py-3">
+                      <dt className="text-text-secondary">{k}</dt>
+                      <dd className="text-right font-semibold">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mx-4 mb-4 rounded-2xl bg-pink-100 p-3 text-caption text-pink-950">
+                  After you select it, you pick the flavour, size, message and day.
+                </p>
+              </div>
+            </div>
+            <div className="border-t border-black/5 bg-white px-4 py-3">
+              <div className="mx-auto flex max-w-3xl gap-3">
+                <button type="button" onClick={back} className="min-h-12 flex-1 rounded-full font-bold ring-1 ring-pink-300 hover:bg-pink-50">
+                  Back
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pickDesign(d)
+                    back()
+                  }}
+                  className="inline-flex min-h-12 flex-[2] items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 font-bold text-white shadow-lg shadow-pink-500/30"
+                >
+                  <Check className="size-4" /> {designId === d.id ? 'Selected' : 'Select this design'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {signInDialog}
     </div>
