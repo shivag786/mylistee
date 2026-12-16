@@ -14,7 +14,9 @@ import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { OwnerNav } from '@/features/owner/components/OwnerNav'
 import { FloatingOrderButton } from '@/features/owner/components/FloatingOrderButton'
 import { AiCoach } from '@/features/owner/components/AiCoach'
-import { groupOwnerNav, OWNER_NAV, visibleOwnerNav, type OwnerNavItem } from '@/features/owner/ownerNav'
+import { OWNER_NAV, visibleOwnerNav } from '@/features/owner/ownerNav'
+import { arrangeOwnerNav, ownerMenuStateFor, type ArrangedNavGroup } from '@/features/owner/ownerMenuLayout'
+import { toast } from '@/utils/toast'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 import { SuspenseOutlet } from '@/app/PageLoader'
@@ -36,6 +38,9 @@ export function OwnerLayout() {
   const nav = visibleOwnerNav(OWNER_NAV, config?.ownerModules).filter(
     (item) => item.to !== ROUTES.owner.cakes || business?.customCakes?.available !== false,
   )
+  // Menu position (admin): order, headings, hidden and locked pages.
+  const groups = arrangeOwnerNav(nav, config?.ownerMenu)
+  const pageState = ownerMenuStateFor(location.pathname, config?.ownerMenu)
   // "Listee for Business": a dark sidebar/top bar when the admin set a panel colour.
   const darkPanel = Boolean(config?.theme?.business)
 
@@ -74,7 +79,7 @@ export function OwnerLayout() {
       <aside className={cn('fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r lg:flex', PANEL)}>
         <OwnerSidebar
           darkPanel={darkPanel}
-          nav={nav}
+          groups={groups}
           businessName={businessName}
           businessLogo={business?.logoUrl}
           userName={user?.name}
@@ -117,7 +122,7 @@ export function OwnerLayout() {
           <SheetTitle className="sr-only">Business menu</SheetTitle>
           <OwnerSidebar
             darkPanel={darkPanel}
-            nav={nav}
+            groups={groups}
             businessName={businessName}
             businessLogo={business?.logoUrl}
             userName={user?.name}
@@ -131,9 +136,13 @@ export function OwnerLayout() {
       <main id="main-content" className="app-container max-w-5xl flex-1 py-5 pb-24 lg:pb-8">
         <AnimatePresence mode="wait">
           <PageTransition key={location.pathname}>
-            <SuspenseOutlet>
-              <Outlet />
-            </SuspenseOutlet>
+            {pageState === 'show' ? (
+              <SuspenseOutlet>
+                <Outlet />
+              </SuspenseOutlet>
+            ) : (
+              <PageClosed locked={pageState === 'lock'} />
+            )}
           </PageTransition>
         </AnimatePresence>
       </main>
@@ -161,14 +170,14 @@ const PANEL_BUTTON = cn('text-[var(--business-fg,var(--foreground))]', PANEL_HOV
 
 function OwnerSidebar({
   darkPanel,
-  nav,
+  groups,
   businessName,
   businessLogo,
   userName,
   onSignOut,
 }: {
   darkPanel: boolean
-  nav: OwnerNavItem[]
+  groups: ArrangedNavGroup[]
   businessName: string
   businessLogo?: string | null
   userName?: string
@@ -194,14 +203,28 @@ function OwnerSidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto p-3" aria-label="Business">
-        {groupOwnerNav(nav).map(({ group, items }) => (
-          <div key={group} className="mb-2">
-            {group !== 'Home' && (
-              <p className={cn('px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wider', PANEL_MUTED)}>{group}</p>
+        {groups.map(({ id, title, items }) => (
+          <div key={id} className="mb-2">
+            {title && (
+              <p className={cn('px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wider', PANEL_MUTED)}>{title}</p>
             )}
             <div className="space-y-0.5">
-        {items.map(({ to, label, icon: Icon, module }) => {
+        {items.map(({ to, label, icon: Icon, module, locked }) => {
           const active = location.pathname === to || location.pathname.startsWith(`${to}/`)
+          if (locked) {
+            return (
+              <button
+                key={to}
+                type="button"
+                onClick={() => toast.info(`${label} is locked by Listee for now.`)}
+                className={cn('flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-caption font-medium opacity-60 transition-colors', PANEL_MUTED, PANEL_HOVER)}
+              >
+                <Icon className="size-5 shrink-0" aria-hidden />
+                <span className="flex-1">{label}</span>
+                <Lock className="size-3.5 shrink-0" aria-label="Locked" />
+              </button>
+            )
+          }
           return (
             <NavLink
               key={to}
@@ -286,6 +309,24 @@ function PlanEndingBanner() {
           See plans
         </Link>
       </div>
+    </div>
+  )
+}
+
+/** A page the admin hid or locked from the vendor menu (Menu position). */
+function PageClosed({ locked }: { locked: boolean }) {
+  return (
+    <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-16 text-center">
+      <span className="grid size-14 place-items-center rounded-full bg-primary-soft text-primary">
+        <Lock className="size-6" aria-hidden />
+      </span>
+      <h1 className="text-title font-bold text-foreground">{locked ? 'This page is locked' : 'This page is not available'}</h1>
+      <p className="text-caption text-text-secondary">
+        {locked ? 'Listee has locked this page for now. It will open here when it is ready.' : 'This page is turned off for your shop.'}
+      </p>
+      <Link to={ROUTES.owner.dashboard} className="font-semibold text-primary hover:underline">
+        Back to dashboard
+      </Link>
     </div>
   )
 }

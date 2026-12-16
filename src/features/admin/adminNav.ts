@@ -36,6 +36,7 @@ import {
   MessagesSquare,
   Zap,
   Plug,
+  ListTree,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -87,6 +88,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { to: ROUTES.admin.landingPage, label: 'Landing page', icon: PanelTop, group: 'Website & app' },
   { to: ROUTES.admin.homeLayout, label: 'Home layout', icon: LayoutList, group: 'Website & app' },
   { to: ROUTES.admin.ownerMenu, label: 'Owner menu', icon: PanelLeft, group: 'Website & app' },
+  { to: ROUTES.admin.menuPosition, label: 'Menu position', icon: ListTree, group: 'Website & app' },
   { to: ROUTES.admin.cms, label: 'CMS pages', icon: FileText, group: 'Website & app' },
   { to: ROUTES.admin.seo, label: 'SEO', icon: Globe, group: 'Website & app' },
   { to: ROUTES.admin.featureFlags, label: 'Feature flags', icon: Flag, group: 'Setup' },

@@ -4,6 +4,7 @@ import type { BrandTheme } from '@/features/brandTheme/brandTheme'
 import type { HomeSectionSetting } from '@/features/home/homeSections'
 import type { LandingContent } from '@/features/landing/landingContent'
 import type { SeoSettings } from '@/features/seo/seoTypes'
+import type { OwnerMenuLayout } from '@/features/owner/ownerMenuLayout'
 
 export interface AppConfig {
   flags: {
@@ -52,6 +53,8 @@ export interface AppConfig {
   theme?: BrandTheme
   /** Admin-arranged home sections; null/absent = the built-in order. */
   homeLayout?: HomeSectionSetting[] | null
+  /** Admin-arranged vendor web sidebar (Menu position); null/absent = the built-in menu. */
+  ownerMenu?: OwnerMenuLayout | null
   /** What `/` shows signed-out visitors. Absent on an older API = the shop feed. */
   homePage?: 'shops' | 'landing' | 'join'
   /** Admin-edited landing page content; null = the built-in content. */

@@ -85,6 +85,7 @@ const AdminLandingPage = lazyPage(() => import('@/pages/admin/AdminLandingPage')
 const AdminSeoPage = lazyPage(() => import('@/pages/admin/AdminSeoPage'), 'AdminSeoPage')
 const AdminFeatureFlagsPage =lazyPage(() => import('@/pages/admin/AdminFeatureFlagsPage'), 'AdminFeatureFlagsPage')
 const AdminOwnerMenuPage = lazyPage(() => import('@/pages/admin/AdminOwnerMenuPage'), 'AdminOwnerMenuPage')
+const AdminMenuPositionPage = lazyPage(() => import('@/pages/admin/AdminMenuPositionPage'), 'AdminMenuPositionPage')
 const AdminCmsPage = lazyPage(() => import('@/pages/admin/AdminCmsPage'), 'AdminCmsPage')
 const AdminFraudPage = lazyPage(() => import('@/pages/admin/AdminFraudPage'), 'AdminFraudPage')
 const AdminAuditLogsPage = lazyPage(() => import('@/pages/admin/AdminAuditLogsPage'), 'AdminAuditLogsPage')
@@ -410,6 +411,7 @@ export function AppRouter() {
             <Route path={ROUTES.admin.seo} element={<AdminSeoPage />} />
             <Route path={ROUTES.admin.featureFlags} element={<AdminFeatureFlagsPage />} />
             <Route path={ROUTES.admin.ownerMenu} element={<AdminOwnerMenuPage />} />
+            <Route path={ROUTES.admin.menuPosition} element={<AdminMenuPositionPage />} />
             <Route path={ROUTES.admin.cms} element={<AdminCmsPage />} />
             <Route path={ROUTES.admin.fraud} element={<AdminFraudPage />} />
             <Route path={ROUTES.admin.auditLogs} element={<AdminAuditLogsPage />} />

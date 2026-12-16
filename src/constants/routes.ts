@@ -134,6 +134,7 @@ export const ROUTES = {
     seo: '/admin/seo',
     featureFlags: '/admin/feature-flags',
     ownerMenu: '/admin/owner-menu',
+    menuPosition: '/admin/menu-position',
     settings: '/admin/settings',
     aiUsage: '/admin/ai',
     whatsapp: '/admin/whatsapp',
