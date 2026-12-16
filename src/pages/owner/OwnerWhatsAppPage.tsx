@@ -8,9 +8,10 @@ import { WhatsAppBalancePanel } from '@/features/owner/components/WhatsAppBalanc
 import { WhatsAppMessagesPanel } from '@/features/owner/components/WhatsAppMessagesPanel'
 import { WhatsAppOffersPanel } from '@/features/owner/components/WhatsAppOffersPanel'
 import { WhatsAppReportPanel } from '@/features/owner/components/WhatsAppReportPanel'
+import { WhatsAppNextVisitPanel } from '@/features/owner/components/WhatsAppNextVisitPanel'
 import { rupees, useWhatsAppWallet } from '@/features/owner/whatsappWallet'
 
-const TABS = ['balance', 'messages', 'offers', 'report'] as const
+const TABS = ['balance', 'next-visit', 'messages', 'offers', 'report'] as const
 type Tab = (typeof TABS)[number]
 
 /**
@@ -38,11 +39,11 @@ export function OwnerWhatsAppPage() {
           <h1 className="inline-flex items-center gap-2 text-title font-bold text-foreground">
             <MessageCircle className="size-6 text-[#25D366]" aria-hidden /> WhatsApp
           </h1>
-          <p className="text-caption text-text-secondary">Bills with Pay now and offers on your customers’ WhatsApp, paid from your WhatsApp balance.</p>
+          <p className="text-caption text-text-secondary">Bills, next-visit offers and offers on your customers’ WhatsApp, paid from your credits and WhatsApp balance.</p>
         </div>
         {data && (
           <button type="button" onClick={() => go('balance')} className="rounded-full bg-success-soft px-3 py-1.5 text-caption font-bold text-success">
-            Balance {rupees(data.balance)}
+            Balance {rupees(data.balance)} · {data.credits.toLocaleString('en-IN')} credits
           </button>
         )}
       </header>
@@ -50,12 +51,16 @@ export function OwnerWhatsAppPage() {
       <Tabs value={tab} onValueChange={(v) => go(v as Tab)}>
         <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="balance">Balance</TabsTrigger>
+          <TabsTrigger value="next-visit">Next visit</TabsTrigger>
           <TabsTrigger value="messages">Messages</TabsTrigger>
           <TabsTrigger value="offers">Offers</TabsTrigger>
           <TabsTrigger value="report">Report</TabsTrigger>
         </TabsList>
         <TabsContent value="balance" className="mt-4">
           {isLoading ? <SkeletonList rows={4} /> : isError || !data ? <ErrorState onRetry={() => refetch()} /> : <WhatsAppBalancePanel wallet={data} />}
+        </TabsContent>
+        <TabsContent value="next-visit" className="mt-4">
+          <WhatsAppNextVisitPanel onRecharge={() => go('balance')} />
         </TabsContent>
         <TabsContent value="messages" className="mt-4">
           <WhatsAppMessagesPanel />

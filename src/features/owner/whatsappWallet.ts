@@ -10,6 +10,12 @@ import { loadRazorpay, waitForPageInteractive, type RazorpayHandlerResponse } fr
 export interface WhatsAppPack {
   id: string
   name: string
+  /** balance = ₹ for the WhatsApp balance; utility = message credits (one bill or next-visit message each). */
+  kind: 'balance' | 'utility'
+  /** Utility credits the pack gives (kind utility). */
+  credits: number | null
+  /** ₹ per credit (kind utility). */
+  perMessage: number | null
   /** What the shop pays, ₹. */
   price: number
   /** What lands in its WhatsApp balance, ₹. */
@@ -26,6 +32,8 @@ export interface WalletEntry {
   amount: number
   balanceAfter: number
   kind: 'recharge' | 'charge' | 'refund' | 'credit' | 'adjust'
+  /** inr = ₹ balance; credit = utility credits. */
+  unit?: 'inr' | 'credit'
   label: string
   note: string | null
   at: string | null
@@ -35,13 +43,15 @@ export interface WhatsAppWallet {
   active: boolean
   shopPays: boolean
   balance: number
+  /** Utility message credits: each bill / next-visit message takes one before the ₹ balance. */
+  credits: number
   prices: { utility: number; marketing: number }
   messagesLeft: { utility: number; marketing: number }
   packs: WhatsAppPack[]
   paymentsLive: boolean
   testPhone: string | null
   bill: { mode: 'off' | 'button' | 'auto'; billPrint: boolean; upiReady: boolean; ready: boolean }
-  month: { sent: number; delivered: number; read: number; failed: number; spent: number }
+  month: { sent: number; delivered: number; read: number; failed: number; spent: number; creditsUsed?: number }
   entries: WalletEntry[]
 }
 
@@ -54,6 +64,7 @@ export interface WaMessage {
   status: 'queued' | 'sent' | 'delivered' | 'read' | 'failed'
   error: string | null
   charge: number
+  credits?: number
   orderToken: string | null
   at: string | null
 }

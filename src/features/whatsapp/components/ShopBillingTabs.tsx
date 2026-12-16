@@ -21,6 +21,10 @@ import { cn } from '@/utils/cn'
 interface Pack {
   id: string
   name: string
+  /** balance = ₹ added to the WhatsApp balance; utility = message credits. */
+  kind: 'balance' | 'utility'
+  credits: number | null
+  perMessage: number | null
   price: number
   credit: number
   bonus: number
@@ -40,6 +44,7 @@ interface ShopBilling {
   paymentsLive: boolean
   month: { recharged: number; recharges: number; messages: number; charged: number; metaCost: number; profit: number }
   shopsBalance: number
+  shopsCredits?: number
   shopsWithBalance: number
 }
 
@@ -49,6 +54,7 @@ interface ShopRow {
   slug: string
   city: string | null
   balance: number
+  credits: number
   monthMessages: number
   monthSpent: number
   recharged: number
@@ -59,8 +65,9 @@ interface ShopDetail {
   id: string
   name: string
   balance: number
-  month: { sent: number; delivered: number; read: number; failed: number; spent: number }
-  entries: { amount: number; balanceAfter: number; kind: string; label: string; note: string | null; at: string | null }[]
+  credits: number
+  month: { sent: number; delivered: number; read: number; failed: number; spent: number; creditsUsed?: number }
+  entries: { amount: number; balanceAfter: number; kind: string; unit?: 'inr' | 'credit'; label: string; note: string | null; at: string | null }[]
 }
 
 const KEY = ['admin', 'whatsapp', 'shop-billing'] as const
@@ -125,7 +132,7 @@ export function ShopBillingTab() {
           hint={`after ${rs(data.month.metaCost)} to Meta`}
           tone={data.month.profit < 0 ? 'danger' : 'success'}
         />
-        <Stat icon={<Wallet className="size-4" />} label="Unspent shop balance" value={rs(data.shopsBalance)} hint={`${data.shopsWithBalance} shops`} />
+        <Stat icon={<Wallet className="size-4" />} label="Unspent shop balance" value={rs(data.shopsBalance)} hint={`${data.shopsWithBalance} shops · ${(data.shopsCredits ?? 0).toLocaleString('en-IN')} credits`} />
       </div>
 
       {/* Prices */}
@@ -169,7 +176,10 @@ export function ShopBillingTab() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-body font-semibold text-foreground">Recharge packs</h2>
-            <p className="text-caption text-text-secondary">The shop pays the price (Listee’s Razorpay) and gets the balance. Give extra balance on bigger packs.</p>
+            <p className="text-caption text-text-secondary">
+              The shop pays the price (Listee’s Razorpay). <b>Utility credits</b> packs give message credits (e.g. ₹375 for 800 credits): one bill or next-visit
+              message each. <b>Balance</b> packs give ₹ for any message, offers too.
+            </p>
           </div>
           <Button size="sm" leftIcon={<Plus className="size-4" />} onClick={() => setEditing('new')}>
             Add pack
@@ -189,7 +199,10 @@ export function ShopBillingTab() {
                       {!p.isActive && <Badge className="ml-1">Hidden</Badge>}
                     </p>
                     <p className="text-title font-extrabold text-foreground">
-                      {rs(p.price)} <span className="text-caption font-medium text-text-muted">→ {rs(p.credit)}</span>
+                      {rs(p.price)}{' '}
+                      <span className="text-caption font-medium text-text-muted">
+                        → {p.kind === 'utility' ? `${(p.credits ?? 0).toLocaleString('en-IN')} utility credits` : rs(p.credit)}
+                      </span>
                     </p>
                   </div>
                   <div className="flex gap-1">
@@ -201,10 +214,16 @@ export function ShopBillingTab() {
                     </Button>
                   </div>
                 </div>
-                <p className="text-small text-text-secondary">
-                  {p.bonus > 0 && <span className="font-semibold text-success">{rs(p.bonus)} extra · </span>}
-                  ≈ {p.billMessages?.toLocaleString('en-IN') ?? '—'} bills or {p.offerMessages?.toLocaleString('en-IN') ?? '—'} offers
-                </p>
+                {p.kind === 'utility' ? (
+                  <p className="text-small text-text-secondary">
+                    {rs(p.perMessage ?? 0)} a message · bills and next-visit messages only
+                  </p>
+                ) : (
+                  <p className="text-small text-text-secondary">
+                    {p.bonus > 0 && <span className="font-semibold text-success">{rs(p.bonus)} extra · </span>}
+                    ≈ {p.billMessages?.toLocaleString('en-IN') ?? '—'} bills or {p.offerMessages?.toLocaleString('en-IN') ?? '—'} offers
+                  </p>
+                )}
                 <p className="text-small text-text-muted">
                   Your cost if all bills: {rs((p.billMessages ?? 0) * data.metaCost.utility)} · profit ≈ {rs(p.price - (p.billMessages ?? 0) * data.metaCost.utility)}
                 </p>
@@ -251,15 +270,20 @@ function PriceEditor({ icon, title, value, onChange, cost }: { icon: React.React
 
 function PackDialog({ pack, prices, onClose }: { pack: Pack | null; prices: { utility: number; marketing: number }; onClose: () => void }) {
   const qc = useQueryClient()
+  const [kind, setKind] = useState<'balance' | 'utility'>(pack?.kind ?? 'utility')
   const [name, setName] = useState(pack?.name ?? '')
   const [price, setPrice] = useState(pack ? String(pack.price) : '')
   const [credit, setCredit] = useState(pack ? String(pack.credit) : '')
+  const [credits, setCredits] = useState(pack?.credits ? String(pack.credits) : '')
   const [tag, setTag] = useState(pack?.tag ?? '')
   const [active, setActive] = useState(pack?.isActive ?? true)
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), price: Number(price), credit: Number(credit || price), tag: tag.trim() || null, isActive: active }
+      const body =
+        kind === 'utility'
+          ? { kind, name: name.trim(), price: Number(price), credits: Number(credits), tag: tag.trim() || null, isActive: active }
+          : { kind, name: name.trim(), price: Number(price), credit: Number(credit || price), tag: tag.trim() || null, isActive: active }
       return pack ? apiClient.patch(`admin/whatsapp/packs/${pack.id}`, body) : apiClient.post('admin/whatsapp/packs', body)
     },
     onSuccess: () => {
@@ -276,9 +300,29 @@ function PackDialog({ pack, prices, onClose }: { pack: Pack | null; prices: { ut
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{pack ? 'Edit pack' : 'New recharge pack'}</DialogTitle>
-          <DialogDescription>The shop pays the price and gets the balance.</DialogDescription>
+          <DialogDescription>The shop pays the price and gets utility credits or balance.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Pack type">
+            {(
+              [
+                ['utility', 'Utility credits', 'Bills + next-visit'],
+                ['balance', 'Balance (₹)', 'Any message'],
+              ] as const
+            ).map(([k, label, sub]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={kind === k}
+                onClick={() => setKind(k)}
+                className={cn('rounded-xl border p-2.5 text-left', kind === k ? 'border-primary bg-primary-soft' : 'border-border')}
+              >
+                <span className="block text-caption font-semibold text-foreground">{label}</span>
+                <span className="block text-small text-text-muted">{sub}</span>
+              </button>
+            ))}
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="pk-name">Name</Label>
             <Input id="pk-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Starter" />
@@ -288,10 +332,17 @@ function PackDialog({ pack, prices, onClose }: { pack: Pack | null; prices: { ut
               <Label htmlFor="pk-price">Shop pays (₹)</Label>
               <Input id="pk-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} placeholder="249" />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pk-credit">Balance given (₹)</Label>
-              <Input id="pk-credit" inputMode="decimal" value={credit} onChange={(e) => setCredit(e.target.value.replace(/[^\d.]/g, ''))} placeholder={price || '260'} />
-            </div>
+            {kind === 'utility' ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="pk-credits">Utility credits</Label>
+                <Input id="pk-credits" inputMode="numeric" value={credits} onChange={(e) => setCredits(e.target.value.replace(/\D/g, ''))} placeholder="800" />
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="pk-credit">Balance given (₹)</Label>
+                <Input id="pk-credit" inputMode="decimal" value={credit} onChange={(e) => setCredit(e.target.value.replace(/[^\d.]/g, ''))} placeholder={price || '260'} />
+              </div>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pk-tag">Tag (optional)</Label>
@@ -301,13 +352,23 @@ function PackDialog({ pack, prices, onClose }: { pack: Pack | null; prices: { ut
             On sale
             <Switch checked={active} onCheckedChange={setActive} />
           </label>
-          {c > 0 && (
+          {kind === 'utility' && Number(credits) > 0 && Number(price) > 0 && (
+            <p className="rounded-xl bg-surface-muted px-3 py-2 text-small text-text-secondary">
+              Shop sees: {Number(credits).toLocaleString('en-IN')} bills / next-visit messages · {rs(Math.round((Number(price) / Number(credits)) * 1000) / 1000)} a message
+            </p>
+          )}
+          {kind === 'balance' && c > 0 && (
             <p className="rounded-xl bg-surface-muted px-3 py-2 text-small text-text-secondary">
               Shop sees: ≈ {prices.utility > 0 ? Math.floor(c / prices.utility).toLocaleString('en-IN') : '—'} bills or{' '}
               {prices.marketing > 0 ? Math.floor(c / prices.marketing).toLocaleString('en-IN') : '—'} offers
             </p>
           )}
-          <Button className="w-full" disabled={!name.trim() || !(Number(price) >= 1)} isLoading={save.isPending} onClick={() => save.mutate()}>
+          <Button
+            className="w-full"
+            disabled={!name.trim() || !(Number(price) >= 1) || (kind === 'utility' && !(Number(credits) >= 1))}
+            isLoading={save.isPending}
+            onClick={() => save.mutate()}
+          >
             {pack ? 'Save pack' : 'Add pack'}
           </Button>
         </div>
@@ -351,6 +412,7 @@ export function ShopBalancesTab() {
               <tr className="border-b border-border">
                 <th className="py-2 pr-3 font-medium">Shop</th>
                 <th className="py-2 pr-3 text-right font-medium">Balance</th>
+                <th className="py-2 pr-3 text-right font-medium">Credits</th>
                 <th className="py-2 pr-3 text-right font-medium">This month</th>
                 <th className="py-2 pr-3 text-right font-medium">Recharged</th>
                 <th className="py-2 font-medium" />
@@ -364,6 +426,7 @@ export function ShopBalancesTab() {
                     <p className="text-small text-text-muted">{[s.city, s.slug].filter(Boolean).join(' · ')}</p>
                   </td>
                   <td className={cn('py-2 pr-3 text-right font-bold', s.balance > 0 ? 'text-success' : 'text-text-muted')}>{rs(s.balance)}</td>
+                  <td className={cn('py-2 pr-3 text-right font-bold', s.credits > 0 ? 'text-success' : 'text-text-muted')}>{s.credits.toLocaleString('en-IN')}</td>
                   <td className="py-2 pr-3 text-right text-text-secondary">
                     {s.monthMessages} msgs · {rs(s.monthSpent)}
                   </td>
@@ -405,14 +468,16 @@ function ShopSheet({ shop, onClose }: { shop: ShopRow; onClose: () => void }) {
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [take, setTake] = useState(false)
+  const [unit, setUnit] = useState<'inr' | 'credit'>('credit')
   const { data, isLoading } = useQuery({
     queryKey: ['admin', 'whatsapp', 'shop', shop.id],
     queryFn: () => apiClient.get<ShopDetail>(`admin/whatsapp/shops/${shop.id}`),
   })
   const credit = useMutation({
-    mutationFn: () => apiClient.post<{ balance: number }>(`admin/whatsapp/shops/${shop.id}/credit`, { amount: (take ? -1 : 1) * Number(amount), note: note.trim() || null }),
+    mutationFn: () =>
+      apiClient.post<{ balance: number; credits: number }>(`admin/whatsapp/shops/${shop.id}/credit`, { unit, amount: (take ? -1 : 1) * Number(amount), note: note.trim() || null }),
     onSuccess: (r) => {
-      toast.success(`Balance is now ${rs(r.balance)}`)
+      toast.success(unit === 'credit' ? `Credits are now ${r.credits.toLocaleString('en-IN')}` : `Balance is now ${rs(r.balance)}`)
       setAmount('')
       setNote('')
       void qc.invalidateQueries({ queryKey: ['admin', 'whatsapp'] })
@@ -425,11 +490,21 @@ function ShopSheet({ shop, onClose }: { shop: ShopRow; onClose: () => void }) {
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-md">
         <div className="border-b border-border px-5 py-4 pr-12">
           <SheetTitle className="text-body font-bold">{shop.name}</SheetTitle>
-          <p className="text-caption text-text-secondary">WhatsApp balance {rs(data?.balance ?? shop.balance)}</p>
+          <p className="text-caption text-text-secondary">
+            WhatsApp balance {rs(data?.balance ?? shop.balance)} · {(data?.credits ?? shop.credits).toLocaleString('en-IN')} utility credits
+          </p>
         </div>
         <div className="space-y-5 px-5 py-5">
           <div className="space-y-2 rounded-2xl border border-border p-3">
-            <p className="text-caption font-semibold text-foreground">{take ? 'Take back balance' : 'Give balance'}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-caption font-semibold text-foreground">
+                {take ? 'Take back' : 'Give'} {unit === 'credit' ? 'utility credits' : 'balance'}
+              </p>
+              <select value={unit} onChange={(e) => setUnit(e.target.value as 'inr' | 'credit')} className="h-8 rounded-lg border border-border bg-surface px-2 text-small" aria-label="Give what">
+                <option value="credit">Credits</option>
+                <option value="inr">Balance ₹</option>
+              </select>
+            </div>
             <div className="flex gap-2">
               <Input className="w-32" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="50" aria-label="Amount" />
               <Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Note (e.g. free start)" aria-label="Note" />
@@ -439,7 +514,7 @@ function ShopSheet({ shop, onClose }: { shop: ShopRow; onClose: () => void }) {
                 <Switch checked={take} onCheckedChange={setTake} /> Take back
               </label>
               <Button size="sm" disabled={!(Number(amount) > 0)} isLoading={credit.isPending} onClick={() => credit.mutate()}>
-                {take ? 'Take back' : 'Give'} {Number(amount) > 0 ? rs(Number(amount)) : ''}
+                {take ? 'Take back' : 'Give'} {Number(amount) > 0 ? (unit === 'credit' ? `${Number(amount)} credits` : rs(Number(amount))) : ''}
               </Button>
             </div>
           </div>
@@ -467,8 +542,8 @@ function ShopSheet({ shop, onClose }: { shop: ShopRow; onClose: () => void }) {
                       </span>
                       <span className={cn('shrink-0 text-right font-bold', e.amount >= 0 ? 'text-success' : 'text-foreground')}>
                         {e.amount >= 0 ? '+' : '−'}
-                        {rs(Math.abs(e.amount))}
-                        <span className="block text-[11px] font-normal text-text-muted">{rs(e.balanceAfter)}</span>
+                        {e.unit === 'credit' ? `${Math.abs(e.amount)} cr` : rs(Math.abs(e.amount))}
+                        <span className="block text-[11px] font-normal text-text-muted">{e.unit === 'credit' ? `${e.balanceAfter} credits` : rs(e.balanceAfter)}</span>
                       </span>
                     </li>
                   ))}

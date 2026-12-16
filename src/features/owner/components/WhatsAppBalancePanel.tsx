@@ -22,7 +22,7 @@ export function WhatsAppBalancePanel({ wallet }: { wallet: WhatsAppWallet }) {
   const qc = useQueryClient()
   const [buying, setBuying] = useState<string | null>(null)
   const [testing, setTesting] = useState(false)
-  const low = wallet.shopPays && wallet.balance < wallet.prices.utility * 20
+  const low = wallet.shopPays && wallet.credits < 20 && wallet.balance < wallet.prices.utility * 20
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: WALLET_KEY })
@@ -36,8 +36,9 @@ export function WhatsAppBalancePanel({ wallet }: { wallet: WhatsAppWallet }) {
       const session = await apiClient.post<RechargeSession>('business/whatsapp/wallet/checkout', { packId: pack.id })
       const res = await payWithRazorpay(session)
       if (!res) return
-      const out = await apiClient.post<{ credited: number; balance: number }>('business/whatsapp/wallet/verify', verifyBody(res))
-      toast.success(`${rupees(out.credited || pack.credit)} added`, `WhatsApp balance is now ${rupees(out.balance)}`)
+      const out = await apiClient.post<{ credited: number; balance: number; creditsAdded?: number; credits?: number }>('business/whatsapp/wallet/verify', verifyBody(res))
+      if (pack.kind === 'utility') toast.success(`${(out.creditsAdded || pack.credits || 0).toLocaleString('en-IN')} credits added`, `You now have ${(out.credits ?? 0).toLocaleString('en-IN')} WhatsApp credits`)
+      else toast.success(`${rupees(out.credited || pack.credit)} added`, `WhatsApp balance is now ${rupees(out.balance)}`)
       refresh()
     } catch (err) {
       toast.error(errorText(err))
@@ -67,9 +68,14 @@ export function WhatsAppBalancePanel({ wallet }: { wallet: WhatsAppWallet }) {
           <p className="flex items-center gap-2 text-caption font-semibold text-white/85">
             <Wallet className="size-4" aria-hidden /> WhatsApp balance
           </p>
-          <p className="mt-1 text-[2.5rem] font-extrabold leading-none tracking-tight">{rupees(wallet.balance)}</p>
+          <div className="mt-1 flex flex-wrap items-end gap-x-6 gap-y-2">
+            <p className="text-[2.5rem] font-extrabold leading-none tracking-tight">{rupees(wallet.balance)}</p>
+            <p className="pb-1 text-title font-extrabold leading-none">
+              {wallet.credits.toLocaleString('en-IN')} <span className="text-caption font-semibold text-white/85">utility credits</span>
+            </p>
+          </div>
           <p className="mt-2 text-caption text-white/90">
-            ≈ {wallet.messagesLeft.utility.toLocaleString('en-IN')} bills on WhatsApp · or {wallet.messagesLeft.marketing.toLocaleString('en-IN')} offers
+            You can send <b>{wallet.messagesLeft.utility.toLocaleString('en-IN')}</b> automatic bill / next-visit messages · or {wallet.messagesLeft.marketing.toLocaleString('en-IN')} offers
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button size="sm" className="bg-white text-[#128C7E] hover:bg-white/90" leftIcon={<BadgeIndianRupee className="size-4" />} onClick={() => document.getElementById('wa-packs')?.scrollIntoView({ behavior: 'smooth' })}>
@@ -91,7 +97,7 @@ export function WhatsAppBalancePanel({ wallet }: { wallet: WhatsAppWallet }) {
         {low && (
           <p className="flex items-start gap-2 bg-warning-soft px-5 py-2.5 text-caption font-medium text-foreground">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-            {wallet.balance < wallet.prices.utility ? 'Balance is empty — bills will not go on WhatsApp until you recharge.' : 'Balance is running low. Recharge so bills keep going.'}
+            {wallet.messagesLeft.utility < 1 ? 'No credits and no balance — bills and next-visit messages will not go on WhatsApp until you recharge.' : 'Credits are running low. Recharge so bills keep going.'}
           </p>
         )}
         {!wallet.active && (
@@ -105,13 +111,13 @@ export function WhatsAppBalancePanel({ wallet }: { wallet: WhatsAppWallet }) {
         <div className="grid gap-2 sm:grid-cols-2">
           <PriceTile
             icon={<MessageCircle className="size-5 text-[#25D366]" aria-hidden />}
-            title="Bill on WhatsApp"
-            sub="Payment request with Pay now, or the paid bill"
+            title="Bill / next-visit message"
+            sub={`1 credit each, or ${rupees(wallet.prices.utility)} from the balance when credits run out`}
             price={wallet.prices.utility}
           />
           <PriceTile icon={<Gift className="size-5 text-secondary" aria-hidden />} title="Offer" sub="Your offer to customers who agreed" price={wallet.prices.marketing} />
         </div>
-        <p className="text-small text-text-muted">Taken from your balance only when a message goes. If WhatsApp can’t deliver it, the money comes back.</p>
+        <p className="text-small text-text-muted">Taken only when a message goes. If WhatsApp can’t deliver it, the credit or money comes back.</p>
       </Card>
 
       {/* Packs */}
@@ -124,18 +130,37 @@ export function WhatsAppBalancePanel({ wallet }: { wallet: WhatsAppWallet }) {
             {wallet.packs.map((p) => (
               <Card key={p.id} padding="md" className={cn('relative flex flex-col gap-3', p.tag && 'border-[#25D366] ring-1 ring-[#25D366]')}>
                 {p.tag && <Badge tone="success" className="absolute right-3 top-3">{p.tag}</Badge>}
-                <div>
-                  <p className="text-caption font-semibold text-text-secondary">{p.name}</p>
-                  <p className="text-title font-extrabold text-foreground">{rupees(p.credit)}</p>
-                  <p className="text-small text-text-muted">
-                    balance for {rupees(p.price)}
-                    {p.bonus > 0 && <span className="font-semibold text-success"> · {rupees(p.bonus)} extra</span>}
-                  </p>
-                </div>
-                <ul className="space-y-1 text-small text-text-secondary">
-                  {p.billMessages !== null && <li>≈ {p.billMessages.toLocaleString('en-IN')} bills on WhatsApp</li>}
-                  {p.offerMessages !== null && <li>or ≈ {p.offerMessages.toLocaleString('en-IN')} offers</li>}
-                </ul>
+                {p.kind === 'utility' ? (
+                  <>
+                    <div>
+                      <p className="text-caption font-semibold text-text-secondary">{p.name}</p>
+                      <p className="text-title font-extrabold text-foreground">{(p.credits ?? 0).toLocaleString('en-IN')} credits</p>
+                      <p className="text-small text-text-muted">
+                        for {rupees(p.price)}
+                        {p.perMessage !== null && <span> · {rupees(p.perMessage)} a message</span>}
+                      </p>
+                    </div>
+                    <ul className="space-y-1 text-small text-text-secondary">
+                      <li>{(p.credits ?? 0).toLocaleString('en-IN')} bills / next-visit messages</li>
+                      <li>Utility messages only (not offers)</li>
+                    </ul>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <p className="text-caption font-semibold text-text-secondary">{p.name}</p>
+                      <p className="text-title font-extrabold text-foreground">{rupees(p.credit)}</p>
+                      <p className="text-small text-text-muted">
+                        balance for {rupees(p.price)}
+                        {p.bonus > 0 && <span className="font-semibold text-success"> · {rupees(p.bonus)} extra</span>}
+                      </p>
+                    </div>
+                    <ul className="space-y-1 text-small text-text-secondary">
+                      {p.billMessages !== null && <li>≈ {p.billMessages.toLocaleString('en-IN')} bills on WhatsApp</li>}
+                      {p.offerMessages !== null && <li>or ≈ {p.offerMessages.toLocaleString('en-IN')} offers</li>}
+                    </ul>
+                  </>
+                )}
                 <Button
                   className="mt-auto w-full"
                   onClick={() => void buy(p)}
@@ -222,9 +247,9 @@ export function WhatsAppBalancePanel({ wallet }: { wallet: WhatsAppWallet }) {
                 <div className="text-right">
                   <p className={cn('text-caption font-bold', e.amount >= 0 ? 'text-success' : 'text-foreground')}>
                     {e.amount >= 0 ? '+' : '−'}
-                    {rupees(Math.abs(e.amount))}
+                    {e.unit === 'credit' ? `${Math.abs(e.amount)} credit${Math.abs(e.amount) === 1 ? '' : 's'}` : rupees(Math.abs(e.amount))}
                   </p>
-                  <p className="text-[11px] text-text-muted">{rupees(e.balanceAfter)}</p>
+                  <p className="text-[11px] text-text-muted">{e.unit === 'credit' ? `${e.balanceAfter} credits left` : rupees(e.balanceAfter)}</p>
                 </div>
               </li>
             ))}

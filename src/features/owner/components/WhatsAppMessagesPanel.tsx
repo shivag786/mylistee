@@ -82,7 +82,7 @@ export function WhatsAppMessagesPanel() {
                     <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-small font-semibold', s.className)}>
                       <Icon className="size-3.5" aria-hidden /> {s.label}
                     </span>
-                    <span className="text-[11px] text-text-muted">{m.charge > 0 ? rupees(m.charge) : m.status === 'failed' ? 'no charge' : ''}</span>
+                    <span className="text-[11px] text-text-muted">{m.charge > 0 ? rupees(m.charge) : (m.credits ?? 0) > 0 ? '1 credit' : m.status === 'failed' ? 'no charge' : ''}</span>
                   </div>
                 </li>
               )
