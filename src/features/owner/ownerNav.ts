@@ -33,6 +33,8 @@ import {
   TriangleAlert,
   Landmark,
   Zap,
+  EyeOff,
+  BadgeIndianRupee,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -98,6 +100,8 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.khata, label: 'Khata (udhaar)', shortLabel: 'Khata', icon: NotebookPen, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.cash, label: 'Cash & day close', shortLabel: 'Cash', icon: Wallet, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.reports, label: 'Reports & history', shortLabel: 'Reports', icon: FileBarChart, module: 'orders', group: 'Orders' },
+  { to: ROUTES.owner.hiddenTransactions, label: 'Hidden transactions', shortLabel: 'Hidden', icon: EyeOff, module: 'orders', group: 'Orders' },
+  { to: ROUTES.owner.listeePay, label: 'Listee Pay', shortLabel: 'Listee Pay', icon: BadgeIndianRupee, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.cakes, label: 'Custom cakes', shortLabel: 'Cakes', icon: CakeSlice, module: 'custom_cakes', group: 'Orders' },
   { to: ROUTES.owner.bookings, label: 'Table bookings', shortLabel: 'Bookings', icon: CalendarCheck, module: 'tables', group: 'Orders' },
   { to: ROUTES.owner.tables, label: 'Order settings', shortLabel: 'Order setup', icon: Armchair, module: 'tables', group: 'Orders' },

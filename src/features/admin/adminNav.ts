@@ -73,6 +73,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { to: ROUTES.admin.orders, label: 'Orders', icon: ShoppingBag, group: 'Sales & money' },
   { to: ROUTES.admin.payments, label: 'Payments', icon: Receipt, group: 'Sales & money' },
   { to: ROUTES.admin.payouts, label: 'Shop payouts', icon: Landmark, group: 'Sales & money' },
+  { to: ROUTES.admin.listeePay, label: 'Listee Pay settlements', icon: BadgeIndianRupee, group: 'Sales & money' },
   { to: ROUTES.admin.aiUsage, label: 'AI usage & packs', icon: Sparkles, group: 'Sales & money' },
   { to: ROUTES.admin.offers, label: 'Offers', icon: Tag, group: 'Marketing' },
   { to: ROUTES.admin.broadcast, label: 'Push notifications', icon: Megaphone, group: 'Marketing' },

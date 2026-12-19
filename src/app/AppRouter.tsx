@@ -117,6 +117,9 @@ const AdminEnquiriesPage = lazyPage(() => import('@/pages/admin/AdminEnquiriesPa
 const AdminPosterPage = lazyPage(() => import('@/pages/admin/AdminPosterPage'), 'AdminPosterPage')
 const AdminWhatsAppPage = lazyPage(() => import('@/pages/admin/AdminWhatsAppPage'), 'AdminWhatsAppPage')
 const AdminPayoutsPage = lazyPage(() => import('@/pages/admin/AdminPayoutsPage'), 'AdminPayoutsPage')
+const AdminListeePayPage = lazyPage(() => import('@/pages/admin/AdminListeePayPage'), 'AdminListeePayPage')
+const ListeePayPage = lazyPage(() => import('@/pages/owner/ListeePayPage'), 'ListeePayPage')
+const HiddenTransactionsPage = lazyPage(() => import('@/pages/owner/ReportsPage'), 'HiddenTransactionsPage')
 const OwnerPayoutsPage = lazyPage(() => import('@/pages/owner/OwnerPayoutsPage'), 'OwnerPayoutsPage')
 
 // Legal pages. Lazy like everything else, but reachable signed-out: payment
@@ -353,6 +356,8 @@ export function AppRouter() {
             <Route path={ROUTES.owner.khata} element={<OwnerModuleGuard module="orders"><KhataPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.cash} element={<OwnerModuleGuard module="orders"><CashDrawerPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.reports} element={<OwnerModuleGuard module="orders"><ReportsPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.hiddenTransactions} element={<OwnerModuleGuard module="orders"><HiddenTransactionsPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.listeePay} element={<OwnerModuleGuard module="orders"><ListeePayPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.alerts} element={<AlertsPage />} />
             <Route path={ROUTES.owner.bookings} element={<OwnerModuleGuard module="tables"><OwnerBookingsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.cakes} element={<OwnerModuleGuard module="custom_cakes"><OwnerCakesPage /></OwnerModuleGuard>} />
@@ -425,6 +430,7 @@ export function AppRouter() {
             <Route path={ROUTES.admin.whatsapp} element={<AdminWhatsAppPage />} />
             <Route path={ROUTES.admin.whatsappTab()} element={<AdminWhatsAppPage />} />
             <Route path={ROUTES.admin.payouts} element={<AdminPayoutsPage />} />
+            <Route path={ROUTES.admin.listeePay} element={<AdminListeePayPage />} />
             <Route path={ROUTES.admin.subscriptions} element={<AdminSubscriptionsPage />} />
             <Route path={ROUTES.admin.vendorHealth} element={<AdminVendorHealthPage />} />
             <Route path={ROUTES.admin.qrScans} element={<AdminQrScansPage />} />

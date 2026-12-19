@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowDownLeft, ArrowUpRight, Ban, CalendarDays, Download, FileSpreadsheet, FileText, NotebookPen, ReceiptText, Wallet } from 'lucide-react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { ArrowDownLeft, ArrowUpRight, Ban, CalendarDays, Download, Eye, EyeOff, FileSpreadsheet, FileText, NotebookPen, ReceiptText, Wallet } from 'lucide-react'
+import { ROUTES } from '@/constants/routes'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +20,8 @@ type Method = '' | 'cash' | 'upi' | 'card' | 'credit' | 'app' | 'online'
 
 interface Row {
   id: string
+  /** What to hide: the whole bill ("order:…"), a cash entry or a khata payment. */
+  hideId: string
   orderId: string | null
   at: string
   date: string
@@ -83,6 +87,8 @@ interface History {
   summary: Summary
   days: Day[]
   staff: { id: string; name: string }[]
+  /** Entries this shop has hidden, all dates. */
+  hiddenTotal?: number
   rows: Row[]
   meta: { page: number; perPage: number; total: number; lastPage: number }
 }
@@ -156,13 +162,24 @@ const KIND_STYLE: Record<Row['kind'], { cls: string; icon: typeof ReceiptText }>
   cancelled: { cls: 'bg-slate-100 text-slate-600 ring-slate-200', icon: Ban },
 }
 
+/** Hidden transactions: what the shop hid from its reports, to show again. */
+export function HiddenTransactionsPage() {
+  return <ReportsPage hidden />
+}
+
 /**
  * Reports & history: every money entry for any days, with filters (cash in,
  * cash out, way of paying, staff), a day-by-day report with the cash count,
  * and the same as a PDF or Excel file.
+ *
+ * Entries can be hidden — one by one or ticked together. Hidden ones leave
+ * the list, the totals and the files, and wait in Hidden transactions
+ * (`hidden`), from where they can be shown again.
  */
-export function ReportsPage() {
-  usePageTitle('Reports & history')
+export function ReportsPage({ hidden = false }: { hidden?: boolean } = {}) {
+  usePageTitle(hidden ? 'Hidden transactions' : 'Reports & history')
+  const qc = useQueryClient()
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   const [preset, setPreset] = useState<Preset>('today')
   const [custom, setCustom] = useState<[string, string] | null>(null)
   const [kind, setKind] = useState<Kind>('all')
@@ -179,7 +196,7 @@ export function ReportsPage() {
     return range(preset, today)
   }, [preset, custom, today])
 
-  const params = { from, to, kind, method: method || undefined, staff: staff || undefined }
+  const params = { from, to, kind, method: method || undefined, staff: staff || undefined, hidden: hidden ? '1' : undefined }
   const history = useQuery({
     queryKey: ['owner', 'reports', 'history', params, page],
     queryFn: async () => {
@@ -213,10 +230,22 @@ export function ReportsPage() {
     onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
   })
 
+  // Hide (or, in the hidden list, show again) the ticked entries.
+  const hideMut = useMutation({
+    mutationFn: (ids: string[]) => apiClient.post<{ changed: number }>('business/reports/hide', { ids, hide: !hidden }),
+    onSuccess: (_, ids) => {
+      toast.success(hidden ? `${ids.length === 1 ? 'Entry' : `${ids.length} entries`} back in reports` : `${ids.length === 1 ? 'Entry' : `${ids.length} entries`} hidden`, hidden ? undefined : 'See them in Hidden transactions.')
+      setPicked(new Set())
+      void qc.invalidateQueries({ queryKey: ['owner', 'reports'] })
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+  })
+
   function pick<T>(set: (v: T) => void) {
     return (v: T) => {
       set(v)
       setPage(1)
+      setPicked(new Set())
     }
   }
 
@@ -238,13 +267,35 @@ export function ReportsPage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-title font-bold text-foreground">Reports & history</h1>
+          <h1 className="flex items-center gap-2 text-title font-bold text-foreground">
+            {hidden && <EyeOff className="size-6 text-text-muted" aria-hidden />}
+            {hidden ? 'Hidden transactions' : 'Reports & history'}
+          </h1>
+          {hidden && (
+            <p className="text-caption text-text-secondary">
+              These are left out of Reports, totals, PDF and Excel. Tick and press “Show again” to bring them back.
+            </p>
+          )}
           <p className="text-caption text-text-secondary">
             {period}
             {history.isFetching && <Spinner size={12} className="ml-2 inline-block" label="Updating" />}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {h.full && !hidden && (
+            <Link
+              to={ROUTES.owner.hiddenTransactions}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-caption font-semibold text-text-secondary hover:bg-surface-muted"
+            >
+              <EyeOff className="size-4" aria-hidden /> Hidden{h.hiddenTotal ? ` (${h.hiddenTotal})` : ''}
+            </Link>
+          )}
+          {hidden && (
+            <Link to={ROUTES.owner.reports} className="inline-flex h-9 items-center rounded-xl border border-border px-3 text-caption font-semibold text-text-secondary hover:bg-surface-muted">
+              ← Reports & history
+            </Link>
+          )}
+          {!hidden && (<>
           <Button
             variant="outline"
             size="sm"
@@ -263,6 +314,7 @@ export function ReportsPage() {
           >
             Excel
           </Button>
+          </>)}
         </div>
       </header>
 
@@ -343,6 +395,7 @@ export function ReportsPage() {
         </div>
       </Card>
 
+      {!hidden && (<>
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {h.full && s.sales != null && <Stat label="Sales" value={money(s.sales)} hint={`${s.orders} bills · avg ${money(s.averageBill)}`} strong />}
         {h.full && s.byMethod && (
@@ -383,31 +436,101 @@ export function ReportsPage() {
         ))}
       </div>
 
-      {view === 'transactions' ? <Transactions h={h} page={page} setPage={setPage} /> : <Daily h={h} />}
+      </>)}
 
-      <p className="flex items-center gap-1.5 text-small text-text-muted">
-        <Download className="size-3.5" aria-hidden /> PDF and Excel follow the dates and filters above. A khata sale and a cancelled bill are not
-        money in.
-      </p>
+      {view === 'transactions' || hidden ? (
+        <Transactions
+          h={h}
+          page={page}
+          setPage={(p) => {
+            setPage(p)
+            setPicked(new Set())
+          }}
+          // Only someone who may see the reports can hide.
+          select={h.full ? { picked, setPicked, hidden, busy: hideMut.isPending, run: (ids) => hideMut.mutate(ids) } : undefined}
+        />
+      ) : (
+        <Daily h={h} />
+      )}
+
+      {!hidden && (
+        <p className="flex items-center gap-1.5 text-small text-text-muted">
+          <Download className="size-3.5" aria-hidden /> PDF and Excel follow the dates and filters above. Hidden entries are never in them. A khata
+          sale and a cancelled bill are not money in.
+        </p>
+      )}
     </div>
   )
 }
 
-function Transactions({ h, page, setPage }: { h: History; page: number; setPage: (p: number) => void }) {
+interface Selection {
+  picked: Set<string>
+  setPicked: (s: Set<string>) => void
+  /** In the hidden list: the action shows entries again. */
+  hidden: boolean
+  busy: boolean
+  run: (ids: string[]) => void
+}
+
+function Transactions({ h, page, setPage, select }: { h: History; page: number; setPage: (p: number) => void; select?: Selection }) {
   const f = h.summary.filtered
   if (h.rows.length === 0) {
     return (
       <Card padding="lg" className="text-center text-caption text-text-secondary">
-        Nothing for these dates and filters.
+        {select?.hidden ? 'Nothing hidden for these dates.' : 'Nothing for these dates and filters.'}
       </Card>
     )
   }
+  const pageIds = [...new Set(h.rows.map((r) => r.hideId))]
+  const allOn = !!select && pageIds.length > 0 && pageIds.every((id) => select.picked.has(id))
+  const toggle = (id: string) => {
+    if (!select) return
+    const next = new Set(select.picked)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    select.setPicked(next)
+  }
+  const ActionIcon = select?.hidden ? Eye : EyeOff
+  const actionLabel = select?.hidden ? 'Show again' : 'Hide'
   return (
     <Card padding="none" className="overflow-hidden">
+      {select && select.picked.size > 0 && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-border bg-slate-900 px-3 py-2 text-white">
+          <span className="text-caption font-bold">{select.picked.size} selected</span>
+          <button type="button" onClick={() => select.setPicked(new Set())} className="text-small text-white/70 underline">
+            Clear
+          </button>
+          <Button
+            size="sm"
+            className="ml-auto"
+            variant={select.hidden ? 'primary' : 'outline'}
+            isLoading={select.busy}
+            leftIcon={<ActionIcon className="size-4" />}
+            onClick={() => select.run([...select.picked])}
+          >
+            {select.hidden ? 'Show again' : 'Hide selected'}
+          </Button>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-caption">
           <thead className="bg-surface-muted text-left text-small font-bold uppercase tracking-wide text-text-muted">
             <tr>
+              {select && (
+                <th className="w-10 px-3 py-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={allOn}
+                    aria-label="Select all on this page"
+                    onChange={() => {
+                      const next = new Set(select.picked)
+                      pageIds.forEach((id) => (allOn ? next.delete(id) : next.add(id)))
+                      select.setPicked(next)
+                    }}
+                  />
+                </th>
+              )}
               <th className="px-3 py-2">Time</th>
               <th className="px-3 py-2">Type</th>
               <th className="px-3 py-2">Bill / entry</th>
@@ -415,6 +538,7 @@ function Transactions({ h, page, setPage }: { h: History; page: number; setPage:
               <th className="px-3 py-2 text-right">Money in</th>
               <th className="px-3 py-2 text-right">Money out</th>
               <th className="px-3 py-2">Staff</th>
+              {select && <th className="px-3 py-2" />}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -422,7 +546,18 @@ function Transactions({ h, page, setPage }: { h: History; page: number; setPage:
               const style = KIND_STYLE[r.kind]
               const Icon = style.icon
               return (
-                <tr key={r.id} className={cn(r.kind === 'cancelled' && 'text-text-muted')}>
+                <tr key={r.id} className={cn(r.kind === 'cancelled' && 'text-text-muted', select?.picked.has(r.hideId) && 'bg-primary/5')}>
+                  {select && (
+                    <td className="px-3 py-2">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={select.picked.has(r.hideId)}
+                        aria-label={`Select ${r.title}`}
+                        onChange={() => toggle(r.hideId)}
+                      />
+                    </td>
+                  )}
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{r.time}</td>
                   <td className="px-3 py-2">
                     <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-small font-bold ring-1', style.cls)}>
@@ -442,18 +577,32 @@ function Transactions({ h, page, setPage }: { h: History; page: number; setPage:
                     {r.out > 0 ? money(r.out) : r.in <= 0 ? <span className="font-normal text-text-muted">{money(r.amount)}</span> : ''}
                   </td>
                   <td className="px-3 py-2 text-text-secondary">{r.by ?? '—'}</td>
+                  {select && (
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        disabled={select.busy}
+                        onClick={() => select.run([r.hideId])}
+                        title={select.hidden ? 'Bring back into reports' : 'Hide from reports, totals, PDF and Excel'}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-small font-semibold text-text-secondary hover:bg-surface-muted hover:text-foreground disabled:opacity-50"
+                      >
+                        <ActionIcon className="size-3.5" aria-hidden /> {actionLabel}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               )
             })}
           </tbody>
           <tfoot className="bg-surface-muted font-bold">
             <tr>
-              <td className="px-3 py-2" colSpan={4}>
+              <td className="px-3 py-2" colSpan={select ? 5 : 4}>
                 Total · {f.count} entries
               </td>
               <td className="px-3 py-2 text-right tabular-nums text-emerald-700">{money(f.in)}</td>
               <td className="px-3 py-2 text-right tabular-nums text-rose-700">{money(f.out)}</td>
               <td />
+              {select && <td />}
             </tr>
           </tfoot>
         </table>

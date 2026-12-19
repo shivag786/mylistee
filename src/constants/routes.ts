@@ -79,6 +79,10 @@ export const ROUTES = {
     /** Cash drawer, cash in/out and day close. */
     cash: '/business/cash',
     reports: '/business/reports',
+    /** Entries hidden from Reports & history, to show again. */
+    hiddenTransactions: '/business/hidden-transactions',
+    /** Listee Pay: online payments from customers and their settlement. */
+    listeePay: '/business/listee-pay',
     /** Owner alerts (discounts, cancellations, cash short…). */
     alerts: '/business/alerts',
     tables: '/business/tables',
@@ -146,6 +150,8 @@ export const ROUTES = {
     whatsappTab: (tab = ':tab') => `/admin/whatsapp/${tab}`,
     /** Shop payouts (Razorpay Route). */
     payouts: '/admin/payouts',
+    /** Listee Pay settlements: mark shops' online money as sent to their bank. */
+    listeePay: '/admin/listee-pay',
     cms: '/admin/cms',
     fraud: '/admin/fraud',
     auditLogs: '/admin/audit-logs',
