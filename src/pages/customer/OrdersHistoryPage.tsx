@@ -39,13 +39,9 @@ export function OrdersHistoryPage() {
   const navigate = useNavigate()
   const { data, isLoading, isError, refetch } = useCustomerOrders()
   const [range, setRange] = useState<Range>('all')
-  // In store mode only this shop's orders show — never another shop's name.
+  // Inside a shop, "See the menu" leads back to it.
   const store = useStoreScope()
-
-  const mine = useMemo(
-    () => (store ? (data ?? []).filter((o) => o.businessSlug === store.slug) : (data ?? [])),
-    [data, store],
-  )
+  const mine = useMemo(() => data ?? [], [data])
 
   // Newest first, then optional "today" filter.
   const orders = useMemo(() => {

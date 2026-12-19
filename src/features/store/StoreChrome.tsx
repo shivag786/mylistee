@@ -1,18 +1,24 @@
 import { Link, NavLink } from 'react-router-dom'
-import { UtensilsCrossed, ReceiptIndianRupee, User, Store } from 'lucide-react'
-import { TabBar, type TabBarItem } from '@/components/navigation/TabBar'
+import { Bell, Store } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { Avatar } from '@/components/ui/avatar'
+import { IconButton } from '@/components/ui/icon-button'
 import { useAuth } from '@/features/auth/hooks/useAuth'
+import { useUnreadCount } from '@/features/notifications/hooks/useNotifications'
+import { useCustomerHomePath } from '@/features/landing/homeEntry'
+import { customerTabs } from '@/components/navigation/customerTabs'
 import { cn } from '@/utils/cn'
 import type { StoreScope } from './storeScope'
 
 /**
- * Header for store mode: the shop's own logo and name where the Listee logo,
- * location, coins and notifications usually sit — nothing that leads elsewhere.
+ * Header while the customer is inside a shop — the same whether they came from
+ * listee.org or the shop's own link: the shop's logo and name, notifications,
+ * account. The bottom tabs (Menu · Orders · Wallet · Explore more) do the rest.
  */
 export function StoreAppBar({ scope }: { scope: StoreScope }) {
   const { user } = useAuth()
+  const { data: unread = 0 } = useUnreadCount()
+  const homePath = useCustomerHomePath()
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-header/95 backdrop-blur">
@@ -27,50 +33,40 @@ export function StoreAppBar({ scope }: { scope: StoreScope }) {
           </span>
           <span className="truncate text-body-lg font-bold text-foreground">{scope.name}</span>
         </Link>
-        <div className="flex shrink-0 items-center gap-3">
-          <StoreDesktopLinks scope={scope} />
-          <Link to={ROUTES.profile} aria-label="Your account" className="shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Laptops: the bottom tabs are phone-only, so the same four sit here. */}
+          <nav aria-label="Shop" className="hidden items-center gap-1 lg:flex">
+            {customerTabs(scope, homePath).map(({ to, label, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  cn(
+                    'rounded-full px-4 py-2 text-caption font-semibold transition-colors',
+                    isActive ? 'bg-primary-soft text-primary' : 'text-text-secondary hover:bg-surface-muted hover:text-foreground',
+                  )
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+          <IconButton aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'} asChild className="relative">
+            <Link to={ROUTES.notifications}>
+              <Bell aria-hidden />
+              {unread > 0 && (
+                <span className="absolute right-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground ring-2 ring-header">
+                  {unread > 9 ? '9+' : unread}
+                </span>
+              )}
+            </Link>
+          </IconButton>
+          <Link to={ROUTES.more} aria-label="Explore more" className="shrink-0">
             <Avatar name={user?.name ?? 'Guest'} src={user?.photoUrl} size="md" />
           </Link>
         </div>
       </div>
     </header>
-  )
-}
-
-/** Bottom tabs for store mode: this shop's menu, the customer's orders here, their account. */
-export function StoreBottomNav({ scope }: { scope: StoreScope }) {
-  const tabs: TabBarItem[] = [
-    { to: ROUTES.businessProfile(scope.slug), label: 'Menu', icon: UtensilsCrossed },
-    { to: ROUTES.orders, label: 'My orders', icon: ReceiptIndianRupee },
-    { to: ROUTES.profile, label: 'Account', icon: User },
-  ]
-
-  return <TabBar items={tabs} label="Shop" id="store-tab" />
-}
-
-/** Desktop links in the store header — the bottom tabs are phone-only. */
-function StoreDesktopLinks({ scope }: { scope: StoreScope }) {
-  const links = [
-    { to: ROUTES.businessProfile(scope.slug), label: 'Menu' },
-    { to: ROUTES.orders, label: 'My orders' },
-  ]
-  return (
-    <nav aria-label="Shop" className="hidden items-center gap-1 lg:flex">
-      {links.map(({ to, label }) => (
-        <NavLink
-          key={to}
-          to={to}
-          className={({ isActive }) =>
-            cn(
-              'rounded-full px-4 py-2 text-caption font-semibold transition-colors',
-              isActive ? 'bg-primary-soft text-primary' : 'text-text-secondary hover:bg-surface-muted hover:text-foreground',
-            )
-          }
-        >
-          {label}
-        </NavLink>
-      ))}
-    </nav>
   )
 }

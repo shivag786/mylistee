@@ -1,21 +1,21 @@
-import { Home, MapPin, Wallet, ReceiptIndianRupee, User, Tag } from 'lucide-react'
+import { Home, Wallet, ReceiptIndianRupee, UtensilsCrossed, LayoutGrid } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
+import type { StoreScope } from '@/features/store/storeScope'
 import type { TabBarItem } from './TabBar'
 
-// Customer navigation — capped at 5 tabs on the phone (document/phase/05 §Navigation).
-export const CUSTOMER_TABS: TabBarItem[] = [
-  { to: ROUTES.home, label: 'Home', icon: Home, end: true },
-  { to: ROUTES.nearby, label: 'Nearby', icon: MapPin },
-  { to: ROUTES.orders, label: 'Orders', icon: ReceiptIndianRupee },
-  { to: ROUTES.wallet, label: 'Wallet', icon: Wallet },
-  { to: ROUTES.profile, label: 'Profile', icon: User },
-]
-
-/** Desktop header links: the phone tabs plus Deals, minus Profile (that's the avatar). */
-export const CUSTOMER_DESKTOP_TABS: TabBarItem[] = [
-  CUSTOMER_TABS[0],
-  CUSTOMER_TABS[1],
-  { to: ROUTES.deals, label: 'Deals', icon: Tag },
-  CUSTOMER_TABS[2],
-  CUSTOMER_TABS[3],
-]
+/**
+ * The one customer menu — the same four tabs whether the customer came from
+ * listee.org or a shop's own link. Only the first tab changes: inside a shop it
+ * is that shop's Menu, outside it is Home. Everything else (nearby, favourites,
+ * deals, account, help) lives under Explore more.
+ */
+export function customerTabs(shop: StoreScope | null, homePath: string): TabBarItem[] {
+  return [
+    shop
+      ? { to: ROUTES.businessProfile(shop.slug), label: 'Menu', icon: UtensilsCrossed }
+      : { to: homePath, label: 'Home', icon: Home, end: true },
+    { to: ROUTES.orders, label: 'Orders', icon: ReceiptIndianRupee, also: [ROUTES.cakeOrders, ROUTES.bookings] },
+    { to: ROUTES.wallet, label: 'Wallet', icon: Wallet },
+    { to: ROUTES.more, label: 'Explore more', icon: LayoutGrid, also: [ROUTES.profile, ROUTES.favorites, ROUTES.notifications] },
+  ]
+}

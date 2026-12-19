@@ -1,11 +1,12 @@
-import { ROUTES } from '@/constants/routes'
 import { useCustomerHomePath } from '@/features/landing/homeEntry'
+import { useStoreScope } from '@/features/store/storeScope'
 import { TabBar } from './TabBar'
-import { CUSTOMER_TABS } from './customerTabs'
+import { customerTabs } from './customerTabs'
 
+/** Menu/Home · Orders · Wallet · Explore more — see customerTabs. */
 export function BottomNav() {
   // While `/` is the landing page, "Home" means the shop feed at /explore.
   const homePath = useCustomerHomePath()
-  const items = CUSTOMER_TABS.map((t) => (t.to === ROUTES.home ? { ...t, to: homePath } : t))
-  return <TabBar items={items} label="Primary" id="customer-tab" />
+  const shop = useStoreScope()
+  return <TabBar items={customerTabs(shop, homePath)} label="Primary" id="customer-tab" />
 }

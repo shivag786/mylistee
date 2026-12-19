@@ -82,7 +82,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
   if (!order) return null
 
   const activeTables = (tables ?? []).filter((t) => t.status === 'active')
-  const currentTableId = activeTables.find((t) => t.label === order.tableLabel)?.id ?? null
+  const currentTableId = activeTables.find((t) => t.label === (order.tableBase ?? order.tableLabel))?.id ?? null
   const pickedTable = table === undefined ? currentTableId : table
 
   const lines = order.items.filter((i) => i.id !== undefined)

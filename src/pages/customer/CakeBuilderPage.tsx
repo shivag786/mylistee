@@ -202,9 +202,10 @@ export function CakeBuilderPage() {
             photos: designId === 'own' ? photos : [],
             printPhoto: isPhotoStyle ? (printPhoto[0] ?? null) : null,
           }),
-    onSuccess: (o) => {
+    onSuccess: () => {
       toast.success('Cake order sent! The shop will reply soon.')
-      navigate(ROUTES.cakeOrder(o.id), { replace: true })
+      // Straight to the Cakes tab of Orders, where this order now sits on top.
+      navigate(ROUTES.cakeOrders, { replace: true })
     },
     onError: (e) =>
       toast.error(e instanceof ApiError ? e.message : 'Could not send. Please try again.'),

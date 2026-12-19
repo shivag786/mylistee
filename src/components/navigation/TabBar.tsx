@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/utils/cn'
@@ -9,6 +9,8 @@ export interface TabBarItem {
   icon: LucideIcon
   /** Match the route exactly (the home tab would otherwise match everything). */
   end?: boolean
+  /** Other path prefixes that light this tab too (Orders → cake orders, bookings). */
+  also?: string[]
 }
 
 /**
@@ -19,6 +21,7 @@ export interface TabBarItem {
  */
 export function TabBar({ items, label, id }: { items: TabBarItem[]; label: string; id: string }) {
   const reduce = useReducedMotion()
+  const { pathname } = useLocation()
   const spring = reduce ? { duration: 0 } : { type: 'spring' as const, stiffness: 500, damping: 38 }
 
   return (
@@ -27,19 +30,24 @@ export function TabBar({ items, label, id }: { items: TabBarItem[]; label: strin
       className="sticky bottom-0 z-40 border-t border-border/60 bg-nav/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-16px_rgba(16,24,40,0.25)] backdrop-blur-xl lg:hidden"
     >
       <ul className="mx-auto flex h-16 max-w-xl items-stretch px-1.5">
-        {items.map(({ to, label: text, icon: Icon, end }) => (
+        {items.map(({ to, label: text, icon: Icon, end, also }) => {
+          const lit = also?.some((p) => pathname.startsWith(p)) ?? false
+          return (
           <li key={to} className="min-w-0 flex-1">
             <NavLink
               to={to}
               end={end}
-              className={({ isActive }) =>
-                cn(
+              className={({ isActive: exact }) => {
+                const isActive = exact || lit
+                return cn(
                   'relative flex h-full flex-col items-center justify-center gap-0.5 transition-colors duration-150',
                   isActive ? 'text-nav-active' : 'text-text-muted active:text-text-secondary',
                 )
-              }
+              }}
             >
-              {({ isActive }) => (
+              {({ isActive: exact }) => {
+                const isActive = exact || lit
+                return (
                 <>
                   {isActive && (
                     <motion.span
@@ -73,10 +81,12 @@ export function TabBar({ items, label, id }: { items: TabBarItem[]; label: strin
                     {text}
                   </span>
                 </>
-              )}
+                )
+              }}
             </NavLink>
           </li>
-        ))}
+          )
+        })}
       </ul>
     </nav>
   )

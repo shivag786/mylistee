@@ -1,0 +1,1384 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  ArrowLeft,
+  Banknote,
+  ChefHat,
+  ChevronDown,
+  Clock,
+  Keyboard,
+  Minus,
+  Plus,
+  ReceiptText,
+  Smartphone,
+  Split,
+  Ticket,
+  Trash2,
+  User,
+  UtensilsCrossed,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/feedback/Spinner'
+import { usePageTitle } from '@/hooks/usePageTitle'
+import { useProductCategories, useProducts } from '@/features/owner/hooks/useProducts'
+import { useCombos } from '@/features/owner/hooks/useCombos'
+import { useOrderStatus, useOwnerOrders } from '@/features/owner/hooks/useOrders'
+import type { Product } from '@/features/owner/productTypes'
+import type { Order, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
+import { PaymentDialog } from '@/features/pos/PaymentDialog'
+import { OptionsDialog } from '@/features/pos/OptionsDialog'
+import type { PickedLine } from '@/features/pos/MenuPicker'
+import { score, splitQty } from '@/features/pos/menuSearch'
+import { loadPrinter } from '@/features/pos/printing'
+import { usePrintOrder } from '@/features/pos/usePrintOrder'
+import { FinalBillButton } from '@/features/owner/components/FinalBillButton'
+import { apiClient } from '@/services/apiClient'
+import { toast } from '@/utils/toast'
+import { cn } from '@/utils/cn'
+import { ApiError } from '@/types/api'
+import { MESSAGES } from '@/constants/messages'
+
+/* ------------------------------------------------------------------ types */
+
+interface Line extends PickedLine {
+  key: string
+}
+
+interface QuoteCoupon {
+  code: string
+  title: string | null
+  label: string
+  personal: boolean
+  minBill: number | null
+  minBillMet: boolean
+  saves: number
+}
+
+interface Quote {
+  subtotal: number
+  billDiscount: number
+  couponDiscount: number
+  couponError: string | null
+  deliveryFee: number
+  total: number
+  coupons: QuoteCoupon[]
+  customer: { name: string } | null
+}
+
+interface TableBill {
+  id: string
+  token: string
+  bill: string | null
+  amount: number
+  since: string | null
+}
+
+interface LiveTable {
+  id: string
+  label: string
+  capacity: number | null
+  sortOrder: number
+  status: 'active' | 'inactive'
+  areaId: string | null
+  live: {
+    state: 'free' | 'busy' | 'booked' | 'off'
+    token?: string
+    amount?: number
+    name?: string
+    guests?: number
+    time?: string
+    since?: string
+    bills?: TableBill[]
+    nextBill?: string
+  }
+}
+
+interface LiveTables {
+  areas: { id: string; name: string; kind: string }[]
+  tables: LiveTable[]
+}
+
+/** Where this order goes: a new bill on a table (T5-B), more on a running one, or no table. */
+interface Target {
+  tableId: string | null
+  /** "T5-B", or null without a table. */
+  name: string | null
+  /** Adding to this running bill instead of opening a new one. */
+  addTo: TableBill | null
+}
+
+/* ---------------------------------------------------------------- helpers */
+
+const SERVICE_LABELS: Record<string, string> = { dine_in: 'Dine-in', pickup: 'Pickup', takeaway: 'Takeaway', delivery: 'Delivery' }
+const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+const mobileOk = (s: string) => /^[6-9]\d{9}$/.test(s)
+const QUICK_DISCOUNTS = [
+  { type: 'percent', value: 5 },
+  { type: 'percent', value: 10 },
+  { type: 'amount', value: 20 },
+  { type: 'amount', value: 50 },
+] as const
+
+function fail(err: unknown) {
+  toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : MESSAGES.errors.generic)
+}
+
+function minutesSince(iso?: string | null): string | null {
+  if (!iso) return null
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`
+}
+
+function clock(hhmm?: string): string {
+  if (!hhmm) return ''
+  const [h, m] = hhmm.split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
+}
+
+const byLabel = (a: LiveTable, b: LiveTable) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label, undefined, { numeric: true })
+
+/** "5", "t5", "T-5" all find table "T5". */
+function findTable(tables: LiveTable[], typed: string): LiveTable | undefined {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const q = norm(typed)
+  if (!q) return undefined
+  return (
+    tables.find((t) => norm(t.label) === q) ??
+    tables.find((t) => norm(t.label).replace(/^[a-z]+/, '') === q.replace(/^[a-z]+/, '')) ??
+    tables.find((t) => norm(t.label).startsWith(q))
+  )
+}
+
+const apiLine = (l: Line) => ({ type: l.type, id: l.id, quantity: l.quantity, variant: l.variant, addons: l.addons?.length ? l.addons : undefined })
+
+/* ------------------------------------------------------------------- page */
+
+/**
+ * Quick order — the counter flow tablets and laptops are used to: pick the
+ * table from big boxes (green free, red busy, amber booked), type the dish and
+ * quantity, then the mobile (n/10) and name, and send. A table already eating
+ * gets a second bill with its own letter (T5-B), or more on its running bill.
+ * Pickup takes its discount here; dine-in gives it at the end, in Final bill.
+ */
+export function QuickOrderPage() {
+  usePageTitle('Quick order')
+  const qc = useQueryClient()
+  const print = usePrintOrder()
+  const setStatus = useOrderStatus()
+  const { data: products = [], isLoading } = useProducts()
+  const { data: combos = [] } = useCombos()
+  const { data: categories } = useProductCategories()
+  const { data: activeOrders } = useOwnerOrders('active')
+  const { data: service } = useQuery({
+    queryKey: ['pos-service-settings'],
+    queryFn: () =>
+      apiClient
+        .get<{ modes?: string[]; defaultMode?: string }>('business/service-settings')
+        .catch(() => ({ modes: ['pickup'], defaultMode: 'pickup' })),
+  })
+  const modes = useMemo(() => (service?.modes?.length ? service.modes : ['pickup']), [service])
+  const { data: liveTables } = useQuery({
+    queryKey: ['pos-tables-live'],
+    queryFn: () => apiClient.get<LiveTables>('business/tables/live'),
+    enabled: modes.includes('dine_in'),
+    refetchInterval: 15_000,
+  })
+  const tables = useMemo(
+    () => (liveTables?.tables ?? []).filter((t) => t.status === 'active' && t.live.state !== 'off').sort(byLabel),
+    [liveTables],
+  )
+  const hasTables = modes.includes('dine_in') && tables.length > 0
+
+  const [mode, setMode] = useState<string>('pickup')
+  const modeChosen = useRef(false)
+  useEffect(() => {
+    if (modeChosen.current && modes.includes(mode)) return
+    // Shops with tables start on the table board; others on their default.
+    const preferred = modes.includes('dine_in') && tables.length > 0 ? 'dine_in' : service?.defaultMode
+    setMode(preferred && modes.includes(preferred) ? preferred : modes[0])
+  }, [modes, mode, tables.length, service?.defaultMode])
+
+  const [target, setTarget] = useState<Target | null>(null)
+  const [choosing, setChoosing] = useState<LiveTable | null>(null)
+  const [cart, setCart] = useState<Line[]>([])
+  const [phone, setPhone] = useState('')
+  const [name, setName] = useState('')
+  const [note, setNote] = useState('')
+  const [address, setAddress] = useState('')
+  const [coupon, setCoupon] = useState<string | null>(null)
+  const [couponsOpen, setCouponsOpen] = useState(false)
+  const [discType, setDiscType] = useState<'percent' | 'amount'>('percent')
+  const [discValue, setDiscValue] = useState('')
+  const [quote, setQuote] = useState<Quote | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [payOpen, setPayOpen] = useState(false)
+  const [picking, setPicking] = useState<{ product: Product; quantity: number; variant?: string } | null>(null)
+  const [collecting, setCollecting] = useState<Order | null>(null)
+
+  const isDineIn = mode === 'dine_in'
+  // Dine-in with tables: the board first, then the items.
+  const onBoard = isDineIn && hasTables && target === null
+  const addingToRunning = !!target?.addTo
+
+  const tableRef = useRef<HTMLInputElement>(null)
+  const itemRef = useRef<HTMLInputElement>(null)
+  const qtyRef = useRef<HTMLInputElement>(null)
+  const phoneRef = useRef<HTMLInputElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const discRef = useRef<HTMLInputElement>(null)
+  const saveRef = useRef<HTMLButtonElement>(null)
+  const focus = (r: RefObject<HTMLElement | null>) => setTimeout(() => r.current?.focus(), 0)
+
+  useEffect(() => {
+    if (onBoard) focus(tableRef)
+    else focus(itemRef)
+  }, [onBoard, mode])
+
+  /* ----- price from the server (coupons, shop discount, delivery) ----- */
+  const seq = useRef(0)
+  const cartKey = JSON.stringify(cart.map((l) => [l.key, l.quantity]))
+  useEffect(() => {
+    if (cart.length === 0 || addingToRunning) {
+      seq.current++
+      setQuote(null)
+      return
+    }
+    const n = ++seq.current
+    const t = setTimeout(() => {
+      apiClient
+        .post<Quote>('business/orders/quote', {
+          items: cart.map(apiLine),
+          serviceType: mode,
+          customerPhone: mobileOk(phone) ? phone : undefined,
+          couponCode: coupon ?? undefined,
+        })
+        .then((data) => {
+          if (n !== seq.current) return
+          if (data.couponError && coupon) {
+            toast.error(data.couponError)
+            setCoupon(null)
+          }
+          setQuote(data)
+          if (data.customer?.name && !name) setName(data.customer.name)
+        })
+        .catch(() => n === seq.current && setQuote(null))
+    }, 300)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartKey, mode, phone, coupon, addingToRunning])
+
+  const localTotal = cart.reduce((s, l) => s + l.unitPrice * l.quantity, 0)
+  const count = cart.reduce((s, l) => s + l.quantity, 0)
+  const subtotal = quote?.subtotal ?? localTotal
+  const afterOffers = subtotal - (quote?.billDiscount ?? 0) - (quote?.couponDiscount ?? 0)
+  const discNum = Number(discValue) || 0
+  const discBad = discType === 'percent' && discNum > 100
+  // Pickup takes the shop's discount here; dine-in at the end (Final bill).
+  const discAmount = isDineIn || discBad ? 0 : Math.round(Math.min(afterOffers, discType === 'percent' ? (afterOffers * discNum) / 100 : discNum) * 100) / 100
+  const total = Math.max(0, (quote?.total ?? localTotal) - discAmount)
+
+  /* ----------------------------- cart ----------------------------- */
+  function add(line: PickedLine) {
+    const key = [line.type, line.id, line.variant ?? '', [...(line.addons ?? [])].sort().join(',')].join('|')
+    setCart((c) => {
+      const found = c.find((l) => l.key === key)
+      if (found) return c.map((l) => (l.key === key ? { ...l, quantity: Math.min(99, l.quantity + line.quantity) } : l))
+      return [...c, { ...line, key }]
+    })
+  }
+  const change = (key: string, by: number) =>
+    setCart((c) => c.flatMap((l) => (l.key !== key ? [l] : l.quantity + by > 0 ? [{ ...l, quantity: l.quantity + by }] : [])))
+  const setQty = (key: string, q: number) => setCart((c) => c.map((l) => (l.key === key ? { ...l, quantity: Math.max(1, Math.min(99, q)) } : l)))
+
+  function resetBill() {
+    setCart([])
+    setPhone('')
+    setName('')
+    setNote('')
+    setAddress('')
+    setCoupon(null)
+    setCouponsOpen(false)
+    setDiscValue('')
+    setQuote(null)
+    setTarget(null)
+    setChoosing(null)
+  }
+
+  function pickMode(m: string) {
+    modeChosen.current = true
+    setMode(m)
+    setTarget(null)
+    setChoosing(null)
+  }
+
+  /* ----------------------------- table ----------------------------- */
+  function openTable(t: LiveTable) {
+    const bills = t.live.bills ?? []
+    if (t.live.state === 'busy' && bills.length > 0) {
+      setChoosing(t)
+      return
+    }
+    setTarget({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'A'}`, addTo: null })
+  }
+
+  /* ----------------------------- save ----------------------------- */
+  async function save(paid: PaymentMethodKey | null, payment?: PaymentInput) {
+    if (!cart.length || saving) return
+    const mobile = payment?.customerPhone || phone
+    if (mobile && !mobileOk(mobile)) {
+      toast.error('Mobile needs all 10 digits — or leave it empty.')
+      focus(phoneRef)
+      return
+    }
+    if (mode === 'delivery' && !address.trim()) return toast.error('Add the delivery address.')
+    if (discBad) return toast.error('A percent discount can be up to 100.')
+    setSaving(true)
+    try {
+      let order: Order
+      if (target?.addTo) {
+        // More for a running bill: the kitchen gets only what is new.
+        order = await apiClient.patch<Order>(`business/orders/${target.addTo.id}`, {
+          add: cart.map(apiLine),
+          ...(mobileOk(phone) ? { customerPhone: phone } : {}),
+          ...(name.trim() ? { customerName: name.trim() } : {}),
+        })
+        toast.success(`Added to ${order.tableLabel ?? `#${order.token}`} · sent to the kitchen`)
+        if (loadPrinter().kot) await print(order, 'kot-added')
+      } else {
+        order = await apiClient.post<Order>('business/orders', {
+          items: cart.map(apiLine),
+          serviceType: mode,
+          table: isDineIn && target?.tableId ? target.tableId : undefined,
+          customerPhone: mobile || undefined,
+          customerName: name.trim() || payment?.customerName || undefined,
+          couponCode: coupon ?? undefined,
+          note: note.trim() || undefined,
+          serviceAddress: mode === 'delivery' ? address.trim() : undefined,
+          discount: !isDineIn && discNum > 0 ? { type: discType, value: discNum } : undefined,
+          paid: paid ?? payment?.paid ?? undefined,
+          payments: payment?.payments,
+        })
+        const where = order.tableLabel ? `Table ${order.tableLabel}` : `#${order.token}`
+        toast.success(paid || payment ? `${where} · paid` : isDineIn ? `${where} · sent to the kitchen` : `${where} saved · pay later`)
+        const printer = loadPrinter()
+        if (isDineIn && !paid && !payment) {
+          if (printer.kot) await print(order, 'kot')
+        } else if (paid || payment || printer.autoPrint) {
+          await print(order, printer.kot ? 'both' : 'bill')
+        }
+      }
+      setPayOpen(false)
+      resetBill()
+      void qc.invalidateQueries({ queryKey: ['owner'] })
+      void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+    } catch (err) {
+      fail(err)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /* --------------------------- keyboard --------------------------- */
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e: KeyboardEvent) => {
+    if (document.querySelector('[role="dialog"]')) return
+    const go = (fn: () => void) => {
+      e.preventDefault()
+      fn()
+    }
+    if (e.key === 'F6' && modes.length > 1) return go(() => pickMode(modes[(modes.indexOf(mode) + 1) % modes.length]))
+    if (e.key === 'F2') return go(() => (onBoard ? tableRef : itemRef).current?.focus())
+    if (e.key === 'F4' && !onBoard) return go(() => phoneRef.current?.focus())
+    if (e.key === 'Escape' && choosing) return go(() => setChoosing(null))
+    if (onBoard || !cart.length || saving) return
+    if (e.key === 'F9' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) return go(() => void save(isDineIn || addingToRunning ? null : 'cod'))
+    if (isDineIn || addingToRunning) return
+    if (e.key === 'F10') return go(() => void save('upi'))
+    if (e.key === 'F8') return go(() => setPayOpen(true))
+    if (e.key === 'F7') return go(() => void save(null))
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const coupons = quote?.coupons ?? []
+  const runningOrder = target?.addTo ? activeOrders?.find((o) => o.id === target.addTo?.id) : undefined
+
+  /* ------------------------------ view ------------------------------ */
+  return (
+    <div className="space-y-4 pb-24 lg:pb-4">
+      <header className="flex flex-wrap items-center gap-3">
+        <div className="min-w-[12rem] flex-1">
+          <h1 className="text-title font-bold text-foreground">Quick order</h1>
+          <p className="text-caption text-text-secondary">
+            {onBoard ? 'Pick a table — type its number and press Enter, or tap it.' : 'Type the dish → Enter → quantity → Enter. Empty Enter goes to the mobile.'}
+          </p>
+        </div>
+        {modes.length > 1 && (
+          <div role="tablist" aria-label="Service" className="inline-flex rounded-2xl bg-surface-muted p-1">
+            {modes.map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={mode === m}
+                onClick={() => pickMode(m)}
+                className={cn(
+                  'rounded-xl px-4 py-2 text-caption font-bold transition',
+                  mode === m ? 'bg-surface text-primary shadow-sm' : 'text-text-secondary hover:text-foreground',
+                )}
+              >
+                {SERVICE_LABELS[m] ?? m}
+              </button>
+            ))}
+            <span className="hidden items-center px-2 text-[11px] font-bold text-text-muted lg:inline-flex">F6</span>
+          </div>
+        )}
+      </header>
+
+      {isLoading ? (
+        <div className="flex justify-center py-16">
+          <Spinner size={28} label="Loading the menu" />
+        </div>
+      ) : onBoard ? (
+        <TableBoard
+          tables={tables}
+          areas={liveTables?.areas ?? []}
+          inputRef={tableRef}
+          onOpen={openTable}
+          onNoTable={() => setTarget({ tableId: null, name: null, addTo: null })}
+        />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[1fr_360px] 2xl:grid-cols-[1fr_400px]">
+          {/* ------------- left: who, items, customer ------------- */}
+          <div className="min-w-0 space-y-4">
+            {isDineIn && hasTables && (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3">
+                <button
+                  type="button"
+                  onClick={() => setTarget(null)}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-caption font-semibold text-text-secondary hover:bg-surface-muted"
+                >
+                  <ArrowLeft className="size-4" aria-hidden /> Tables
+                </button>
+                <span
+                  className={cn(
+                    'rounded-xl px-3 py-1.5 text-body font-extrabold',
+                    target?.addTo ? 'bg-rose-100 text-rose-700' : target?.name ? 'bg-emerald-100 text-emerald-700' : 'bg-surface-muted text-foreground',
+                  )}
+                >
+                  {target?.name ?? 'No table'}
+                </span>
+                <span className="text-caption text-text-secondary">
+                  {target?.addTo
+                    ? `Adding to the running bill #${target.addTo.token} (${money(target.addTo.amount)})`
+                    : target?.name
+                      ? 'New bill on this table'
+                      : 'Dine-in without a table'}
+                </span>
+              </div>
+            )}
+
+            <ItemEntry
+              products={products}
+              combos={combos}
+              categoryOrder={categories?.map((c) => c.name) ?? []}
+              itemRef={itemRef}
+              qtyRef={qtyRef}
+              onAdd={add}
+              onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
+              onDone={() => focus(phoneRef)}
+              onBack={() => {
+                if (!cart.length && isDineIn && hasTables) setTarget(null)
+              }}
+            />
+
+            <BillLines cart={cart} onChange={change} onSetQty={setQty} />
+
+            {/* Customer: mobile (n/10) → name. Both optional. */}
+            <section className="grid gap-3 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="qo-phone" className="flex items-center justify-between text-caption font-bold text-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Smartphone className="size-4 text-primary" aria-hidden /> Mobile <span className="font-normal text-text-secondary">(optional)</span>
+                  </span>
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums',
+                      phone.length === 0 ? 'bg-surface-muted text-text-muted' : mobileOk(phone) ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700',
+                    )}
+                    aria-live="polite"
+                  >
+                    {phone.length}/10
+                  </span>
+                </label>
+                <Input
+                  id="qo-phone"
+                  ref={phoneRef}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={phone}
+                  placeholder="10-digit mobile"
+                  className={cn('h-12 text-body-lg font-semibold tracking-wider', phone.length === 10 && !mobileOk(phone) && 'border-destructive')}
+                  aria-invalid={phone.length > 0 && !mobileOk(phone)}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+                      e.preventDefault()
+                      nameRef.current?.focus()
+                    }
+                  }}
+                />
+                <p className={cn('text-small', phone.length === 10 && !mobileOk(phone) ? 'text-destructive' : 'text-text-muted')}>
+                  {phone.length === 10 && !mobileOk(phone)
+                    ? 'An Indian mobile starts with 6, 7, 8 or 9.'
+                    : quote?.customer
+                      ? `✓ Listee customer · ${quote.customer.name}`
+                      : 'Tab or Enter → name'}
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="qo-name" className="inline-flex items-center gap-1.5 text-caption font-bold text-foreground">
+                  <User className="size-4 text-primary" aria-hidden /> Name <span className="font-normal text-text-secondary">(optional)</span>
+                </label>
+                <Input
+                  id="qo-name"
+                  ref={nameRef}
+                  value={name}
+                  maxLength={80}
+                  placeholder="Customer name"
+                  className="h-12 text-body-lg"
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+                      e.preventDefault()
+                      ;(!isDineIn && !addingToRunning ? discRef : saveRef).current?.focus()
+                    }
+                  }}
+                />
+              </div>
+              {!addingToRunning && (
+                <>
+                  {mode === 'delivery' && (
+                    <Input className="sm:col-span-2" value={address} placeholder="Delivery address *" onChange={(e) => setAddress(e.target.value)} />
+                  )}
+                  <Input className="sm:col-span-2" value={note} maxLength={300} placeholder="Note for the kitchen (optional)" onChange={(e) => setNote(e.target.value)} />
+                </>
+              )}
+            </section>
+          </div>
+
+          {/* ------------- right: total and send ------------- */}
+          <aside className="space-y-3 lg:sticky lg:top-4 lg:self-start">
+            <div className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-soft">
+              <div className="flex items-center justify-between">
+                <p className="text-body font-bold text-foreground">
+                  {count} {count === 1 ? 'item' : 'items'}
+                </p>
+                {target?.name && <span className="text-caption font-extrabold text-primary">Table {target.name}</span>}
+                {!isDineIn && <span className="text-caption font-bold text-text-secondary">{SERVICE_LABELS[mode] ?? mode}</span>}
+              </div>
+
+              {/* Coupons: closed by default, never applied on their own. */}
+              {!addingToRunning && coupons.length > 0 && (
+                <div className="rounded-xl border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setCouponsOpen((o) => !o)}
+                    aria-expanded={couponsOpen}
+                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-caption font-bold"
+                  >
+                    <Ticket className="size-4 text-primary" aria-hidden />
+                    <span className="flex-1">
+                      {coupon ? `Coupon ${coupon} applied` : `Coupons (${coupons.length})`}
+                      <span className="ml-1 font-normal text-text-muted">optional</span>
+                    </span>
+                    <ChevronDown className={cn('size-4 text-text-muted transition', couponsOpen && 'rotate-180')} aria-hidden />
+                  </button>
+                  {couponsOpen && (
+                    <div className="space-y-1.5 border-t border-border p-2">
+                      {coupons.map((c) => (
+                        <div key={c.code} className={cn('flex items-center gap-2 rounded-lg p-2', coupon === c.code ? 'bg-success-soft' : 'bg-surface-muted/60')}>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-caption font-bold">{c.code}{c.personal ? ' · earned' : ''}</p>
+                            <p className="truncate text-small text-text-secondary">
+                              {c.minBillMet ? `Saves ${money(c.saves)}` : `Needs a bill of ${money(c.minBill ?? 0)}`}
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant={coupon === c.code ? 'ghost' : 'outline'}
+                            disabled={!c.minBillMet && coupon !== c.code}
+                            onClick={() => setCoupon(coupon === c.code ? null : c.code)}
+                          >
+                            {coupon === c.code ? 'Remove' : 'Apply'}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Discount: pickup here; dine-in at the end, in Final bill. */}
+              {!addingToRunning &&
+                (isDineIn ? (
+                  <p className="rounded-xl bg-surface-muted px-3 py-2 text-small text-text-secondary">
+                    Discount for a table is given at the end, in <span className="font-bold text-foreground">Final bill</span>.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="text-caption font-bold">
+                      Discount <span className="font-normal text-text-muted">(optional)</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="inline-flex rounded-lg border border-border p-0.5">
+                        {(['percent', 'amount'] as const).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setDiscType(t)}
+                            aria-pressed={discType === t}
+                            className={cn('rounded-md px-2.5 py-1 text-caption font-bold', discType === t ? 'bg-primary text-primary-foreground' : 'text-text-secondary')}
+                          >
+                            {t === 'percent' ? '%' : '₹'}
+                          </button>
+                        ))}
+                      </div>
+                      <Input
+                        ref={discRef}
+                        className="h-9 w-20"
+                        inputMode="decimal"
+                        value={discValue}
+                        placeholder="0"
+                        aria-label={discType === 'percent' ? 'Discount percent' : 'Discount amount'}
+                        aria-invalid={discBad}
+                        onChange={(e) => setDiscValue(e.target.value.replace(/[^\d.]/g, ''))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+                            e.preventDefault()
+                            saveRef.current?.focus()
+                          }
+                        }}
+                      />
+                      {QUICK_DISCOUNTS.map((d) => (
+                        <button
+                          key={`${d.type}${d.value}`}
+                          type="button"
+                          onClick={() => {
+                            setDiscType(d.type)
+                            setDiscValue(String(d.value))
+                          }}
+                          className="rounded-full border border-border px-2 py-0.5 text-small font-semibold text-text-secondary hover:border-primary hover:text-primary"
+                        >
+                          {d.type === 'percent' ? `${d.value}%` : `₹${d.value}`}
+                        </button>
+                      ))}
+                    </div>
+                    {discBad && <p className="text-small text-destructive">A percent discount can be up to 100.</p>}
+                  </div>
+                ))}
+
+              <div className="space-y-0.5 border-t border-border pt-2 text-caption">
+                <Row label="Items" value={money(subtotal)} />
+                {!!quote?.billDiscount && <Row label="Shop offer" value={`− ${money(quote.billDiscount)}`} green />}
+                {!!quote?.couponDiscount && <Row label={`Coupon ${coupon ?? ''}`} value={`− ${money(quote.couponDiscount)}`} green />}
+                {discAmount > 0 && <Row label={`Discount${discType === 'percent' ? ` ${discNum}%` : ''}`} value={`− ${money(discAmount)}`} green />}
+                {!!quote?.deliveryFee && <Row label="Delivery" value={money(quote.deliveryFee)} />}
+                <div className="flex items-baseline justify-between pt-1.5 text-foreground">
+                  <span className="text-body font-bold">{addingToRunning ? 'Adding' : 'Total'}</span>
+                  <span className="text-display font-extrabold">{money(total)}</span>
+                </div>
+              </div>
+
+              {isDineIn || addingToRunning ? (
+                <div className="space-y-2">
+                  <Button
+                    ref={saveRef}
+                    className="h-14 w-full text-body-lg"
+                    disabled={!cart.length}
+                    isLoading={saving}
+                    onClick={() => void save(null)}
+                    leftIcon={<ChefHat className="size-5" />}
+                  >
+                    {addingToRunning ? `Add to ${target?.name ?? 'bill'} · KOT` : 'Send to kitchen'} <Kbd>F9</Kbd>
+                  </Button>
+                  {runningOrder && (
+                    <FinalBillButton order={runningOrder} className="w-full" onCollect={() => setCollecting(runningOrder)} />
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button ref={saveRef} className="h-14" disabled={!cart.length} isLoading={saving} onClick={() => void save('cod')} leftIcon={<Banknote className="size-5" />}>
+                      Cash <Kbd>F9</Kbd>
+                    </Button>
+                    <Button className="h-14" disabled={!cart.length} isLoading={saving} onClick={() => void save('upi')} leftIcon={<Smartphone className="size-5" />}>
+                      UPI <Kbd>F10</Kbd>
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button variant="outline" size="sm" disabled={!cart.length || saving} onClick={() => setPayOpen(true)} leftIcon={<Split className="size-4" />}>
+                      Card / split <Kbd muted>F8</Kbd>
+                    </Button>
+                    <Button variant="ghost" size="sm" disabled={!cart.length || saving} onClick={() => void save(null)}>
+                      Pay later <Kbd muted>F7</Kbd>
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <KeysHint dineIn={isDineIn || addingToRunning} />
+          </aside>
+        </div>
+      )}
+
+      {/* A busy table: more on a running bill, or a new lettered bill. */}
+      {choosing && (
+        <BusyTableChoice
+          table={choosing}
+          orders={activeOrders ?? []}
+          onClose={() => setChoosing(null)}
+          onAddTo={(b) => {
+            setTarget({ tableId: choosing.id, name: `${choosing.label}${b.bill ? `-${b.bill}` : ''}`, addTo: b })
+            setChoosing(null)
+          }}
+          onNew={() => {
+            setTarget({ tableId: choosing.id, name: `${choosing.label}-${choosing.live.nextBill ?? 'B'}`, addTo: null })
+            setChoosing(null)
+          }}
+          onCollect={(o) => {
+            setChoosing(null)
+            setCollecting(o)
+          }}
+        />
+      )}
+
+      <PaymentDialog
+        open={payOpen}
+        amount={total}
+        busy={saving}
+        printable
+        phone={phone}
+        name={name}
+        onClose={() => setPayOpen(false)}
+        onConfirm={(payment) => void save(null, payment)}
+      />
+      <PaymentDialog
+        open={!!collecting}
+        amount={collecting ? (collecting.amountDue ?? collecting.total) : 0}
+        busy={setStatus.isPending}
+        printable
+        phone={collecting?.deliveryPhone}
+        name={collecting?.customerName}
+        billRef={collecting?.invoiceNo ?? collecting?.token}
+        onClose={() => setCollecting(null)}
+        onConfirm={(payment, andPrint) => {
+          const o = collecting
+          if (!o) return
+          setStatus.mutate(
+            { id: o.id, status: 'paid', payment },
+            {
+              onSuccess: (paidOrder) => {
+                toast.success(`${o.tableLabel ? `Table ${o.tableLabel}` : `#${o.token}`} paid`)
+                setCollecting(null)
+                if (target?.addTo?.id === o.id) resetBill()
+                void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+                if (andPrint) void print(paidOrder, 'bill')
+              },
+              onError: fail,
+            },
+          )
+        }}
+      />
+      <OptionsDialog
+        product={picking?.product ?? null}
+        quantity={picking?.quantity}
+        variant={picking?.variant}
+        onClose={() => {
+          setPicking(null)
+          focus(itemRef)
+        }}
+        onAdd={(line) => {
+          add(line)
+          setPicking(null)
+          focus(itemRef)
+        }}
+      />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------- table board */
+
+const STATE_STYLE = {
+  free: 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:border-emerald-500 hover:bg-emerald-100',
+  busy: 'border-rose-300 bg-rose-50 text-rose-900 hover:border-rose-500 hover:bg-rose-100',
+  booked: 'border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-500 hover:bg-amber-100',
+} as const
+
+function TableBoard({
+  tables,
+  areas,
+  inputRef,
+  onOpen,
+  onNoTable,
+}: {
+  tables: LiveTable[]
+  areas: { id: string; name: string }[]
+  inputRef: RefObject<HTMLInputElement | null>
+  onOpen: (t: LiveTable) => void
+  onNoTable: () => void
+}) {
+  const [typed, setTyped] = useState('')
+  const [area, setArea] = useState<string>('all')
+  const areaName = new Map(areas.map((a) => [a.id, a.name]))
+  const usedAreas = [...new Set(tables.map((t) => (t.areaId && areaName.get(t.areaId)) || 'Other'))]
+  const shown = area === 'all' ? tables : tables.filter((t) => ((t.areaId && areaName.get(t.areaId)) || 'Other') === area)
+  const match = findTable(tables, typed)
+  const counts = {
+    free: tables.filter((t) => t.live.state === 'free').length,
+    busy: tables.filter((t) => t.live.state === 'busy').length,
+    booked: tables.filter((t) => t.live.state === 'booked').length,
+  }
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-full max-w-xs">
+          <Input
+            ref={inputRef}
+            value={typed}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="Table number, then Enter"
+            className="h-14 pl-4 text-title font-bold"
+            aria-label="Table number"
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                if (match) {
+                  setTyped('')
+                  onOpen(match)
+                } else if (typed.trim()) toast.error(`No table “${typed.trim()}”`)
+              }
+            }}
+          />
+          {typed && (
+            <span className={cn('absolute right-3 top-1/2 -translate-y-1/2 text-caption font-bold', match ? 'text-emerald-600' : 'text-destructive')}>
+              {match ? `→ ${match.label}` : 'not found'}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-caption font-semibold">
+          <Legend tone="bg-emerald-500" label={`${counts.free} free`} />
+          <Legend tone="bg-rose-500" label={`${counts.busy} busy`} />
+          {counts.booked > 0 && <Legend tone="bg-amber-500" label={`${counts.booked} booked`} />}
+        </div>
+        <Button variant="outline" className="ml-auto" onClick={onNoTable} leftIcon={<UtensilsCrossed className="size-4" />}>
+          Without table
+        </Button>
+      </div>
+
+      {usedAreas.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          {['all', ...usedAreas].map((a) => (
+            <button
+              key={a}
+              type="button"
+              onClick={() => setArea(a)}
+              className={cn('rounded-full border px-3.5 py-1.5 text-caption font-bold', area === a ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-text-secondary')}
+            >
+              {a === 'all' ? 'All areas' : a}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
+        {shown.map((t) => {
+          const state = t.live.state === 'off' ? 'free' : t.live.state
+          const bills = t.live.bills ?? []
+          const isMatch = match?.id === t.id
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => onOpen(t)}
+              className={cn(
+                'relative flex min-h-32 flex-col items-start justify-between rounded-2xl border-2 p-3 text-left transition',
+                STATE_STYLE[state],
+                isMatch && 'ring-4 ring-primary/40',
+              )}
+            >
+              <span className="flex w-full items-start justify-between gap-1">
+                <span className="text-[1.75rem] font-black leading-none">{t.label}</span>
+                {t.capacity ? <span className="rounded-full bg-white/70 px-1.5 py-0.5 text-[11px] font-bold">{t.capacity} seats</span> : null}
+              </span>
+              {state === 'busy' ? (
+                <span className="w-full space-y-0.5">
+                  {bills.length > 0 ? (
+                    bills.slice(0, 3).map((b) => (
+                      <span key={b.id} className="flex items-center justify-between text-caption font-bold">
+                        <span>{b.bill ? `${t.label}-${b.bill}` : `#${b.token}`}</span>
+                        <span>{money(b.amount)}</span>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-caption font-bold">{t.live.name ? `Seated · ${t.live.name}` : 'Seated'}</span>
+                  )}
+                  {t.live.since && (
+                    <span className="flex items-center gap-1 text-[11px] font-semibold opacity-75">
+                      <Clock className="size-3" aria-hidden /> {minutesSince(t.live.since)}
+                    </span>
+                  )}
+                </span>
+              ) : state === 'booked' ? (
+                <span className="text-caption font-bold">
+                  Booked {clock(t.live.time)}
+                  {t.live.name && <span className="block truncate text-[11px] font-semibold opacity-75">{t.live.name}</span>}
+                </span>
+              ) : (
+                <span className="text-caption font-bold">Free</span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+function Legend({ tone, label }: { tone: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-muted px-2.5 py-1">
+      <span className={cn('size-2.5 rounded-full', tone)} aria-hidden />
+      {label}
+    </span>
+  )
+}
+
+/* -------------------------------------------------------- busy table choice */
+
+function BusyTableChoice({
+  table,
+  orders,
+  onClose,
+  onAddTo,
+  onNew,
+  onCollect,
+}: {
+  table: LiveTable
+  orders: Order[]
+  onClose: () => void
+  onAddTo: (b: TableBill) => void
+  onNew: () => void
+  onCollect: (o: Order) => void
+}) {
+  const bills = table.live.bills ?? []
+  const next = `${table.label}-${table.live.nextBill ?? 'B'}`
+  const newRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => newRef.current?.focus(), [])
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose} role="presentation">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Table ${table.label} is busy`}
+        className="w-full max-w-lg space-y-4 rounded-3xl bg-surface p-5 shadow-premium"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose()
+          const n = Number(e.key)
+          if (n >= 1 && n <= bills.length) onAddTo(bills[n - 1])
+        }}
+      >
+        <div>
+          <p className="text-title font-extrabold">Table {table.label} is busy</p>
+          <p className="text-caption text-text-secondary">Someone new sitting here? Open their own bill. Same people ordering more? Add to their bill.</p>
+        </div>
+
+        <button
+          ref={newRef}
+          type="button"
+          onClick={onNew}
+          className="flex w-full items-center gap-3 rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 text-left text-emerald-900 outline-none transition hover:bg-emerald-100 focus-visible:ring-4 focus-visible:ring-emerald-300"
+        >
+          <span className="grid size-12 place-items-center rounded-xl bg-emerald-500 text-body-lg font-black text-white">
+            <Plus className="size-6" aria-hidden />
+          </span>
+          <span className="flex-1">
+            <span className="block text-body-lg font-extrabold">New bill · {next}</span>
+            <span className="block text-caption">A separate bill for the new people at this table</span>
+          </span>
+          <span className="hidden text-[11px] font-bold opacity-70 sm:inline">Enter</span>
+        </button>
+
+        <div className="space-y-2">
+          <p className="text-caption font-bold text-text-secondary">Running bills</p>
+          {bills.map((b, i) => {
+            const o = orders.find((x) => x.id === b.id)
+            const label = b.bill ? `${table.label}-${b.bill}` : `#${b.token}`
+            return (
+              <div key={b.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-rose-200 bg-rose-50 p-3">
+                <span className="min-w-[5rem] text-body-lg font-black text-rose-800">{label}</span>
+                <span className="flex-1 text-caption text-rose-900">
+                  {money(b.amount)}
+                  {b.since && <span className="ml-1 opacity-70">· {minutesSince(b.since)}</span>}
+                </span>
+                <Button size="sm" variant="outline" onClick={() => onAddTo(b)} leftIcon={<Plus className="size-4" />}>
+                  Add items <Kbd muted>{i + 1}</Kbd>
+                </Button>
+                {o && <FinalBillButton order={o} onCollect={() => onCollect(o)} />}
+              </div>
+            )
+          })}
+        </div>
+
+        <button type="button" onClick={onClose} className="w-full text-center text-caption font-semibold text-text-secondary hover:text-foreground">
+          Back to tables (Esc)
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/* --------------------------------------------------------------- item entry */
+
+type Suggestion =
+  | { kind: 'product'; key: string; product: Product; section: string; price: number }
+  | { kind: 'combo'; key: string; id: string; name: string; price: number; imageUrl: string | null }
+
+function ItemEntry({
+  products,
+  combos,
+  categoryOrder,
+  itemRef,
+  qtyRef,
+  onAdd,
+  onOptions,
+  onDone,
+  onBack,
+}: {
+  products: Product[]
+  combos: { id: string; name: string; comboPrice: number; imageUrl: string | null; isVisible: boolean; isActiveNow: boolean }[]
+  categoryOrder: string[]
+  itemRef: RefObject<HTMLInputElement | null>
+  qtyRef: RefObject<HTMLInputElement | null>
+  onAdd: (l: PickedLine) => void
+  onOptions: (p: Product, qty: number, variant?: string) => void
+  /** Enter on an empty dish box: on to the customer. */
+  onDone: () => void
+  /** Esc on an empty box. */
+  onBack: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [cursor, setCursor] = useState(0)
+  const [pending, setPending] = useState<Suggestion | null>(null)
+  const [qty, setQty] = useState('1')
+
+  const sellable = useMemo(() => products.filter((p) => p.isVisible && p.inStock), [products])
+  const liveCombos = useMemo(() => combos.filter((c) => c.isVisible && c.isActiveNow), [combos])
+  const { qty: typedQty, text } = splitQty(query)
+  const q = text.trim().toLowerCase()
+
+  const found = useMemo<Suggestion[]>(() => {
+    if (!q) return []
+    const order = new Map(categoryOrder.map((c, i) => [c, i]))
+    return [
+      ...liveCombos.map((c) => ({ s: score(c.name, 'combo', q), e: { kind: 'combo' as const, key: `c-${c.id}`, id: c.id, name: c.name, price: c.comboPrice, imageUrl: c.imageUrl } })),
+      ...sellable.map((p) => ({
+        s: Math.max(score(p.name, p.categoryName ?? '', q), ...p.variants.map((v) => score(`${p.name} ${v.name}`, '', q) - 5)),
+        e: { kind: 'product' as const, key: `p-${p.id}`, product: p, section: p.categoryName ?? 'Other', price: p.effectivePrice ?? p.sellingPrice },
+      })),
+    ]
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s || (a.e.kind === 'product' && b.e.kind === 'product' ? (order.get(a.e.section) ?? 99) - (order.get(b.e.section) ?? 99) : 0))
+      .slice(0, 8)
+      .map((x) => x.e)
+  }, [q, sellable, liveCombos, categoryOrder])
+
+  useEffect(() => setCursor(0), [q])
+
+  function commit(s: Suggestion, n: number) {
+    const quantity = Math.max(1, Math.min(99, n))
+    if (s.kind === 'combo') {
+      onAdd({ type: 'combo', id: s.id, name: s.name, unitPrice: s.price, imageUrl: s.imageUrl, quantity })
+    } else {
+      const p = s.product
+      const v = p.variants.length === 1 ? p.variants[0] : undefined
+      if (p.addons.length > 0 || (p.variants.length > 1 && !v)) {
+        onOptions(p, quantity, v?.id)
+      } else {
+        onAdd({
+          type: 'product',
+          id: p.id,
+          name: v ? `${p.name} (${v.name})` : p.name,
+          unitPrice: v ? v.sellingPrice : (p.effectivePrice ?? p.sellingPrice),
+          imageUrl: p.imageUrl,
+          variant: v?.id,
+          quantity,
+        })
+      }
+    }
+    setQuery('')
+    setPending(null)
+    setQty('1')
+  }
+
+  /** Dish chosen: "2*paneer" adds straight away; otherwise on to the quantity. */
+  function choose(s: Suggestion) {
+    if (typedQty > 1) {
+      commit(s, typedQty)
+      itemRef.current?.focus()
+      return
+    }
+    setPending(s)
+    setQuery(s.kind === 'combo' ? s.name : s.product.name)
+    setQty('1')
+    setTimeout(() => qtyRef.current?.select(), 0)
+  }
+
+  function onItemKey(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (e.ctrlKey || e.metaKey) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setCursor((c) => Math.min(c + 1, Math.max(0, found.length - 1)))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setCursor((c) => Math.max(0, c - 1))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (!q) return onDone()
+      if (found[cursor]) choose(found[cursor])
+      else toast.error('No dish matches. Try the first letters, like “pb” for Paneer Butter.')
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      if (query) {
+        setQuery('')
+        setPending(null)
+      } else onBack()
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-surface p-4 shadow-soft">
+      <div className="flex items-end gap-2">
+        <div className="relative min-w-0 flex-1">
+          <label htmlFor="qo-item" className="mb-1.5 block text-caption font-bold text-foreground">
+            Item name
+          </label>
+          <Input
+            id="qo-item"
+            ref={itemRef}
+            value={query}
+            autoComplete="off"
+            placeholder="Type dish name or first letters…"
+            className="h-14 text-body-lg font-semibold"
+            role="combobox"
+            aria-expanded={found.length > 0 && !pending}
+            aria-controls="qo-item-list"
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setPending(null)
+            }}
+            onKeyDown={onItemKey}
+          />
+          {found.length > 0 && !pending && (
+            <ul id="qo-item-list" role="listbox" className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-border bg-surface p-1 shadow-premium">
+              {found.map((s, i) => (
+                <li key={s.key} role="option" aria-selected={i === cursor}>
+                  <button
+                    type="button"
+                    onMouseEnter={() => setCursor(i)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => choose(s)}
+                    className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left', i === cursor ? 'bg-primary/10' : 'hover:bg-surface-muted')}
+                  >
+                    <FoodDot type={s.kind === 'product' ? s.product.foodType : null} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold text-foreground">{s.kind === 'combo' ? s.name : s.product.name}</span>
+                      <span className="block truncate text-small text-text-muted">
+                        {s.kind === 'combo' ? 'Combo' : s.section}
+                        {s.kind === 'product' && s.product.variants.length > 1 ? ` · ${s.product.variants.length} sizes` : ''}
+                      </span>
+                    </span>
+                    <span className="font-bold text-foreground">{money(s.price)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="w-24 shrink-0">
+          <label htmlFor="qo-qty" className="mb-1.5 block text-caption font-bold text-foreground">
+            Qty
+          </label>
+          <Input
+            id="qo-qty"
+            ref={qtyRef}
+            value={qty}
+            inputMode="numeric"
+            disabled={!pending}
+            className="h-14 text-center text-title font-extrabold"
+            onChange={(e) => setQty(e.target.value.replace(/\D/g, '').slice(0, 2))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && pending && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault()
+                commit(pending, Number(qty) || 1)
+                itemRef.current?.focus()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                setPending(null)
+                itemRef.current?.focus()
+              }
+            }}
+          />
+        </div>
+        <Button
+          className="h-14 shrink-0 px-5"
+          disabled={!pending && !found[cursor]}
+          onClick={() => {
+            const s = pending ?? found[cursor]
+            if (!s) return
+            commit(s, pending ? Number(qty) || 1 : typedQty)
+            itemRef.current?.focus()
+          }}
+          leftIcon={<Plus className="size-5" />}
+        >
+          Add
+        </Button>
+      </div>
+      <p className="mt-2 text-small text-text-muted">
+        ↑↓ pick · Enter → qty · Enter adds · <span className="font-semibold">2*pan</span> adds two at once · empty Enter → mobile
+      </p>
+    </section>
+  )
+}
+
+function FoodDot({ type }: { type: Product['foodType'] | null }) {
+  if (!type) return <span className="size-3.5 shrink-0" />
+  const veg = type === 'veg'
+  return (
+    <span className={cn('grid size-3.5 shrink-0 place-items-center rounded-sm border-[1.5px]', veg ? 'border-emerald-600' : 'border-rose-600')} aria-label={veg ? 'Veg' : 'Non-veg'}>
+      <span className={cn('size-1.5 rounded-full', veg ? 'bg-emerald-600' : 'bg-rose-600')} />
+    </span>
+  )
+}
+
+/* ---------------------------------------------------------------- bill lines */
+
+function BillLines({ cart, onChange, onSetQty }: { cart: Line[]; onChange: (key: string, by: number) => void; onSetQty: (key: string, q: number) => void }) {
+  if (cart.length === 0) {
+    return (
+      <div className="grid place-items-center rounded-2xl border-2 border-dashed border-border py-10 text-center">
+        <ReceiptText className="mb-2 size-8 text-text-muted" aria-hidden />
+        <p className="text-caption font-semibold text-text-secondary">No items yet</p>
+        <p className="text-small text-text-muted">Type a dish above and press Enter</p>
+      </div>
+    )
+  }
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+      <table className="w-full text-caption">
+        <thead className="bg-surface-muted text-left text-small font-bold uppercase tracking-wide text-text-secondary">
+          <tr>
+            <th className="w-10 px-3 py-2">#</th>
+            <th className="px-2 py-2">Item</th>
+            <th className="px-2 py-2 text-center">Qty</th>
+            <th className="hidden px-2 py-2 text-right sm:table-cell">Rate</th>
+            <th className="px-2 py-2 text-right">Amount</th>
+            <th className="w-10" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {cart.map((l, i) => (
+            <tr key={l.key}>
+              <td className="px-3 py-2 text-text-muted">{i + 1}</td>
+              <td className="px-2 py-2 font-semibold text-foreground">{l.name}</td>
+              <td className="px-2 py-2">
+                <div className="mx-auto flex w-fit items-center rounded-lg border border-border">
+                  <button type="button" aria-label="One less" onClick={() => onChange(l.key, -1)} className="grid size-8 place-items-center text-primary">
+                    <Minus className="size-3.5" />
+                  </button>
+                  <input
+                    value={l.quantity}
+                    inputMode="numeric"
+                    aria-label={`Quantity of ${l.name}`}
+                    onChange={(e) => onSetQty(l.key, Number(e.target.value.replace(/\D/g, '')) || 1)}
+                    className="w-8 bg-transparent text-center font-bold outline-none"
+                  />
+                  <button type="button" aria-label="One more" onClick={() => onChange(l.key, 1)} className="grid size-8 place-items-center text-primary">
+                    <Plus className="size-3.5" />
+                  </button>
+                </div>
+              </td>
+              <td className="hidden px-2 py-2 text-right text-text-secondary sm:table-cell">{money(l.unitPrice)}</td>
+              <td className="px-2 py-2 text-right font-bold">{money(l.unitPrice * l.quantity)}</td>
+              <td className="px-2 py-2">
+                <button
+                  type="button"
+                  aria-label={`Remove ${l.name}`}
+                  onClick={() => onChange(l.key, -l.quantity)}
+                  className="grid size-8 place-items-center rounded-full text-text-muted hover:bg-danger-soft hover:text-danger"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------- bits */
+
+function Row({ label, value, green }: { label: string; value: string; green?: boolean }) {
+  return (
+    <div className={cn('flex items-center justify-between', green ? 'text-success' : 'text-text-secondary')}>
+      <span>{label}</span>
+      <span className="font-semibold">{value}</span>
+    </div>
+  )
+}
+
+function Kbd({ children, muted }: { children: ReactNode; muted?: boolean }) {
+  return (
+    <kbd className={cn('ml-1.5 hidden rounded px-1.5 py-px font-sans text-[0.65rem] font-bold lg:inline', muted ? 'bg-surface-muted text-text-muted' : 'bg-white/25')}>
+      {children}
+    </kbd>
+  )
+}
+
+function KeysHint({ dineIn }: { dineIn: boolean }) {
+  const keys: [string, string][] = [
+    ['F2', 'Dish box'],
+    ['F4', 'Mobile'],
+    ['F6', 'Dine-in / pickup'],
+    ['F9', dineIn ? 'Send to kitchen' : 'Cash'],
+    ...(!dineIn ? ([['F10', 'UPI'], ['F8', 'Card / split'], ['F7', 'Pay later']] as [string, string][]) : []),
+  ]
+  return (
+    <div className="hidden rounded-2xl bg-surface-muted/70 p-3 lg:block">
+      <p className="mb-1.5 flex items-center gap-1.5 text-small font-bold text-text-secondary">
+        <Keyboard className="size-3.5" aria-hidden /> Keys
+      </p>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-small">
+        {keys.map(([k, what]) => (
+          <span key={k} className="flex items-center gap-1.5 text-text-secondary">
+            <kbd className="rounded bg-surface px-1.5 py-px font-sans text-[0.65rem] font-bold text-foreground shadow-sm">{k}</kbd>
+            {what}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}

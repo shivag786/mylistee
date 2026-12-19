@@ -77,7 +77,12 @@ export interface Order {
   paymentLabel: string | null
   /** A bill paid in parts (cash + UPI...), biggest first. */
   paymentSplit?: PaymentPart[] | null
+  /** The table with this bill's letter: "T5-A". */
   tableLabel: string | null
+  /** The table alone ("T5"), to match against the shop's tables. */
+  tableBase?: string | null
+  /** This bill's letter on its table (A, B…). */
+  tableBill?: string | null
   serviceAddress: string | null
   /** Home delivery: the number to call, and the map pin when one was set. */
   deliveryPhone?: string | null

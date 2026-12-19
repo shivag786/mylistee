@@ -18,6 +18,8 @@ export const ROUTES = {
   notifications: '/notifications',
   profile: '/profile',
   favorites: '/favorites',
+  /** Explore more: everything beyond the current shop — shops, favourites, account, help. */
+  more: '/more',
   search: '/search',
   login: '/login',
   /** Business-owner login (mobile + PIN) — link shared privately with owners. */
@@ -66,6 +68,8 @@ export const ROUTES = {
     dashboard: '/business/dashboard',
     orders: '/business/orders',
     pos: '/business/pos',
+    /** Quick order: table boxes → dish → qty → mobile → name, keyboard first. */
+    quickOrder: '/business/quick-order',
     products: '/business/products',
     rawStock: '/business/raw-stock',
     /** Staff and what each may do. */

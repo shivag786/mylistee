@@ -32,6 +32,7 @@ import {
   FileBarChart,
   TriangleAlert,
   Landmark,
+  Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -93,6 +94,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
 
   { to: ROUTES.owner.orders, label: 'Orders', shortLabel: 'Order', icon: ClipboardList, bottomNav: true, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.pos, label: 'POS · New bill', shortLabel: 'POS', icon: Printer, module: 'orders', group: 'Orders' },
+  { to: ROUTES.owner.quickOrder, label: 'Quick order', shortLabel: 'Quick', icon: Zap, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.khata, label: 'Khata (udhaar)', shortLabel: 'Khata', icon: NotebookPen, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.cash, label: 'Cash & day close', shortLabel: 'Cash', icon: Wallet, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.reports, label: 'Reports & history', shortLabel: 'Reports', icon: FileBarChart, module: 'orders', group: 'Orders' },

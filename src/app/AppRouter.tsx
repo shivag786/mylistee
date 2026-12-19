@@ -28,6 +28,7 @@ const WalletPage = lazyPage(() => import('@/pages/customer/WalletPage'), 'Wallet
 const NotificationsPage = lazyPage(() => import('@/pages/customer/NotificationsPage'), 'NotificationsPage')
 const ProfilePage = lazyPage(() => import('@/pages/customer/ProfilePage'), 'ProfilePage')
 const FavoritesPage = lazyPage(() => import('@/pages/customer/FavoritesPage'), 'FavoritesPage')
+const ExploreMorePage = lazyPage(() => import('@/pages/customer/ExploreMorePage'), 'ExploreMorePage')
 
 const BusinessRegistrationPage = lazyPage(() => import('@/pages/owner/BusinessRegistrationPage'), 'BusinessRegistrationPage')
 const OwnerDashboardPage = lazyPage(() => import('@/pages/owner/OwnerDashboardPage'), 'OwnerDashboardPage')
@@ -44,6 +45,7 @@ const GrowSalesPage = lazyPage(() => import('@/pages/owner/GrowSalesPage'), 'Gro
 const AiAdvisorPage = lazyPage(() => import('@/pages/owner/AiAdvisorPage'), 'AiAdvisorPage')
 const OrdersPage = lazyPage(() => import('@/pages/owner/OrdersPage'), 'OrdersPage')
 const PosPage = lazyPage(() => import('@/pages/owner/PosPage'), 'PosPage')
+const QuickOrderPage = lazyPage(() => import('@/pages/owner/QuickOrderPage'), 'QuickOrderPage')
 const OffersPage = lazyPage(() => import('@/pages/owner/OffersPage'), 'OffersPage')
 const LoyaltyPage = lazyPage(() => import('@/pages/owner/LoyaltyPage'), 'LoyaltyPage')
 const RewardsPage = lazyPage(() => import('@/pages/owner/RewardsPage'), 'RewardsPage')
@@ -318,6 +320,7 @@ export function AppRouter() {
         <Route path={ROUTES.deals} element={<DealsPage />} />
         <Route path={ROUTES.search} element={<SearchPage />} />
         <Route path={ROUTES.businessProfile()} element={<BusinessProfilePage />} />
+        <Route path={ROUTES.more} element={<ExploreMorePage />} />
 
         {/* Requires an authenticated customer */}
         <Route element={<RequireAuth />}>
@@ -342,6 +345,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.dashboard} element={<OwnerDashboardPage />} />
             <Route path={ROUTES.owner.orders} element={<OwnerModuleGuard module="orders"><OrdersPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.pos} element={<OwnerModuleGuard module="orders"><PosPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.quickOrder} element={<OwnerModuleGuard module="orders"><QuickOrderPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.products} element={<OwnerModuleGuard module="products"><ProductsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.tables} element={<OwnerModuleGuard module="tables"><TablesPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.rawStock} element={<OwnerModuleGuard module="inventory"><RawStockPage /></OwnerModuleGuard>} />

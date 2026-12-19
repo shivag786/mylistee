@@ -1,9 +1,10 @@
 /**
- * Premium store mode. A customer who opens a premium shop by its link or QR is
- * kept inside that shop for the visit: the app shows only that shop — no home
- * feed, nearby list or other shops. Lives in sessionStorage, so a fresh launch
- * of the app (or a new tab) is the normal marketplace again, and it lapses
- * after a few hours of no use.
+ * The shop the customer is in right now. Opening any shop — from listee.org or
+ * by the shop's own link or QR, it makes no difference — sets it, and the app
+ * then wears that shop: its logo in the header and Menu · Orders · Wallet ·
+ * Explore more at the bottom. Orders, wallet, account and Explore more keep it
+ * (so Menu leads back); the home feed, nearby, deals and search leave it.
+ * Lives in sessionStorage and lapses after a few hours of no use.
  */
 import { useSyncExternalStore } from 'react'
 
@@ -55,31 +56,6 @@ export const storeScope = {
   leave: () => write(null),
 }
 
-/**
- * Whether this tab has already been browsing listee.org itself (home, the
- * landing page, other shops). Such a visitor opening a shop — even by a full
- * page load, like the landing page's shop cards — is not a personal-link visit
- * and must stay free to move on to other shops.
- */
-const BROWSED_KEY = 'listee.browsedMarket'
-
-export const marketVisit = {
-  mark: () => {
-    try {
-      sessionStorage.setItem(BROWSED_KEY, '1')
-    } catch {
-      // Private mode: nothing to remember.
-    }
-  },
-  seen: (): boolean => {
-    try {
-      return sessionStorage.getItem(BROWSED_KEY) === '1'
-    } catch {
-      return false
-    }
-  },
-}
-
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => {
@@ -87,17 +63,14 @@ function subscribe(listener: () => void) {
   }
 }
 
-/** The shop the app is locked to right now, or null for the normal marketplace. */
+/** The shop the customer is in right now, or null outside any shop. */
 export function useStoreScope(): StoreScope | null {
   return useSyncExternalStore(subscribe, read, () => null)
 }
 
-/** Paths a store-mode visitor may open; everything else leads back to the shop. */
-export function isAllowedInStore(pathname: string, slug: string): boolean {
-  return (
-    pathname === `/b/${slug}` ||
-    pathname.startsWith(`/b/${slug}/`) ||
-    pathname.startsWith('/orders') ||
-    pathname.startsWith('/profile')
+/** Pages that keep the current shop; any other customer page leaves it. */
+export function keepsShop(pathname: string): boolean {
+  return ['/b/', '/orders', '/cake-orders', '/bookings', '/wallet', '/profile', '/favorites', '/notifications', '/more'].some(
+    (p) => pathname.startsWith(p),
   )
 }

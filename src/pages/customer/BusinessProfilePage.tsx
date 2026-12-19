@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   MapPin,
   Lock,
@@ -38,7 +38,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import type { WonReward } from '@/features/businesses/publicTypes'
-import { marketVisit, storeScope } from '@/features/store/storeScope'
+import { storeScope } from '@/features/store/storeScope'
 import { TableArt } from '@/features/orders/TableArt'
 
 export function BusinessProfilePage() {
@@ -68,21 +68,11 @@ export function BusinessProfilePage() {
   const business = data?.business
   const spinState = data?.spin
 
-  // Premium store mode: opened straight from the shop's link or QR (not by
-  // tapping through the app) → keep this visit inside this shop. A visitor who
-  // was already browsing listee.org in this tab (e.g. the landing page's shop
-  // cards, which load a fresh page) is never locked in.
-  const location = useLocation()
-  const arrivedDirectly = (location.key === 'default' && !marketVisit.seen()) || tableParam !== null
+  // Every shop visit — from listee.org or the shop's own link — is the same:
+  // the app wears this shop (header, Menu tab) until the customer moves on.
   useEffect(() => {
-    if (!business) return
-    const current = storeScope.get()
-    if (business.storeMode && (arrivedDirectly || current?.slug === business.slug)) {
-      storeScope.enter({ slug: business.slug, name: business.name, logoUrl: business.logoUrl })
-    } else if (!business.storeMode && current?.slug === business.slug) {
-      storeScope.leave()
-    }
-  }, [business, arrivedDirectly])
+    if (business) storeScope.enter({ slug: business.slug, name: business.name, logoUrl: business.logoUrl })
+  }, [business])
 
   // Highest discount across the menu, for a header "up to X% off" badge.
   const maxOff = useMemo(() => {

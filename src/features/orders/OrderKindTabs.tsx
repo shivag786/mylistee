@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Cake, CalendarDays, Receipt } from 'lucide-react'
 import { apiClient } from '@/services/apiClient'
 import { ROUTES } from '@/constants/routes'
-import { useStoreScope } from '@/features/store/storeScope'
 import { cn } from '@/utils/cn'
 
 interface OrderCounts {
@@ -21,15 +20,11 @@ type Kind = 'orders' | 'cakes' | 'bookings'
  * lists. The number is what is still going on in each.
  */
 export function OrderKindTabs({ active }: { active: Kind }) {
-  // A shop's own link (store mode) shows only that shop's orders.
-  const store = useStoreScope()
   const { data } = useQuery({
     queryKey: ['my-order-counts'],
     queryFn: () => apiClient.get<OrderCounts>('my/order-counts'),
     staleTime: 30_000,
-    enabled: !store,
   })
-  if (store) return null
 
   const tabs: { key: Kind; label: string; to: string; icon: typeof Receipt; count?: number; tone: string }[] = [
     { key: 'orders', label: 'Orders', to: ROUTES.orders, icon: Receipt, count: data?.orders, tone: 'bg-primary text-white' },

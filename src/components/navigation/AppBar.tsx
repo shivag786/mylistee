@@ -10,7 +10,7 @@ import { CoinsPill } from '@/features/wallet/components/CoinsPill'
 import { LocationChip } from '@/features/location/LocationChip'
 import { useCustomerHomePath } from '@/features/landing/homeEntry'
 import { cn } from '@/utils/cn'
-import { CUSTOMER_DESKTOP_TABS } from './customerTabs'
+import { customerTabs } from './customerTabs'
 
 /**
  * Top app bar: logo + location left, actions right (document-00A §18). On
@@ -21,7 +21,7 @@ export function AppBar() {
   const { data: unread = 0 } = useUnreadCount()
   // While `/` is the landing page, the "Home" link means the shop feed at /explore.
   const homePath = useCustomerHomePath()
-  const tabs = CUSTOMER_DESKTOP_TABS.map((t) => (t.to === ROUTES.home ? { ...t, to: homePath } : t))
+  const tabs = customerTabs(null, homePath)
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-header/90 backdrop-blur-xl">
