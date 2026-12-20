@@ -1,6 +1,7 @@
 import { Pencil, Utensils, Star, Sparkles, EyeOff, Tag, Wallet } from 'lucide-react'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { useOwnerBusiness } from '../hooks/useOwner'
+import { usePosFavourite } from '../hooks/useProducts'
 import { shopEarning } from '@/features/rewards/format'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -48,6 +49,8 @@ export function ProductCard({
   // "Online ₹x" only when this shop can actually be paid online on Listee.
   const { data: shop } = useOwnerBusiness()
   const online = shop?.onlinePayAvailable === true
+  const favourite = usePosFavourite()
+  const fav = !!product.posFavourite
   const earning =
     gatewayPercent != null
       ? shopEarning(hasOffer ? effective : product.sellingPrice, { platformPercent: 0, gatewayPercent })
@@ -81,6 +84,20 @@ export function ProductCard({
             {product.stockQty === 0 ? 'Sold out' : `${product.stockQty} left`}
           </span>
         )}
+        {/* Counter favourite: shown first in POS / Quick order. Customers never see it. */}
+        <button
+          type="button"
+          onClick={() => favourite(product, !fav)}
+          title={fav ? 'POS favourite — tap to remove' : 'Add to POS favourites'}
+          aria-label={fav ? `Remove ${product.name} from POS favourites` : `Add ${product.name} to POS favourites`}
+          aria-pressed={fav}
+          className={cn(
+            'absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-full shadow-sm backdrop-blur',
+            fav ? 'bg-amber-400 text-white' : 'bg-surface/90 text-text-muted hover:text-amber-500',
+          )}
+        >
+          <Star className={cn('size-4', fav && 'fill-current')} />
+        </button>
         {!product.isVisible && (
           <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-dark/70 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur">
             <EyeOff className="size-2.5" aria-hidden /> Hidden

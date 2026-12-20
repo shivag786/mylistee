@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import { Spinner } from '@/components/feedback/Spinner'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { useProductCategories, useProducts } from '@/features/owner/hooks/useProducts'
+import { usePosFavourite, useProductCategories, useProducts } from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { useOwnerOrders } from '@/features/owner/hooks/useOrders'
@@ -172,6 +172,7 @@ export function PosPage() {
   )
 
   const menu = useRef<MenuPickerHandle>(null)
+  const favourite = usePosFavourite()
   const [cart, setCart] = useState<Line[]>([])
   // The line added last: Alt + / Alt − change it from the keyboard.
   const [lastUid, setLastUid] = useState<string | null>(null)
@@ -671,6 +672,7 @@ export function PosPage() {
             className="lg:h-[calc(100dvh-8.5rem)]"
             onPick={(line) => add(line)}
             onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
+            onFavourite={favourite}
           />
         )}
 

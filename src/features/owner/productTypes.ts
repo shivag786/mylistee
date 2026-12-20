@@ -47,6 +47,8 @@ export interface Product {
   prepMinutes: number | null
   isTodaysSpecial: boolean
   isBestseller: boolean
+  /** Starred for the counter: first in the POS menu. */
+  posFavourite?: boolean
   isRecommended: boolean
   inStock: boolean
   /** Units left; null when the shop doesn't count this product's stock. */
@@ -98,3 +100,4 @@ export type ProductToggleField =
   | 'is_todays_special'
   | 'is_bestseller'
   | 'is_recommended'
+  | 'pos_favourite'

@@ -53,7 +53,7 @@ export function FinalBillButton({
   )
 }
 
-function FinalBillDialog({ order, onClose, onCollect }: { order: Order; onClose: () => void; onCollect?: () => void }) {
+export function FinalBillDialog({ order, onClose, onCollect }: { order: Order; onClose: () => void; onCollect?: () => void }) {
   const qc = useQueryClient()
   const print = usePrintOrder()
   const edit = useEditOrder()

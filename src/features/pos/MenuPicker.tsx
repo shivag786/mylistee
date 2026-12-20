@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { Flame, Image as ImageIcon, LayoutGrid, Layers, Rows3, Search, X } from 'lucide-react'
+import { Flame, Image as ImageIcon, LayoutGrid, Layers, Rows3, Search, Star, X } from 'lucide-react'
 import type { Product, ProductCategory } from '@/features/owner/productTypes'
 import type { Combo } from '@/features/owner/comboTypes'
 import { cn } from '@/utils/cn'
@@ -36,6 +36,7 @@ type Entry =
 const ALL = '__all'
 const POPULAR = '__popular'
 const COMBOS = '__combos'
+const FAV = '__fav'
 
 interface MenuPickerProps {
   products: Product[]
@@ -51,6 +52,10 @@ interface MenuPickerProps {
   compact?: boolean
   autoFocus?: boolean
   className?: string
+  /** Star a dish for the counter (shown first, under Favourites). */
+  onFavourite?: (product: Product, on: boolean) => void
+  /** Hide the menu's own search (the page has its own). */
+  noSearch?: boolean
 }
 
 /**
@@ -62,7 +67,7 @@ interface MenuPickerProps {
  * - sizes right on the dish, one tap each.
  */
 export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function MenuPicker(
-  { products, combos = [], categories, qtyOf, onPick, onOptions, compact, autoFocus, className },
+  { products, combos = [], categories, qtyOf, onPick, onOptions, compact, autoFocus, className, onFavourite, noSearch },
   ref,
 ) {
   const searchRef = useRef<HTMLInputElement>(null)
@@ -103,7 +108,17 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
   }, [sellable, categories])
 
   const popularCount = sellable.filter((p) => p.isBestseller || p.isTodaysSpecial || p.isRecommended).length
+  const favCount = sellable.filter((p) => p.posFavourite).length
+  // Open on Favourites the first time there are any.
+  const favOpened = useRef(false)
+  useEffect(() => {
+    if (favCount > 0 && !favOpened.current) {
+      favOpened.current = true
+      setSection((s) => (s === ALL ? FAV : s))
+    }
+  }, [favCount])
   const rail = [
+    ...(favCount || onFavourite ? [{ key: FAV, label: 'Favourites', count: favCount }] : []),
     { key: ALL, label: 'All items', count: sellable.length + liveCombos.length },
     ...(popularCount ? [{ key: POPULAR, label: 'Popular', count: popularCount }] : []),
     ...(liveCombos.length ? [{ key: COMBOS, label: 'Combos', count: liveCombos.length }] : []),
@@ -132,6 +147,7 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
         .map((x) => x.e)
     }
     if (section === COMBOS) return liveCombos.map(comboEntry)
+    if (section === FAV) return sellable.filter((p) => p.posFavourite).map(productEntry)
     if (section === POPULAR) return sellable.filter((p) => p.isBestseller || p.isTodaysSpecial || p.isRecommended).map(productEntry)
     if (section === ALL) {
       const bySection = new Map<string, Product[]>()
@@ -254,6 +270,7 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
             : 'border-border bg-surface text-text-secondary',
       )}
     >
+      {r.key === FAV && <Star className="size-3.5 shrink-0 fill-current" aria-hidden />}
       {r.key === POPULAR && <Flame className="size-3.5 shrink-0" aria-hidden />}
       {r.key === COMBOS && <Layers className="size-3.5 shrink-0" aria-hidden />}
       <span className={cn('min-w-0', vertical && 'flex-1 truncate')}>{r.label}</span>
@@ -277,8 +294,8 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
       </nav>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
+        <div className={cn('flex items-center gap-2', noSearch && 'justify-end')}>
+          <div className={cn('relative min-w-0 flex-1', noSearch && 'hidden')}>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
             <input
               ref={searchRef}
@@ -353,6 +370,7 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
                 active={i === cursor}
                 header={header ? e.section : null}
                 qty={e.kind === 'combo' ? qtyOf('combo', e.combo.id) : qtyOf('product', e.product.id)}
+                onFavourite={onFavourite && e.kind === 'product' ? () => onFavourite(e.product, !e.product.posFavourite) : undefined}
                 onPick={(variant) => {
                   setCursor(i)
                   pickEntry(e, typedQty, variant)
@@ -362,7 +380,13 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
               />
             )
           })}
-          {entries.length === 0 && !q && <p className="col-span-full py-10 text-center text-caption text-text-secondary">No items in this section.</p>}
+          {entries.length === 0 && !q && (
+            <p className="col-span-full py-10 text-center text-caption text-text-secondary">
+              {section === FAV
+                ? 'No favourites yet. Tap the ☆ on any dish to keep it here for quick billing.'
+                : 'No items in this section.'}
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -386,6 +410,7 @@ function MenuEntry({
   header,
   qty,
   onPick,
+  onFavourite,
 }: {
   entry: Entry
   view: View
@@ -393,7 +418,24 @@ function MenuEntry({
   header: string | null
   qty: number
   onPick: (variant?: string) => void
+  onFavourite?: () => void
 }) {
+  const fav = entry.kind === 'product' && entry.product.posFavourite
+  const star = onFavourite ? (
+    <button
+      type="button"
+      title={fav ? 'Remove from favourites' : 'Add to favourites'}
+      aria-label={fav ? 'Remove from favourites' : 'Add to favourites'}
+      aria-pressed={fav}
+      onClick={(e) => {
+        e.stopPropagation()
+        onFavourite()
+      }}
+      className={cn('grid size-7 shrink-0 place-items-center rounded-full hover:bg-amber-100', fav ? 'text-amber-500' : 'text-text-muted/60')}
+    >
+      <Star className={cn('size-4', fav && 'fill-current')} />
+    </button>
+  ) : null
   const isCombo = entry.kind === 'combo'
   const name = isCombo ? entry.combo.name : entry.product.name
   const image = isCombo ? (entry.combo.imageUrl ?? entry.combo.items.find((i) => i.imageUrl)?.imageUrl ?? null) : entry.product.imageUrl
@@ -450,6 +492,7 @@ function MenuEntry({
           </span>
           {!sizeButtons && <span className="text-caption font-extrabold tabular-nums">{money(price)}</span>}
           {qtyBadge}
+          {star}
         </div>
       </>
     )
@@ -480,7 +523,8 @@ function MenuEntry({
           <span className="space-y-1 p-2">
             <span className="flex items-start gap-1.5">
               {!isCombo && <span className="mt-1"><FoodDot type={entry.product.foodType} /></span>}
-              <span className="line-clamp-2 text-caption font-semibold text-foreground">{name}</span>
+              <span className="line-clamp-2 flex-1 text-caption font-semibold text-foreground">{name}</span>
+              {star}
             </span>
             {sizeButtons || <span className="block text-caption font-extrabold">{money(price)}</span>}
           </span>
@@ -514,6 +558,7 @@ function MenuEntry({
             {!isCombo && <span className="mt-1"><FoodDot type={entry.product.foodType} /></span>}
             <span className="line-clamp-2 flex-1 text-caption font-semibold leading-snug text-foreground">{name}</span>
             {qtyBadge}
+            {star}
           </span>
           {sizeButtons || (
             <span className="flex items-center gap-1.5 text-caption">

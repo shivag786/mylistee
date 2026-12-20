@@ -4,6 +4,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { productService } from '../services/productService'
+import { toast } from '@/utils/toast'
 import type { Product, ProductCategory, ProductFormValues, ProductToggleField } from '../productTypes'
 
 export const productKeys = {
@@ -67,5 +68,20 @@ export function useProductActions() {
       mutationFn: (v: { id: string; imageId: string }) => productService.removeImage(v.id, v.imageId),
       onSuccess: done,
     }),
+  }
+}
+
+/** Star or unstar a dish for the counter (POS favourites), right away on screen. */
+export function usePosFavourite() {
+  const qc = useQueryClient()
+  return (product: { id: string; name: string }, on: boolean) => {
+    // Show it at once; the server confirms.
+    qc.setQueriesData<{ id: string; posFavourite?: boolean }[]>({ queryKey: productKeys.products }, (list) =>
+      Array.isArray(list) ? list.map((p) => (p.id === product.id ? { ...p, posFavourite: on } : p)) : list,
+    )
+    productService
+      .toggle(product.id, 'pos_favourite', on)
+      .catch(() => toast.error(`Could not update ${product.name}. Try again.`))
+      .finally(() => void qc.invalidateQueries({ queryKey: productKeys.products }))
   }
 }

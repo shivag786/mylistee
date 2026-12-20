@@ -6,9 +6,11 @@ import {
   ChefHat,
   ChevronDown,
   Clock,
+  Eye,
   Keyboard,
   Minus,
   Plus,
+  Printer,
   ReceiptText,
   Smartphone,
   Split,
@@ -21,18 +23,18 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/feedback/Spinner'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { useProductCategories, useProducts } from '@/features/owner/hooks/useProducts'
+import { usePosFavourite, useProductCategories, useProducts } from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOrderStatus, useOwnerOrders } from '@/features/owner/hooks/useOrders'
 import type { Product } from '@/features/owner/productTypes'
 import type { Order, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { PaymentDialog } from '@/features/pos/PaymentDialog'
 import { OptionsDialog } from '@/features/pos/OptionsDialog'
-import type { PickedLine } from '@/features/pos/MenuPicker'
+import { MenuPicker, type PickedLine } from '@/features/pos/MenuPicker'
 import { score, splitQty } from '@/features/pos/menuSearch'
 import { loadPrinter } from '@/features/pos/printing'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
-import { FinalBillButton } from '@/features/owner/components/FinalBillButton'
+import { FinalBillButton, FinalBillDialog } from '@/features/owner/components/FinalBillButton'
 import { apiClient } from '@/services/apiClient'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
@@ -72,7 +74,11 @@ interface TableBill {
   bill: string | null
   amount: number
   since: string | null
+  /** kot: with the kitchen · running: eating · printed: bill handed over. */
+  stage?: TableStage
 }
+
+type TableStage = 'kot' | 'running' | 'printed'
 
 interface LiveTable {
   id: string
@@ -91,6 +97,7 @@ interface LiveTable {
     since?: string
     bills?: TableBill[]
     nextBill?: string
+    stage?: TableStage
   }
 }
 
@@ -216,6 +223,9 @@ export function QuickOrderPage() {
   const [payOpen, setPayOpen] = useState(false)
   const [picking, setPicking] = useState<{ product: Product; quantity: number; variant?: string } | null>(null)
   const [collecting, setCollecting] = useState<Order | null>(null)
+  // The final bill opened from a table's 🖨 on the board.
+  const [billFor, setBillFor] = useState<Order | null>(null)
+  const favourite = usePosFavourite()
 
   const isDineIn = mode === 'dine_in'
   // Dine-in with tables: the board first, then the items.
@@ -451,6 +461,16 @@ export function QuickOrderPage() {
           inputRef={tableRef}
           onOpen={openTable}
           onNoTable={() => setTarget({ tableId: null, name: null, addTo: null })}
+          onView={(t) => setChoosing(t)}
+          onPrint={(t) => {
+            const bills = t.live.bills ?? []
+            const order = bills.length === 1 ? activeOrders?.find((o) => o.id === bills[0].id) : undefined
+            if (order) setBillFor(order)
+            else {
+              setChoosing(t)
+              if (bills.length > 1) toast.info(`Table ${t.label} has ${bills.length} bills — pick one`)
+            }
+          }}
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_360px] 2xl:grid-cols-[1fr_400px]">
@@ -497,7 +517,22 @@ export function QuickOrderPage() {
               }}
             />
 
-            <BillLines cart={cart} onChange={change} onSetQty={setQty} />
+            {/* The whole menu in boxes: Favourites first, then each section. */}
+            <MenuPicker
+              products={products}
+              combos={combos}
+              categories={categories}
+              qtyOf={(type, id) => cart.filter((l) => l.type === type && l.id === id).reduce((n, l) => n + l.quantity, 0)}
+              onPick={add}
+              onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
+              onFavourite={favourite}
+              noSearch
+              className="h-[26rem] lg:h-[calc(100dvh-22rem)] lg:min-h-[24rem]"
+            />
+
+            <div className="lg:hidden">
+              <BillLines cart={cart} onChange={change} onSetQty={setQty} />
+            </div>
 
             {/* Customer: mobile (n/10) → name. Both optional. */}
             <section className="grid gap-3 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-2">
@@ -574,6 +609,9 @@ export function QuickOrderPage() {
 
           {/* ------------- right: total and send ------------- */}
           <aside className="space-y-3 lg:sticky lg:top-4 lg:self-start">
+            <div className="hidden max-h-[40dvh] overflow-y-auto lg:block">
+              <BillLines cart={cart} onChange={change} onSetQty={setQty} />
+            </div>
             <div className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-soft">
               <div className="flex items-center justify-between">
                 <p className="text-body font-bold text-foreground">
@@ -705,7 +743,7 @@ export function QuickOrderPage() {
                     onClick={() => void save(null)}
                     leftIcon={<ChefHat className="size-5" />}
                   >
-                    {addingToRunning ? `Add to ${target?.name ?? 'bill'} · KOT` : 'Send to kitchen'} <Kbd>F9</Kbd>
+                    {addingToRunning ? `Add to ${target?.name ?? 'bill'} · KOT` : 'KOT · send to kitchen'} <Kbd>F9</Kbd>
                   </Button>
                   {runningOrder && (
                     <FinalBillButton order={runningOrder} className="w-full" onCollect={() => setCollecting(runningOrder)} />
@@ -758,6 +796,19 @@ export function QuickOrderPage() {
         />
       )}
 
+      {billFor && (
+        <FinalBillDialog
+          order={billFor}
+          onClose={() => {
+            setBillFor(null)
+            void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+          }}
+          onCollect={() => {
+            setCollecting(billFor)
+            setBillFor(null)
+          }}
+        />
+      )}
       <PaymentDialog
         open={payOpen}
         amount={total}
@@ -815,11 +866,21 @@ export function QuickOrderPage() {
 
 /* ------------------------------------------------------------- table board */
 
-const STATE_STYLE = {
-  free: 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:border-emerald-500 hover:bg-emerald-100',
-  busy: 'border-rose-300 bg-rose-50 text-rose-900 hover:border-rose-500 hover:bg-rose-100',
-  booked: 'border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-500 hover:bg-amber-100',
+/** Box colours: blank, with the kitchen, eating, bill printed, booked. */
+const LOOK = {
+  free: { box: 'border-dashed border-slate-300 bg-surface text-foreground hover:border-slate-500 hover:bg-slate-50', dot: 'bg-slate-300', label: 'Blank' },
+  kot: { box: 'border-amber-300 bg-amber-100 text-amber-950 hover:border-amber-500', dot: 'bg-amber-400', label: 'KOT running' },
+  running: { box: 'border-sky-300 bg-sky-100 text-sky-950 hover:border-sky-500', dot: 'bg-sky-400', label: 'Eating' },
+  printed: { box: 'border-emerald-300 bg-emerald-100 text-emerald-950 hover:border-emerald-500', dot: 'bg-emerald-500', label: 'Bill printed' },
+  booked: { box: 'border-violet-300 bg-violet-50 text-violet-950 hover:border-violet-500', dot: 'bg-violet-400', label: 'Booked' },
 } as const
+type Look = keyof typeof LOOK
+
+function lookOf(t: LiveTable): Look {
+  if (t.live.state === 'booked') return 'booked'
+  if (t.live.state !== 'busy') return 'free'
+  return t.live.stage ?? 'running'
+}
 
 function TableBoard({
   tables,
@@ -827,29 +888,33 @@ function TableBoard({
   inputRef,
   onOpen,
   onNoTable,
+  onView,
+  onPrint,
 }: {
   tables: LiveTable[]
   areas: { id: string; name: string }[]
   inputRef: RefObject<HTMLInputElement | null>
   onOpen: (t: LiveTable) => void
   onNoTable: () => void
+  /** 👁 the bills on a busy table. */
+  onView: (t: LiveTable) => void
+  /** 🖨 the final bill of a busy table. */
+  onPrint: (t: LiveTable) => void
 }) {
   const [typed, setTyped] = useState('')
   const [area, setArea] = useState<string>('all')
   const areaName = new Map(areas.map((a) => [a.id, a.name]))
-  const usedAreas = [...new Set(tables.map((t) => (t.areaId && areaName.get(t.areaId)) || 'Other'))]
-  const shown = area === 'all' ? tables : tables.filter((t) => ((t.areaId && areaName.get(t.areaId)) || 'Other') === area)
+  const areaOf = (t: LiveTable) => (t.areaId && areaName.get(t.areaId)) || 'Other'
+  // Areas in the floor plan's order.
+  const usedAreas = [...new Set([...areas.map((a) => a.name), 'Other'])].filter((n) => tables.some((t) => areaOf(t) === n))
+  const shownAreas = area === 'all' ? usedAreas : [area]
   const match = findTable(tables, typed)
-  const counts = {
-    free: tables.filter((t) => t.live.state === 'free').length,
-    busy: tables.filter((t) => t.live.state === 'busy').length,
-    booked: tables.filter((t) => t.live.state === 'booked').length,
-  }
+  const counts = Object.fromEntries((Object.keys(LOOK) as Look[]).map((k) => [k, tables.filter((t) => lookOf(t) === k).length])) as Record<Look, number>
 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
+        <div className="relative w-full sm:max-w-xs">
           <Input
             ref={inputRef}
             value={typed}
@@ -875,14 +940,17 @@ function TableBoard({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-caption font-semibold">
-          <Legend tone="bg-emerald-500" label={`${counts.free} free`} />
-          <Legend tone="bg-rose-500" label={`${counts.busy} busy`} />
-          {counts.booked > 0 && <Legend tone="bg-amber-500" label={`${counts.booked} booked`} />}
-        </div>
-        <Button variant="outline" className="ml-auto" onClick={onNoTable} leftIcon={<UtensilsCrossed className="size-4" />}>
+        <Button variant="outline" className="sm:ml-auto" onClick={onNoTable} leftIcon={<UtensilsCrossed className="size-4" />}>
           Without table
         </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-caption font-semibold">
+        {(Object.keys(LOOK) as Look[])
+          .filter((k) => k !== 'booked' || counts.booked > 0)
+          .map((k) => (
+            <Legend key={k} tone={LOOK[k].dot} label={`${LOOK[k].label} · ${counts[k]}`} />
+          ))}
       </div>
 
       {usedAreas.length > 1 && (
@@ -900,56 +968,78 @@ function TableBoard({
         </div>
       )}
 
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
-        {shown.map((t) => {
-          const state = t.live.state === 'off' ? 'free' : t.live.state
-          const bills = t.live.bills ?? []
-          const isMatch = match?.id === t.id
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onOpen(t)}
-              className={cn(
-                'relative flex min-h-32 flex-col items-start justify-between rounded-2xl border-2 p-3 text-left transition',
-                STATE_STYLE[state],
-                isMatch && 'ring-4 ring-primary/40',
-              )}
-            >
-              <span className="flex w-full items-start justify-between gap-1">
-                <span className="text-[1.75rem] font-black leading-none">{t.label}</span>
-                {t.capacity ? <span className="rounded-full bg-white/70 px-1.5 py-0.5 text-[11px] font-bold">{t.capacity} seats</span> : null}
-              </span>
-              {state === 'busy' ? (
-                <span className="w-full space-y-0.5">
-                  {bills.length > 0 ? (
-                    bills.slice(0, 3).map((b) => (
-                      <span key={b.id} className="flex items-center justify-between text-caption font-bold">
-                        <span>{b.bill ? `${t.label}-${b.bill}` : `#${b.token}`}</span>
-                        <span>{money(b.amount)}</span>
+      {shownAreas.map((an) => (
+        <div key={an} className="space-y-2">
+          {usedAreas.length > 1 && <h2 className="text-caption font-extrabold uppercase tracking-wide text-primary">{an}</h2>}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
+            {tables
+              .filter((t) => areaOf(t) === an)
+              .map((t) => {
+                const look = lookOf(t)
+                const busy = t.live.state === 'busy'
+                const bills = t.live.bills ?? []
+                const amount = bills.length ? bills.reduce((n, b) => n + b.amount, 0) : (t.live.amount ?? 0)
+                const isMatch = match?.id === t.id
+                return (
+                  <div key={t.id} className="relative pb-4">
+                    <button
+                      type="button"
+                      onClick={() => onOpen(t)}
+                      className={cn(
+                        'flex min-h-28 w-full flex-col items-center justify-center gap-0.5 rounded-2xl border-2 p-2 text-center transition',
+                        LOOK[look].box,
+                        isMatch && 'ring-4 ring-primary/40',
+                      )}
+                    >
+                      {busy && t.live.since && (
+                        <span className="flex items-center gap-1 text-[11px] font-bold opacity-75">
+                          <Clock className="size-3" aria-hidden /> {minutesSince(t.live.since)}
+                        </span>
+                      )}
+                      <span className="text-[1.6rem] font-black leading-none">{t.label}</span>
+                      {busy ? (
+                        <>
+                          {amount > 0 && <span className="text-body font-extrabold tabular-nums">{money(amount)}</span>}
+                          {bills.length > 1 && <span className="text-[11px] font-bold opacity-75">{bills.length} bills</span>}
+                          {bills.length === 0 && <span className="text-[11px] font-bold opacity-75">{t.live.name ? `Seated · ${t.live.name}` : 'Seated'}</span>}
+                        </>
+                      ) : look === 'booked' ? (
+                        <span className="text-caption font-bold">
+                          {clock(t.live.time)}
+                          {t.live.name && <span className="block max-w-full truncate text-[11px] font-semibold opacity-75">{t.live.name}</span>}
+                        </span>
+                      ) : t.capacity ? (
+                        <span className="text-[11px] font-semibold text-text-muted">{t.capacity} seats</span>
+                      ) : null}
+                    </button>
+                    {busy && bills.length > 0 && (
+                      <span className="absolute inset-x-0 bottom-0 flex justify-center gap-1.5">
+                        <button
+                          type="button"
+                          title="See the bill"
+                          aria-label={`See the bill of table ${t.label}`}
+                          onClick={() => onView(t)}
+                          className="grid size-8 place-items-center rounded-lg border border-border bg-surface text-foreground shadow-sm hover:border-primary hover:text-primary"
+                        >
+                          <Eye className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Final bill"
+                          aria-label={`Final bill of table ${t.label}`}
+                          onClick={() => onPrint(t)}
+                          className="grid size-8 place-items-center rounded-lg border border-border bg-surface text-foreground shadow-sm hover:border-primary hover:text-primary"
+                        >
+                          <Printer className="size-4" />
+                        </button>
                       </span>
-                    ))
-                  ) : (
-                    <span className="text-caption font-bold">{t.live.name ? `Seated · ${t.live.name}` : 'Seated'}</span>
-                  )}
-                  {t.live.since && (
-                    <span className="flex items-center gap-1 text-[11px] font-semibold opacity-75">
-                      <Clock className="size-3" aria-hidden /> {minutesSince(t.live.since)}
-                    </span>
-                  )}
-                </span>
-              ) : state === 'booked' ? (
-                <span className="text-caption font-bold">
-                  Booked {clock(t.live.time)}
-                  {t.live.name && <span className="block truncate text-[11px] font-semibold opacity-75">{t.live.name}</span>}
-                </span>
-              ) : (
-                <span className="text-caption font-bold">Free</span>
-              )}
-            </button>
-          )
-        })}
-      </div>
+                    )}
+                  </div>
+                )
+              })}
+          </div>
+        </div>
+      ))}
     </section>
   )
 }
@@ -1280,7 +1370,7 @@ function BillLines({ cart, onChange, onSetQty }: { cart: Line[]; onChange: (key:
       <div className="grid place-items-center rounded-2xl border-2 border-dashed border-border py-10 text-center">
         <ReceiptText className="mb-2 size-8 text-text-muted" aria-hidden />
         <p className="text-caption font-semibold text-text-secondary">No items yet</p>
-        <p className="text-small text-text-muted">Type a dish above and press Enter</p>
+        <p className="text-small text-text-muted">Tap a dish box, or type its name and press Enter</p>
       </div>
     )
   }
