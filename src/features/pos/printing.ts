@@ -119,7 +119,7 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
       right: order.invoiceNo ? `Token ${order.token}` : order.serial ? `No. ${order.serial}` : '',
     },
     { kind: 'text', text: when(order) },
-    { kind: 'text', text: [order.serviceLabel, order.tableLabel && `Table ${order.tableLabel}`].filter(Boolean).join(' · ') },
+    { kind: 'text', text: [order.serviceLabel, order.tableLabel && `Table ${order.tableLabel}${order.tableTag ? ` (${order.tableTag})` : ''}`].filter(Boolean).join(' · ') },
   )
   const who = [order.customerName, order.deliveryPhone].filter(Boolean).join(' · ')
   if (who) lines.push({ kind: 'text', text: `Cust: ${who}` })
@@ -215,7 +215,7 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
  * (token, table, dishes, notes); who/when is printed light for reference.
  */
 export function kotLines(order: Order): Line[] {
-  const where = order.tableLabel ? `TABLE ${order.tableLabel}` : (order.serviceLabel ?? '').toUpperCase()
+  const where = order.tableLabel ? `TABLE ${order.tableLabel}${order.tableTag ? ` · ${order.tableTag.toUpperCase()}` : ''}` : (order.serviceLabel ?? '').toUpperCase()
   const count = order.items.reduce((s, i) => s + i.quantity, 0)
   const lines: Line[] = [
     { kind: 'center', text: 'KOT 1', bold: true },
@@ -250,7 +250,7 @@ export function kotLines(order: Order): Line[] {
  * customer ordered more, or the shop added items).
  */
 export function kotAddedLines(order: Order): Line[] {
-  const where = order.tableLabel ? `TABLE ${order.tableLabel}` : (order.serviceLabel ?? '').toUpperCase()
+  const where = order.tableLabel ? `TABLE ${order.tableLabel}${order.tableTag ? ` · ${order.tableTag.toUpperCase()}` : ''}` : (order.serviceLabel ?? '').toUpperCase()
   // The newest KOT's own lines when the bill has KOT numbers; else what changed.
   const kot = order.kotCount ?? 0
   const fresh = kot > 1 ? order.items.filter((i) => i.kotNo === kot) : []
@@ -279,7 +279,7 @@ export function kotAddedLines(order: Order): Line[] {
  * with the KOT it came in and the reason.
  */
 export function kotCancelLines(order: Order): Line[] {
-  const where = order.tableLabel ? `TABLE ${order.tableLabel}` : (order.serviceLabel ?? '').toUpperCase()
+  const where = order.tableLabel ? `TABLE ${order.tableLabel}${order.tableTag ? ` · ${order.tableTag.toUpperCase()}` : ''}` : (order.serviceLabel ?? '').toUpperCase()
   const all = order.cancelledItems ?? []
   const last = all.reduce((m, c) => (c.at > m ? c.at : m), '')
   const batch = all.filter((c) => c.at === last)

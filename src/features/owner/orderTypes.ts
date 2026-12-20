@@ -156,6 +156,8 @@ export interface Order {
   /** Items added after the kitchen had the order (by the shop or the customer). */
   kitchenChanges?: { name: string; addons?: string[]; note?: string | null; quantity: number }[]
   kitchenUpdatedAt?: string | null
+  /** The shop's label for this party at the table ("Seat 2"). */
+  tableTag?: string | null
   /** KOTs sent for this bill so far. */
   kotCount?: number
   cancelledItems?: CancelledLine[]

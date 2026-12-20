@@ -1,12 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,
   Banknote,
   ChefHat,
   ChevronDown,
-  Clock,
-  Eye,
   Keyboard,
   Minus,
   Plus,
@@ -20,11 +26,21 @@ import {
   UtensilsCrossed,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/feedback/Spinner'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { usePosFavourite, useProductCategories, useProducts } from '@/features/owner/hooks/useProducts'
+import {
+  usePosFavourite,
+  useProductCategories,
+  useProducts,
+} from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOrderStatus, useOwnerOrders } from '@/features/owner/hooks/useOrders'
 import type { Product } from '@/features/owner/productTypes'
@@ -77,6 +93,11 @@ interface TableBill {
   since: string | null
   /** kot: with the kitchen · running: eating · printed: bill handed over. */
   stage?: TableStage
+  name?: string | null
+  phone?: string | null
+  /** The shop's label for this party ("Seat 2"). */
+  tag?: string | null
+  printed?: boolean
 }
 
 type TableStage = 'kot' | 'running' | 'printed'
@@ -118,7 +139,12 @@ interface Target {
 
 /* ---------------------------------------------------------------- helpers */
 
-const SERVICE_LABELS: Record<string, string> = { dine_in: 'Dine-in', pickup: 'Pickup', takeaway: 'Takeaway', delivery: 'Delivery' }
+const SERVICE_LABELS: Record<string, string> = {
+  dine_in: 'Dine-in',
+  pickup: 'Pickup',
+  takeaway: 'Takeaway',
+  delivery: 'Delivery',
+}
 const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const mobileOk = (s: string) => /^[6-9]\d{9}$/.test(s)
 const QUICK_DISCOUNTS = [
@@ -129,13 +155,13 @@ const QUICK_DISCOUNTS = [
 ] as const
 
 function fail(err: unknown) {
-  toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : MESSAGES.errors.generic)
-}
-
-function minutesSince(iso?: string | null): string | null {
-  if (!iso) return null
-  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`
+  toast.error(
+    err instanceof ApiError
+      ? err.message
+      : err instanceof Error
+        ? err.message
+        : MESSAGES.errors.generic,
+  )
 }
 
 function clock(hhmm?: string): string {
@@ -145,7 +171,8 @@ function clock(hhmm?: string): string {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
 }
 
-const byLabel = (a: LiveTable, b: LiveTable) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label, undefined, { numeric: true })
+const byLabel = (a: LiveTable, b: LiveTable) =>
+  a.sortOrder - b.sortOrder || a.label.localeCompare(b.label, undefined, { numeric: true })
 
 /** "5", "t5", "T-5" all find table "T5". */
 function findTable(tables: LiveTable[], typed: string): LiveTable | undefined {
@@ -159,7 +186,13 @@ function findTable(tables: LiveTable[], typed: string): LiveTable | undefined {
   )
 }
 
-const apiLine = (l: Line) => ({ type: l.type, id: l.id, quantity: l.quantity, variant: l.variant, addons: l.addons?.length ? l.addons : undefined })
+const apiLine = (l: Line) => ({
+  type: l.type,
+  id: l.id,
+  quantity: l.quantity,
+  variant: l.variant,
+  addons: l.addons?.length ? l.addons : undefined,
+})
 
 /* ------------------------------------------------------------------- page */
 
@@ -194,7 +227,10 @@ export function QuickOrderPage() {
     refetchInterval: 15_000,
   })
   const tables = useMemo(
-    () => (liveTables?.tables ?? []).filter((t) => t.status === 'active' && t.live.state !== 'off').sort(byLabel),
+    () =>
+      (liveTables?.tables ?? [])
+        .filter((t) => t.status === 'active' && t.live.state !== 'off')
+        .sort(byLabel),
     [liveTables],
   )
   const hasTables = modes.includes('dine_in') && tables.length > 0
@@ -204,7 +240,8 @@ export function QuickOrderPage() {
   useEffect(() => {
     if (modeChosen.current && modes.includes(mode)) return
     // Shops with tables start on the table board; others on their default.
-    const preferred = modes.includes('dine_in') && tables.length > 0 ? 'dine_in' : service?.defaultMode
+    const preferred =
+      modes.includes('dine_in') && tables.length > 0 ? 'dine_in' : service?.defaultMode
     setMode(preferred && modes.includes(preferred) ? preferred : modes[0])
   }, [modes, mode, tables.length, service?.defaultMode])
 
@@ -222,10 +259,16 @@ export function QuickOrderPage() {
   const [quote, setQuote] = useState<Quote | null>(null)
   const [saving, setSaving] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
-  const [picking, setPicking] = useState<{ product: Product; quantity: number; variant?: string } | null>(null)
+  const [picking, setPicking] = useState<{
+    product: Product
+    quantity: number
+    variant?: string
+  } | null>(null)
   const [collecting, setCollecting] = useState<Order | null>(null)
   // The final bill opened from a table's 🖨 on the board.
   const [billFor, setBillFor] = useState<Order | null>(null)
+  // The shop's own label for a new party at the table ("Seat 2"), optional.
+  const [tableTag, setTableTag] = useState('')
   const favourite = usePosFavourite()
 
   const isDineIn = mode === 'dine_in'
@@ -287,21 +330,58 @@ export function QuickOrderPage() {
   const discNum = Number(discValue) || 0
   const discBad = discType === 'percent' && discNum > 100
   // Pickup takes the shop's discount here; dine-in at the end (Final bill).
-  const discAmount = isDineIn || discBad ? 0 : Math.round(Math.min(afterOffers, discType === 'percent' ? (afterOffers * discNum) / 100 : discNum) * 100) / 100
+  const discAmount =
+    isDineIn || discBad
+      ? 0
+      : Math.round(
+          Math.min(afterOffers, discType === 'percent' ? (afterOffers * discNum) / 100 : discNum) *
+            100,
+        ) / 100
   const total = Math.max(0, (quote?.total ?? localTotal) - discAmount)
 
   /* ----------------------------- cart ----------------------------- */
+  // The line just added: the bill scrolls to it and it glows for a moment.
+  const [flash, setFlash] = useState<{ key: string; n: number } | null>(null)
+  const billBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!flash) return
+    const box = billBox.current
+    const row = box?.querySelector<HTMLElement>(`[data-key="${CSS.escape(flash.key)}"]`)
+    if (box && row) {
+      const at = box.scrollTop + row.getBoundingClientRect().top - box.getBoundingClientRect().top
+      box.scrollTo({ top: at - box.clientHeight / 2 + row.offsetHeight / 2, behavior: 'smooth' })
+    }
+    const t = setTimeout(() => setFlash(null), 1200)
+    return () => clearTimeout(t)
+  }, [flash])
+
   function add(line: PickedLine) {
-    const key = [line.type, line.id, line.variant ?? '', [...(line.addons ?? [])].sort().join(',')].join('|')
+    const key = [
+      line.type,
+      line.id,
+      line.variant ?? '',
+      [...(line.addons ?? [])].sort().join(','),
+    ].join('|')
+    setFlash((f) => ({ key, n: (f?.n ?? 0) + 1 }))
     setCart((c) => {
       const found = c.find((l) => l.key === key)
-      if (found) return c.map((l) => (l.key === key ? { ...l, quantity: Math.min(99, l.quantity + line.quantity) } : l))
+      if (found)
+        return c.map((l) =>
+          l.key === key ? { ...l, quantity: Math.min(99, l.quantity + line.quantity) } : l,
+        )
       return [...c, { ...line, key }]
     })
   }
   const change = (key: string, by: number) =>
-    setCart((c) => c.flatMap((l) => (l.key !== key ? [l] : l.quantity + by > 0 ? [{ ...l, quantity: l.quantity + by }] : [])))
-  const setQty = (key: string, q: number) => setCart((c) => c.map((l) => (l.key === key ? { ...l, quantity: Math.max(1, Math.min(99, q)) } : l)))
+    setCart((c) =>
+      c.flatMap((l) =>
+        l.key !== key ? [l] : l.quantity + by > 0 ? [{ ...l, quantity: l.quantity + by }] : [],
+      ),
+    )
+  const setQty = (key: string, q: number) =>
+    setCart((c) =>
+      c.map((l) => (l.key === key ? { ...l, quantity: Math.max(1, Math.min(99, q)) } : l)),
+    )
 
   function resetBill() {
     setCart([])
@@ -315,6 +395,7 @@ export function QuickOrderPage() {
     setQuote(null)
     setTarget(null)
     setChoosing(null)
+    setTableTag('')
   }
 
   function pickMode(m: string) {
@@ -368,6 +449,7 @@ export function QuickOrderPage() {
           items: cart.map(apiLine),
           serviceType: mode,
           table: isDineIn && target?.tableId ? target.tableId : undefined,
+          tableTag: isDineIn && target?.tableId && tableTag.trim() ? tableTag.trim() : undefined,
           customerPhone: mobile || undefined,
           customerName: name.trim() || payment?.customerName || undefined,
           couponCode: coupon ?? undefined,
@@ -378,7 +460,13 @@ export function QuickOrderPage() {
           payments: payment?.payments,
         })
         const where = order.tableLabel ? `Table ${order.tableLabel}` : `#${order.token}`
-        toast.success(paid || payment ? `${where} · paid` : isDineIn ? `${where} · sent to the kitchen` : `${where} saved · pay later`)
+        toast.success(
+          paid || payment
+            ? `${where} · paid`
+            : isDineIn
+              ? `${where} · sent to the kitchen`
+              : `${where} saved · pay later`,
+        )
         const printer = loadPrinter()
         if (isDineIn && !paid && !payment) {
           if (printer.kot) await print(order, 'kot')
@@ -405,12 +493,14 @@ export function QuickOrderPage() {
       e.preventDefault()
       fn()
     }
-    if (e.key === 'F6' && modes.length > 1) return go(() => pickMode(modes[(modes.indexOf(mode) + 1) % modes.length]))
+    if (e.key === 'F6' && modes.length > 1)
+      return go(() => pickMode(modes[(modes.indexOf(mode) + 1) % modes.length]))
     if (e.key === 'F2') return go(() => (onBoard ? tableRef : itemRef).current?.focus())
     if (e.key === 'F4' && !onBoard) return go(() => phoneRef.current?.focus())
     if (e.key === 'Escape' && choosing) return go(() => setChoosing(null))
     if (onBoard || !cart.length || saving) return
-    if (e.key === 'F9' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) return go(() => void save(isDineIn || addingToRunning ? null : 'cod'))
+    if (e.key === 'F9' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey)))
+      return go(() => void save(isDineIn || addingToRunning ? null : 'cod'))
     if (isDineIn || addingToRunning) return
     if (e.key === 'F10') return go(() => void save('upi'))
     if (e.key === 'F8') return go(() => setPayOpen(true))
@@ -423,7 +513,9 @@ export function QuickOrderPage() {
   }, [])
 
   const coupons = quote?.coupons ?? []
-  const runningOrder = target?.addTo ? activeOrders?.find((o) => o.id === target.addTo?.id) : undefined
+  const runningOrder = target?.addTo
+    ? activeOrders?.find((o) => o.id === target.addTo?.id)
+    : undefined
 
   /* ------------------------------ view ------------------------------ */
   return (
@@ -432,11 +524,17 @@ export function QuickOrderPage() {
         <div className="min-w-[12rem] flex-1">
           <h1 className="text-title font-bold text-foreground">Quick order</h1>
           <p className="text-caption text-text-secondary">
-            {onBoard ? 'Pick a table — type its number and press Enter, or tap it.' : 'Type the dish → Enter → quantity → Enter. Empty Enter goes to the mobile.'}
+            {onBoard
+              ? 'Pick a table — type its number and press Enter, or tap it.'
+              : 'Type the dish → Enter → quantity → Enter. Empty Enter goes to the mobile.'}
           </p>
         </div>
         {modes.length > 1 && (
-          <div role="tablist" aria-label="Service" className="inline-flex rounded-2xl bg-surface-muted p-1">
+          <div
+            role="tablist"
+            aria-label="Service"
+            className="inline-flex rounded-2xl bg-surface-muted p-1"
+          >
             {modes.map((m) => (
               <button
                 key={m}
@@ -446,13 +544,17 @@ export function QuickOrderPage() {
                 onClick={() => pickMode(m)}
                 className={cn(
                   'rounded-xl px-4 py-2 text-caption font-bold transition',
-                  mode === m ? 'bg-surface text-primary shadow-sm' : 'text-text-secondary hover:text-foreground',
+                  mode === m
+                    ? 'bg-surface text-primary shadow-sm'
+                    : 'text-text-secondary hover:text-foreground',
                 )}
               >
                 {SERVICE_LABELS[m] ?? m}
               </button>
             ))}
-            <span className="hidden items-center px-2 text-[11px] font-bold text-text-muted lg:inline-flex">F6</span>
+            <span className="hidden items-center px-2 text-[11px] font-bold text-text-muted lg:inline-flex">
+              F6
+            </span>
           </div>
         )}
       </header>
@@ -468,18 +570,22 @@ export function QuickOrderPage() {
           inputRef={tableRef}
           onOpen={openTable}
           onNoTable={() => setTarget({ tableId: null, name: null, addTo: null })}
-          onView={(t) => setChoosing(t)}
-          onOpenBill={(t, b) => setTarget({ tableId: t.id, name: `${t.label}${b.bill ? `-${b.bill}` : ''}`, addTo: b })}
-          onNewBill={(t) => setTarget({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'B'}`, addTo: null })}
-          onPrint={(t) => {
-            const bills = t.live.bills ?? []
-            const order = bills.length === 1 ? activeOrders?.find((o) => o.id === bills[0].id) : undefined
+          onBillPrint={(_t, b) => {
+            const order = activeOrders?.find((o) => o.id === b.id)
             if (order) setBillFor(order)
-            else {
-              setChoosing(t)
-              if (bills.length > 1) toast.info(`Table ${t.label} has ${bills.length} bills — pick one`)
-            }
+            else toast.info('Loading the bill… try again in a second')
           }}
+          onCollect={(_t, b) => {
+            const order = activeOrders?.find((o) => o.id === b.id)
+            if (order) setCollecting(order)
+            else toast.info('Loading the bill… try again in a second')
+          }}
+          onOpenBill={(t, b) =>
+            setTarget({ tableId: t.id, name: `${t.label}${b.bill ? `-${b.bill}` : ''}`, addTo: b })
+          }
+          onNewBill={(t) =>
+            setTarget({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'B'}`, addTo: null })
+          }
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_360px] 2xl:grid-cols-[1fr_400px]">
@@ -497,7 +603,11 @@ export function QuickOrderPage() {
                 <span
                   className={cn(
                     'rounded-xl px-3 py-1.5 text-body font-extrabold',
-                    target?.addTo ? 'bg-rose-100 text-rose-700' : target?.name ? 'bg-emerald-100 text-emerald-700' : 'bg-surface-muted text-foreground',
+                    target?.addTo
+                      ? 'bg-rose-100 text-rose-700'
+                      : target?.name
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-surface-muted text-foreground',
                   )}
                 >
                   {target?.name ?? 'No table'}
@@ -509,6 +619,23 @@ export function QuickOrderPage() {
                       ? 'New bill on this table'
                       : 'Dine-in without a table'}
                 </span>
+                {target?.tableId && (
+                  <TagField
+                    key={target.addTo?.id ?? target.name ?? ''}
+                    initial={runningOrder?.tableTag ?? tableTag}
+                    onSave={(v) => {
+                      if (!target.addTo) return setTableTag(v)
+                      apiClient
+                        .patch<Order>(`business/orders/${target.addTo.id}`, { tableTag: v })
+                        .then(() => {
+                          toast.success(v ? `Label “${v}” saved` : 'Label removed')
+                          void qc.invalidateQueries({ queryKey: ['owner'] })
+                          void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+                        })
+                        .catch(fail)
+                    }}
+                  />
+                )}
               </div>
             )}
 
@@ -531,7 +658,11 @@ export function QuickOrderPage() {
               products={products}
               combos={combos}
               categories={categories}
-              qtyOf={(type, id) => cart.filter((l) => l.type === type && l.id === id).reduce((n, l) => n + l.quantity, 0)}
+              qtyOf={(type, id) =>
+                cart
+                  .filter((l) => l.type === type && l.id === id)
+                  .reduce((n, l) => n + l.quantity, 0)
+              }
               onPick={add}
               onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
               onFavourite={favourite}
@@ -542,24 +673,46 @@ export function QuickOrderPage() {
 
             <div className="space-y-2 lg:hidden">
               {runningOrder && <RunningBill order={runningOrder} />}
-              <BillLines cart={cart} onChange={change} onSetQty={setQty} newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null} />
+              <BillLines
+                cart={cart}
+                flashKey={flash?.key}
+                onChange={change}
+                onSetQty={setQty}
+                newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null}
+              />
             </div>
-
           </div>
 
           {/* ------------- right: total and send ------------- */}
           <aside className="scroll-grab space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start">
-            <div className="scroll-grab hidden max-h-[45dvh] space-y-2 lg:block">
+            <div
+              ref={billBox}
+              className="scroll-grab relative hidden max-h-[45dvh] space-y-2 lg:block"
+            >
               {runningOrder && <RunningBill order={runningOrder} />}
-              <BillLines cart={cart} onChange={change} onSetQty={setQty} newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null} />
+              <BillLines
+                cart={cart}
+                flashKey={flash?.key}
+                onChange={change}
+                onSetQty={setQty}
+                newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null}
+              />
             </div>
             <div className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-soft">
               <div className="flex items-center justify-between">
                 <p className="text-body font-bold text-foreground">
                   {count} {count === 1 ? 'item' : 'items'}
                 </p>
-                {target?.name && <span className="text-caption font-extrabold text-primary">Table {target.name}</span>}
-                {!isDineIn && <span className="text-caption font-bold text-text-secondary">{SERVICE_LABELS[mode] ?? mode}</span>}
+                {target?.name && (
+                  <span className="text-caption font-extrabold text-primary">
+                    Table {target.name}
+                  </span>
+                )}
+                {!isDineIn && (
+                  <span className="text-caption font-bold text-text-secondary">
+                    {SERVICE_LABELS[mode] ?? mode}
+                  </span>
+                )}
               </div>
 
               {/* Coupons: closed by default, never applied on their own. */}
@@ -576,16 +729,33 @@ export function QuickOrderPage() {
                       {coupon ? `Coupon ${coupon} applied` : `Coupons (${coupons.length})`}
                       <span className="ml-1 font-normal text-text-muted">optional</span>
                     </span>
-                    <ChevronDown className={cn('size-4 text-text-muted transition', couponsOpen && 'rotate-180')} aria-hidden />
+                    <ChevronDown
+                      className={cn(
+                        'size-4 text-text-muted transition',
+                        couponsOpen && 'rotate-180',
+                      )}
+                      aria-hidden
+                    />
                   </button>
                   {couponsOpen && (
                     <div className="space-y-1.5 border-t border-border p-2">
                       {coupons.map((c) => (
-                        <div key={c.code} className={cn('flex items-center gap-2 rounded-lg p-2', coupon === c.code ? 'bg-success-soft' : 'bg-surface-muted/60')}>
+                        <div
+                          key={c.code}
+                          className={cn(
+                            'flex items-center gap-2 rounded-lg p-2',
+                            coupon === c.code ? 'bg-success-soft' : 'bg-surface-muted/60',
+                          )}
+                        >
                           <div className="min-w-0 flex-1">
-                            <p className="text-caption font-bold">{c.code}{c.personal ? ' · earned' : ''}</p>
+                            <p className="text-caption font-bold">
+                              {c.code}
+                              {c.personal ? ' · earned' : ''}
+                            </p>
                             <p className="truncate text-small text-text-secondary">
-                              {c.minBillMet ? `Saves ${money(c.saves)}` : `Needs a bill of ${money(c.minBill ?? 0)}`}
+                              {c.minBillMet
+                                ? `Saves ${money(c.saves)}`
+                                : `Needs a bill of ${money(c.minBill ?? 0)}`}
                             </p>
                           </div>
                           <Button
@@ -607,7 +777,8 @@ export function QuickOrderPage() {
               {!addingToRunning &&
                 (isDineIn ? (
                   <p className="rounded-xl bg-surface-muted px-3 py-2 text-small text-text-secondary">
-                    Discount for a table is given at the end, in <span className="font-bold text-foreground">Final bill</span>.
+                    Discount for a table is given at the end, in{' '}
+                    <span className="font-bold text-foreground">Final bill</span>.
                   </p>
                 ) : (
                   <div className="space-y-1.5">
@@ -622,7 +793,12 @@ export function QuickOrderPage() {
                             type="button"
                             onClick={() => setDiscType(t)}
                             aria-pressed={discType === t}
-                            className={cn('rounded-md px-2.5 py-1 text-caption font-bold', discType === t ? 'bg-primary text-primary-foreground' : 'text-text-secondary')}
+                            className={cn(
+                              'rounded-md px-2.5 py-1 text-caption font-bold',
+                              discType === t
+                                ? 'bg-primary text-primary-foreground'
+                                : 'text-text-secondary',
+                            )}
                           >
                             {t === 'percent' ? '%' : '₹'}
                           </button>
@@ -658,18 +834,38 @@ export function QuickOrderPage() {
                         </button>
                       ))}
                     </div>
-                    {discBad && <p className="text-small text-destructive">A percent discount can be up to 100.</p>}
+                    {discBad && (
+                      <p className="text-small text-destructive">
+                        A percent discount can be up to 100.
+                      </p>
+                    )}
                   </div>
                 ))}
 
               <div className="space-y-0.5 border-t border-border pt-2 text-caption">
                 <Row label="Items" value={money(subtotal)} />
-                {!!quote?.billDiscount && <Row label="Shop offer" value={`− ${money(quote.billDiscount)}`} green />}
-                {!!quote?.couponDiscount && <Row label={`Coupon ${coupon ?? ''}`} value={`− ${money(quote.couponDiscount)}`} green />}
-                {discAmount > 0 && <Row label={`Discount${discType === 'percent' ? ` ${discNum}%` : ''}`} value={`− ${money(discAmount)}`} green />}
+                {!!quote?.billDiscount && (
+                  <Row label="Shop offer" value={`− ${money(quote.billDiscount)}`} green />
+                )}
+                {!!quote?.couponDiscount && (
+                  <Row
+                    label={`Coupon ${coupon ?? ''}`}
+                    value={`− ${money(quote.couponDiscount)}`}
+                    green
+                  />
+                )}
+                {discAmount > 0 && (
+                  <Row
+                    label={`Discount${discType === 'percent' ? ` ${discNum}%` : ''}`}
+                    value={`− ${money(discAmount)}`}
+                    green
+                  />
+                )}
                 {!!quote?.deliveryFee && <Row label="Delivery" value={money(quote.deliveryFee)} />}
                 <div className="flex items-baseline justify-between pt-1.5 text-foreground">
-                  <span className="text-body font-bold">{addingToRunning ? 'Adding' : 'Total'}</span>
+                  <span className="text-body font-bold">
+                    {addingToRunning ? 'Adding' : 'Total'}
+                  </span>
                   <span className="text-title font-extrabold">{money(total)}</span>
                 </div>
               </div>
@@ -677,14 +873,22 @@ export function QuickOrderPage() {
               {/* Customer: mobile (n/10) → name. Both optional. */}
               <section className="grid gap-2.5 rounded-xl bg-surface-muted/60 p-3">
                 <div className="space-y-1.5">
-                  <label htmlFor="qo-phone" className="flex items-center justify-between text-caption font-bold text-foreground">
+                  <label
+                    htmlFor="qo-phone"
+                    className="flex items-center justify-between text-caption font-bold text-foreground"
+                  >
                     <span className="inline-flex items-center gap-1.5">
-                      <Smartphone className="size-4 text-primary" aria-hidden /> Mobile <span className="font-normal text-text-secondary">(optional)</span>
+                      <Smartphone className="size-4 text-primary" aria-hidden /> Mobile{' '}
+                      <span className="font-normal text-text-secondary">(optional)</span>
                     </span>
                     <span
                       className={cn(
                         'rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums',
-                        phone.length === 0 ? 'bg-surface-muted text-text-muted' : mobileOk(phone) ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700',
+                        phone.length === 0
+                          ? 'bg-surface-muted text-text-muted'
+                          : mobileOk(phone)
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-amber-100 text-amber-700',
                       )}
                       aria-live="polite"
                     >
@@ -698,17 +902,31 @@ export function QuickOrderPage() {
                     autoComplete="off"
                     value={phone}
                     placeholder="10-digit mobile"
-                    className={cn('h-10 text-body font-semibold tracking-wider', phone.length === 10 && !mobileOk(phone) && 'border-destructive')}
+                    className={cn(
+                      'h-10 text-body font-semibold tracking-wider',
+                      phone.length === 10 && !mobileOk(phone) && 'border-destructive',
+                    )}
                     aria-invalid={phone.length > 0 && !mobileOk(phone)}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     onKeyDown={(e) => {
-                      if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && !e.ctrlKey && !e.metaKey) {
+                      if (
+                        (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) &&
+                        !e.ctrlKey &&
+                        !e.metaKey
+                      ) {
                         e.preventDefault()
                         nameRef.current?.focus()
                       }
                     }}
                   />
-                  <p className={cn('text-small', phone.length === 10 && !mobileOk(phone) ? 'text-destructive' : 'text-text-muted')}>
+                  <p
+                    className={cn(
+                      'text-small',
+                      phone.length === 10 && !mobileOk(phone)
+                        ? 'text-destructive'
+                        : 'text-text-muted',
+                    )}
+                  >
                     {phone.length === 10 && !mobileOk(phone)
                       ? 'An Indian mobile starts with 6, 7, 8 or 9.'
                       : quote?.customer
@@ -717,8 +935,12 @@ export function QuickOrderPage() {
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="qo-name" className="inline-flex items-center gap-1.5 text-caption font-bold text-foreground">
-                    <User className="size-4 text-primary" aria-hidden /> Name <span className="font-normal text-text-secondary">(optional)</span>
+                  <label
+                    htmlFor="qo-name"
+                    className="inline-flex items-center gap-1.5 text-caption font-bold text-foreground"
+                  >
+                    <User className="size-4 text-primary" aria-hidden /> Name{' '}
+                    <span className="font-normal text-text-secondary">(optional)</span>
                   </label>
                   <Input
                     id="qo-name"
@@ -729,7 +951,11 @@ export function QuickOrderPage() {
                     className="h-10 text-body"
                     onChange={(e) => setName(e.target.value)}
                     onKeyDown={(e) => {
-                      if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && !e.ctrlKey && !e.metaKey) {
+                      if (
+                        (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) &&
+                        !e.ctrlKey &&
+                        !e.metaKey
+                      ) {
                         e.preventDefault()
                         ;(!isDineIn && !addingToRunning ? discRef : saveRef).current?.focus()
                       }
@@ -739,9 +965,18 @@ export function QuickOrderPage() {
                 {!addingToRunning && (
                   <>
                     {mode === 'delivery' && (
-                      <Input value={address} placeholder="Delivery address *" onChange={(e) => setAddress(e.target.value)} />
+                      <Input
+                        value={address}
+                        placeholder="Delivery address *"
+                        onChange={(e) => setAddress(e.target.value)}
+                      />
                     )}
-                    <Input value={note} maxLength={300} placeholder="Note for the kitchen (optional)" onChange={(e) => setNote(e.target.value)} />
+                    <Input
+                      value={note}
+                      maxLength={300}
+                      placeholder="Note for the kitchen (optional)"
+                      onChange={(e) => setNote(e.target.value)}
+                    />
                   </>
                 )}
               </section>
@@ -756,27 +991,58 @@ export function QuickOrderPage() {
                     onClick={() => void save(null)}
                     leftIcon={<ChefHat className="size-5" />}
                   >
-                    {addingToRunning ? `Add to ${target?.name ?? 'bill'} · KOT` : 'KOT · send to kitchen'} <Kbd>F9</Kbd>
+                    {addingToRunning
+                      ? `Add to ${target?.name ?? 'bill'} · KOT`
+                      : 'KOT · send to kitchen'}{' '}
+                    <Kbd>F9</Kbd>
                   </Button>
                   {runningOrder && (
-                    <FinalBillButton order={runningOrder} className="w-full" onCollect={() => setCollecting(runningOrder)} />
+                    <FinalBillButton
+                      order={runningOrder}
+                      className="w-full"
+                      onCollect={() => setCollecting(runningOrder)}
+                    />
                   )}
                 </div>
               ) : (
                 <div className="space-y-2">
                   <div className="grid grid-cols-2 gap-2">
-                    <Button ref={saveRef} className="h-12" disabled={!cart.length} isLoading={saving} onClick={() => void save('cod')} leftIcon={<Banknote className="size-5" />}>
+                    <Button
+                      ref={saveRef}
+                      className="h-12"
+                      disabled={!cart.length}
+                      isLoading={saving}
+                      onClick={() => void save('cod')}
+                      leftIcon={<Banknote className="size-5" />}
+                    >
                       Cash <Kbd>F9</Kbd>
                     </Button>
-                    <Button className="h-12" disabled={!cart.length} isLoading={saving} onClick={() => void save('upi')} leftIcon={<Smartphone className="size-5" />}>
+                    <Button
+                      className="h-12"
+                      disabled={!cart.length}
+                      isLoading={saving}
+                      onClick={() => void save('upi')}
+                      leftIcon={<Smartphone className="size-5" />}
+                    >
                       UPI <Kbd>F10</Kbd>
                     </Button>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Button variant="outline" size="sm" disabled={!cart.length || saving} onClick={() => setPayOpen(true)} leftIcon={<Split className="size-4" />}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!cart.length || saving}
+                      onClick={() => setPayOpen(true)}
+                      leftIcon={<Split className="size-4" />}
+                    >
                       Card / split <Kbd muted>F8</Kbd>
                     </Button>
-                    <Button variant="ghost" size="sm" disabled={!cart.length || saving} onClick={() => void save(null)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={!cart.length || saving}
+                      onClick={() => void save(null)}
+                    >
                       Pay later <Kbd muted>F7</Kbd>
                     </Button>
                   </div>
@@ -795,11 +1061,19 @@ export function QuickOrderPage() {
           orders={activeOrders ?? []}
           onClose={() => setChoosing(null)}
           onAddTo={(b) => {
-            setTarget({ tableId: choosing.id, name: `${choosing.label}${b.bill ? `-${b.bill}` : ''}`, addTo: b })
+            setTarget({
+              tableId: choosing.id,
+              name: `${choosing.label}${b.bill ? `-${b.bill}` : ''}`,
+              addTo: b,
+            })
             setChoosing(null)
           }}
           onNew={() => {
-            setTarget({ tableId: choosing.id, name: `${choosing.label}-${choosing.live.nextBill ?? 'B'}`, addTo: null })
+            setTarget({
+              tableId: choosing.id,
+              name: `${choosing.label}-${choosing.live.nextBill ?? 'B'}`,
+              addTo: null,
+            })
             setChoosing(null)
           }}
           onCollect={(o) => {
@@ -881,11 +1155,31 @@ export function QuickOrderPage() {
 
 /** Box colours: blank, with the kitchen, eating, bill printed, booked. */
 const LOOK = {
-  free: { box: 'border-dashed border-slate-300 bg-surface text-foreground hover:border-slate-500 hover:bg-slate-50', dot: 'bg-slate-300', label: 'Blank' },
-  kot: { box: 'border-amber-300 bg-amber-100 text-amber-950 hover:border-amber-500', dot: 'bg-amber-400', label: 'KOT running' },
-  running: { box: 'border-sky-300 bg-sky-100 text-sky-950 hover:border-sky-500', dot: 'bg-sky-400', label: 'Eating' },
-  printed: { box: 'border-emerald-300 bg-emerald-100 text-emerald-950 hover:border-emerald-500', dot: 'bg-emerald-500', label: 'Bill printed' },
-  booked: { box: 'border-violet-300 bg-violet-50 text-violet-950 hover:border-violet-500', dot: 'bg-violet-400', label: 'Booked' },
+  free: {
+    box: 'border-dashed border-slate-300 bg-surface text-foreground hover:border-slate-500 hover:bg-slate-50',
+    dot: 'bg-slate-300',
+    label: 'Blank',
+  },
+  kot: {
+    box: 'border-amber-300 bg-amber-100 text-amber-950 hover:border-amber-500',
+    dot: 'bg-amber-400',
+    label: 'KOT running',
+  },
+  running: {
+    box: 'border-sky-300 bg-sky-100 text-sky-950 hover:border-sky-500',
+    dot: 'bg-sky-400',
+    label: 'Eating',
+  },
+  printed: {
+    box: 'border-emerald-300 bg-emerald-100 text-emerald-950 hover:border-emerald-500',
+    dot: 'bg-emerald-500',
+    label: 'Bill printed',
+  },
+  booked: {
+    box: 'border-violet-300 bg-violet-50 text-violet-950 hover:border-violet-500',
+    dot: 'bg-violet-400',
+    label: 'Booked',
+  },
 } as const
 type Look = keyof typeof LOOK
 
@@ -901,8 +1195,8 @@ function TableBoard({
   inputRef,
   onOpen,
   onNoTable,
-  onView,
-  onPrint,
+  onBillPrint,
+  onCollect,
   onOpenBill,
   onNewBill,
 }: {
@@ -911,10 +1205,10 @@ function TableBoard({
   inputRef: RefObject<HTMLInputElement | null>
   onOpen: (t: LiveTable) => void
   onNoTable: () => void
-  /** 👁 the bills on a busy table. */
-  onView: (t: LiveTable) => void
-  /** 🖨 the final bill of a busy table. */
-  onPrint: (t: LiveTable) => void
+  /** 🖨 the final bill of one party. */
+  onBillPrint: (t: LiveTable, b: TableBill) => void
+  /** ₹ Collect: the bill is out, take the money. */
+  onCollect: (t: LiveTable, b: TableBill) => void
   /** Straight into one party's bill on a shared table (T5-A). */
   onOpenBill: (t: LiveTable, b: TableBill) => void
   /** A new party on this table (T5-B). */
@@ -925,10 +1219,14 @@ function TableBoard({
   const areaName = new Map(areas.map((a) => [a.id, a.name]))
   const areaOf = (t: LiveTable) => (t.areaId && areaName.get(t.areaId)) || 'Other'
   // Areas in the floor plan's order.
-  const usedAreas = [...new Set([...areas.map((a) => a.name), 'Other'])].filter((n) => tables.some((t) => areaOf(t) === n))
+  const usedAreas = [...new Set([...areas.map((a) => a.name), 'Other'])].filter((n) =>
+    tables.some((t) => areaOf(t) === n),
+  )
   const shownAreas = area === 'all' ? usedAreas : [area]
   const match = findTable(tables, typed)
-  const counts = Object.fromEntries((Object.keys(LOOK) as Look[]).map((k) => [k, tables.filter((t) => lookOf(t) === k).length])) as Record<Look, number>
+  const counts = Object.fromEntries(
+    (Object.keys(LOOK) as Look[]).map((k) => [k, tables.filter((t) => lookOf(t) === k).length]),
+  ) as Record<Look, number>
 
   return (
     <section className="space-y-4">
@@ -954,12 +1252,22 @@ function TableBoard({
             }}
           />
           {typed && (
-            <span className={cn('absolute right-3 top-1/2 -translate-y-1/2 text-caption font-bold', match ? 'text-emerald-600' : 'text-destructive')}>
+            <span
+              className={cn(
+                'absolute right-3 top-1/2 -translate-y-1/2 text-caption font-bold',
+                match ? 'text-emerald-600' : 'text-destructive',
+              )}
+            >
               {match ? `→ ${match.label}` : 'not found'}
             </span>
           )}
         </div>
-        <Button variant="outline" className="sm:ml-auto" onClick={onNoTable} leftIcon={<UtensilsCrossed className="size-4" />}>
+        <Button
+          variant="outline"
+          className="sm:ml-auto"
+          onClick={onNoTable}
+          leftIcon={<UtensilsCrossed className="size-4" />}
+        >
           Without table
         </Button>
       </div>
@@ -979,7 +1287,12 @@ function TableBoard({
               key={a}
               type="button"
               onClick={() => setArea(a)}
-              className={cn('rounded-full border px-3.5 py-1.5 text-caption font-bold', area === a ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-text-secondary')}
+              className={cn(
+                'rounded-full border px-3.5 py-1.5 text-caption font-bold',
+                area === a
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border text-text-secondary',
+              )}
             >
               {a === 'all' ? 'All areas' : a}
             </button>
@@ -989,106 +1302,221 @@ function TableBoard({
 
       {shownAreas.map((an) => (
         <div key={an} className="space-y-2">
-          {usedAreas.length > 1 && <h2 className="text-caption font-extrabold uppercase tracking-wide text-primary">{an}</h2>}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
+          {usedAreas.length > 1 && (
+            <h2 className="text-caption font-extrabold uppercase tracking-wide text-primary">
+              {an}
+            </h2>
+          )}
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-5 sm:gap-x-4">
             {tables
               .filter((t) => areaOf(t) === an)
-              .map((t) => {
-                const look = lookOf(t)
-                const busy = t.live.state === 'busy'
-                const bills = t.live.bills ?? []
-                const amount = bills.length ? bills.reduce((n, b) => n + b.amount, 0) : (t.live.amount ?? 0)
-                const isMatch = match?.id === t.id
-                return (
-                  <div key={t.id} className="relative pb-4">
-                    <button
-                      type="button"
-                      onClick={() => onOpen(t)}
-                      className={cn(
-                        'flex min-h-24 w-full flex-col items-center justify-center gap-0.5 rounded-2xl border-2 p-2 text-center transition',
-                        busy && bills.length > 0 && 'min-h-32 justify-start pt-2',
-                        LOOK[look].box,
-                        isMatch && 'ring-4 ring-primary/40',
-                      )}
-                    >
-                      {busy && t.live.since && (
-                        <span className="flex items-center gap-1 text-[11px] font-bold opacity-75">
-                          <Clock className="size-3" aria-hidden /> {minutesSince(t.live.since)}
-                        </span>
-                      )}
-                      <span className="text-xl font-black leading-none">{t.label}</span>
-                      {busy ? (
-                        <>
-                          {amount > 0 && <span className="text-body font-extrabold tabular-nums">{money(amount)}</span>}
-                          {bills.length === 0 && <span className="text-[11px] font-bold opacity-75">{t.live.name ? `Seated · ${t.live.name}` : 'Seated'}</span>}
-                        </>
-                      ) : look === 'booked' ? (
-                        <span className="text-caption font-bold">
-                          {clock(t.live.time)}
-                          {t.live.name && <span className="block max-w-full truncate text-[11px] font-semibold opacity-75">{t.live.name}</span>}
-                        </span>
-                      ) : t.capacity ? (
-                        <span className="text-[11px] font-semibold text-text-muted">{t.capacity} seats</span>
-                      ) : null}
-                    </button>
-                    {/* Shared table: each party's bill as its own small box, + for a new one. */}
-                    {busy && bills.length > 0 && (
-                      <span className="absolute inset-x-1.5 bottom-10 flex flex-wrap justify-center gap-1">
-                        {bills.length > 1 &&
-                          bills.map((b) => (
-                            <button
-                              key={b.id}
-                              type="button"
-                              title={`Open ${t.label}-${b.bill ?? ''} · ${money(b.amount)}`}
-                              onClick={() => onOpenBill(t, b)}
-                              className={cn(
-                                'min-w-9 rounded-md border border-dashed border-current/50 bg-white/80 px-1.5 py-0.5 text-[11px] font-extrabold hover:bg-white',
-                                b.stage === 'kot' ? 'text-amber-800' : b.stage === 'printed' ? 'text-emerald-800' : 'text-sky-800',
-                              )}
-                            >
-                              {b.bill ?? '•'}
-                            </button>
-                          ))}
-                        <button
-                          type="button"
-                          title={`New party on ${t.label} (${t.label}-${t.live.nextBill ?? 'B'})`}
-                          aria-label={`New bill on table ${t.label}`}
-                          onClick={() => onNewBill(t)}
-                          className="min-w-9 rounded-md border border-dashed border-slate-400 bg-white/70 px-1.5 py-0.5 text-[11px] font-extrabold text-slate-600 hover:bg-white"
-                        >
-                          +
-                        </button>
-                      </span>
-                    )}
-                    {busy && bills.length > 0 && (
-                      <span className="absolute inset-x-0 bottom-0 flex justify-center gap-1.5">
-                        <button
-                          type="button"
-                          title="See the bill"
-                          aria-label={`See the bill of table ${t.label}`}
-                          onClick={() => onView(t)}
-                          className="grid size-8 place-items-center rounded-lg border border-border bg-surface text-foreground shadow-sm hover:border-primary hover:text-primary"
-                        >
-                          <Eye className="size-4" />
-                        </button>
-                        <button
-                          type="button"
-                          title="Final bill"
-                          aria-label={`Final bill of table ${t.label}`}
-                          onClick={() => onPrint(t)}
-                          className="grid size-8 place-items-center rounded-lg border border-border bg-surface text-foreground shadow-sm hover:border-primary hover:text-primary"
-                        >
-                          <Printer className="size-4" />
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                )
-              })}
+              .map((t) => (
+                <TableTree
+                  key={t.id}
+                  t={t}
+                  highlight={match?.id === t.id}
+                  onOpen={() => onOpen(t)}
+                  onOpenBill={(b) => onOpenBill(t, b)}
+                  onNewBill={() => onNewBill(t)}
+                  onBillPrint={(b) => onBillPrint(t, b)}
+                  onCollect={(b) => onCollect(t, b)}
+                />
+              ))}
           </div>
         </div>
       ))}
     </section>
+  )
+}
+
+const NODE_LOOK: Record<TableStage, string> = {
+  kot: 'border-amber-400 bg-amber-50',
+  running: 'border-sky-400 bg-sky-50',
+  printed: 'border-emerald-500 bg-emerald-50',
+}
+const NODE_NOTE: Record<TableStage, string> = {
+  kot: 'In kitchen',
+  running: 'Eating',
+  printed: 'Bill printed',
+}
+
+/**
+ * One table: the table on top, and under it — joined by lines — a box for
+ * each party's bill (name, amount, final bill / ₹ collect) and a + for one more.
+ */
+function TableTree({
+  t,
+  highlight,
+  onOpen,
+  onOpenBill,
+  onNewBill,
+  onBillPrint,
+  onCollect,
+}: {
+  t: LiveTable
+  highlight: boolean
+  onOpen: () => void
+  onOpenBill: (b: TableBill) => void
+  onNewBill: () => void
+  onBillPrint: (b: TableBill) => void
+  onCollect: (b: TableBill) => void
+}) {
+  const look = lookOf(t)
+  const bills = t.live.bills ?? []
+  const total = bills.reduce((n, b) => n + b.amount, 0)
+
+  const head = (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        'flex flex-col items-center justify-center gap-0.5 rounded-2xl border-2 p-2 text-center transition',
+        bills.length ? 'min-h-16 w-28' : 'min-h-24 w-[6.5rem] sm:w-28',
+        LOOK[look].box,
+        highlight && 'ring-4 ring-primary/40',
+      )}
+    >
+      <span className="text-lg font-black leading-none">{t.label}</span>
+      {bills.length > 0 ? (
+        <span className="text-small font-bold tabular-nums">{money(total)}</span>
+      ) : t.live.state === 'busy' ? (
+        <span className="text-[11px] font-bold opacity-75">
+          {t.live.name ? `Seated · ${t.live.name}` : 'Seated'}
+        </span>
+      ) : look === 'booked' ? (
+        <span className="text-[11px] font-bold">
+          {clock(t.live.time)}
+          {t.live.name && (
+            <span className="block max-w-24 truncate font-semibold opacity-75">{t.live.name}</span>
+          )}
+        </span>
+      ) : t.capacity ? (
+        <span className="text-[11px] font-semibold text-text-muted">{t.capacity} seats</span>
+      ) : null}
+    </button>
+  )
+  if (bills.length === 0) return head
+
+  return (
+    // Wider than the screen (many parties): it scrolls sideways instead of being cut.
+    <div className="max-w-full overflow-x-auto pb-1">
+      <div className="mx-auto flex w-max flex-col items-center">
+        {head}
+        {/* the line down from the table */}
+        <span className="h-3 w-px bg-slate-300" aria-hidden />
+        <div className="relative flex gap-2 pt-3">
+          {/* the line across, from the first box's middle to the last's */}
+          <span className="absolute left-14 right-14 top-0 h-px bg-slate-300" aria-hidden />
+          {bills.map((b) => {
+            const stage = b.printed ? 'printed' : (b.stage ?? 'running')
+            return (
+              <div
+                key={b.id}
+                className={cn(
+                  'relative w-28 shrink-0 rounded-xl border-2 text-left',
+                  NODE_LOOK[stage],
+                )}
+              >
+                <span className="absolute -top-3 left-1/2 h-3 w-px bg-slate-300" aria-hidden />
+                <button
+                  type="button"
+                  onClick={() => onOpenBill(b)}
+                  className="block w-full px-2 pb-1 pt-1.5 text-left"
+                  title={`Open ${t.label}-${b.bill ?? ''}`}
+                >
+                  <span className="flex items-center gap-1">
+                    <span className="text-small font-black">
+                      {t.label}-{b.bill ?? '•'}
+                    </span>
+                    {b.tag && (
+                      <span className="min-w-0 truncate rounded bg-white/80 px-1 text-[10px] font-bold text-text-secondary">
+                        {b.tag}
+                      </span>
+                    )}
+                  </span>
+                  <span className="block truncate text-[11px] font-semibold text-text-secondary">
+                    {b.name || 'Guest'}
+                  </span>
+                  <span className="block text-caption font-extrabold tabular-nums">
+                    {money(b.amount)}
+                  </span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wide text-text-muted">
+                    {stage === 'printed' ? '✓ Bill printed' : NODE_NOTE[stage]}
+                  </span>
+                </button>
+                <div className="px-1.5 pb-1.5">
+                  {stage === 'printed' ? (
+                    <button
+                      type="button"
+                      onClick={() => onCollect(b)}
+                      className="w-full rounded-lg bg-emerald-600 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-700"
+                    >
+                      ₹ Collect
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onBillPrint(b)}
+                      className="flex w-full items-center justify-center gap-1 rounded-lg border border-border bg-surface py-1 text-[11px] font-bold hover:border-primary hover:text-primary"
+                    >
+                      <Printer className="size-3" aria-hidden /> Final bill
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+          <div className="relative w-28 shrink-0">
+            <span className="absolute -top-3 left-1/2 h-3 w-px bg-slate-300" aria-hidden />
+            <button
+              type="button"
+              onClick={onNewBill}
+              title={`New party on ${t.label} (${t.label}-${t.live.nextBill ?? 'B'})`}
+              className="flex min-h-16 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-surface text-text-secondary hover:border-primary hover:text-primary"
+            >
+              <Plus className="size-5" aria-hidden />
+              <span className="text-[11px] font-bold">
+                {t.label}-{t.live.nextBill ?? 'B'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** An optional label for this party at the table ("Seat 2"): a button until used. */
+function TagField({ initial, onSave }: { initial: string; onSave: (v: string) => void }) {
+  const [open, setOpen] = useState(!!initial)
+  const [v, setV] = useState(initial)
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="ml-auto inline-flex items-center gap-1 rounded-lg border border-dashed border-border px-2.5 py-1 text-small font-semibold text-text-secondary hover:border-primary hover:text-primary"
+      >
+        <Plus className="size-3.5" aria-hidden /> Label
+      </button>
+    )
+  }
+  return (
+    <Input
+      autoFocus={!initial}
+      value={v}
+      maxLength={30}
+      aria-label="Label for this party (optional)"
+      className="ml-auto h-8 w-36 text-small"
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => v.trim() !== initial && onSave(v.trim())}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          ;(e.target as HTMLInputElement).blur()
+        }
+      }}
+    />
   )
 }
 
@@ -1124,7 +1552,11 @@ function BusyTableChoice({
   useEffect(() => newRef.current?.focus(), [])
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose} role="presentation">
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
+      onClick={onClose}
+      role="presentation"
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -1139,7 +1571,10 @@ function BusyTableChoice({
       >
         <div>
           <p className="text-title font-extrabold">Table {table.label} is busy</p>
-          <p className="text-caption text-text-secondary">Someone new sitting here? Open their own bill. Same people ordering more? Add to their bill.</p>
+          <p className="text-caption text-text-secondary">
+            Someone new sitting here? Open their own bill. Same people ordering more? Add to their
+            bill.
+          </p>
         </div>
 
         <button
@@ -1153,7 +1588,9 @@ function BusyTableChoice({
           </span>
           <span className="flex-1">
             <span className="block text-body-lg font-extrabold">New bill · {next}</span>
-            <span className="block text-caption">A separate bill for the new people at this table</span>
+            <span className="block text-caption">
+              A separate bill for the new people at this table
+            </span>
           </span>
           <span className="hidden text-[11px] font-bold opacity-70 sm:inline">Enter</span>
         </button>
@@ -1164,13 +1601,18 @@ function BusyTableChoice({
             const o = orders.find((x) => x.id === b.id)
             const label = b.bill ? `${table.label}-${b.bill}` : `#${b.token}`
             return (
-              <div key={b.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-rose-200 bg-rose-50 p-3">
+              <div
+                key={b.id}
+                className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-rose-200 bg-rose-50 p-3"
+              >
                 <span className="min-w-[5rem] text-body-lg font-black text-rose-800">{label}</span>
-                <span className="flex-1 text-caption text-rose-900">
-                  {money(b.amount)}
-                  {b.since && <span className="ml-1 opacity-70">· {minutesSince(b.since)}</span>}
-                </span>
-                <Button size="sm" variant="outline" onClick={() => onAddTo(b)} leftIcon={<Plus className="size-4" />}>
+                <span className="flex-1 text-caption text-rose-900">{money(b.amount)}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onAddTo(b)}
+                  leftIcon={<Plus className="size-4" />}
+                >
                   Add items <Kbd muted>{i + 1}</Kbd>
                 </Button>
                 {o && <FinalBillButton order={o} onCollect={() => onCollect(o)} />}
@@ -1179,7 +1621,11 @@ function BusyTableChoice({
           })}
         </div>
 
-        <button type="button" onClick={onClose} className="w-full text-center text-caption font-semibold text-text-secondary hover:text-foreground">
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-full text-center text-caption font-semibold text-text-secondary hover:text-foreground"
+        >
           Back to tables (Esc)
         </button>
       </div>
@@ -1205,7 +1651,14 @@ function ItemEntry({
   onBack,
 }: {
   products: Product[]
-  combos: { id: string; name: string; comboPrice: number; imageUrl: string | null; isVisible: boolean; isActiveNow: boolean }[]
+  combos: {
+    id: string
+    name: string
+    comboPrice: number
+    imageUrl: string | null
+    isVisible: boolean
+    isActiveNow: boolean
+  }[]
   categoryOrder: string[]
   itemRef: RefObject<HTMLInputElement | null>
   qtyRef: RefObject<HTMLInputElement | null>
@@ -1230,14 +1683,39 @@ function ItemEntry({
     if (!q) return []
     const order = new Map(categoryOrder.map((c, i) => [c, i]))
     return [
-      ...liveCombos.map((c) => ({ s: score(c.name, 'combo', q), e: { kind: 'combo' as const, key: `c-${c.id}`, id: c.id, name: c.name, price: c.comboPrice, imageUrl: c.imageUrl } })),
+      ...liveCombos.map((c) => ({
+        s: score(c.name, 'combo', q),
+        e: {
+          kind: 'combo' as const,
+          key: `c-${c.id}`,
+          id: c.id,
+          name: c.name,
+          price: c.comboPrice,
+          imageUrl: c.imageUrl,
+        },
+      })),
       ...sellable.map((p) => ({
-        s: Math.max(score(p.name, p.categoryName ?? '', q), ...p.variants.map((v) => score(`${p.name} ${v.name}`, '', q) - 5)),
-        e: { kind: 'product' as const, key: `p-${p.id}`, product: p, section: p.categoryName ?? 'Other', price: p.effectivePrice ?? p.sellingPrice },
+        s: Math.max(
+          score(p.name, p.categoryName ?? '', q),
+          ...p.variants.map((v) => score(`${p.name} ${v.name}`, '', q) - 5),
+        ),
+        e: {
+          kind: 'product' as const,
+          key: `p-${p.id}`,
+          product: p,
+          section: p.categoryName ?? 'Other',
+          price: p.effectivePrice ?? p.sellingPrice,
+        },
       })),
     ]
       .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s || (a.e.kind === 'product' && b.e.kind === 'product' ? (order.get(a.e.section) ?? 99) - (order.get(b.e.section) ?? 99) : 0))
+      .sort(
+        (a, b) =>
+          b.s - a.s ||
+          (a.e.kind === 'product' && b.e.kind === 'product'
+            ? (order.get(a.e.section) ?? 99) - (order.get(b.e.section) ?? 99)
+            : 0),
+      )
       .slice(0, 8)
       .map((x) => x.e)
   }, [q, sellable, liveCombos, categoryOrder])
@@ -1247,7 +1725,14 @@ function ItemEntry({
   function commit(s: Suggestion, n: number) {
     const quantity = Math.max(1, Math.min(99, n))
     if (s.kind === 'combo') {
-      onAdd({ type: 'combo', id: s.id, name: s.name, unitPrice: s.price, imageUrl: s.imageUrl, quantity })
+      onAdd({
+        type: 'combo',
+        id: s.id,
+        name: s.name,
+        unitPrice: s.price,
+        imageUrl: s.imageUrl,
+        quantity,
+      })
     } else {
       const p = s.product
       const v = p.variants.length === 1 ? p.variants[0] : undefined
@@ -1334,7 +1819,11 @@ function ItemEntry({
             onKeyDown={onItemKey}
           />
           {found.length > 0 && !pending && (
-            <ul id="qo-item-list" role="listbox" className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-border bg-surface p-1 shadow-premium">
+            <ul
+              id="qo-item-list"
+              role="listbox"
+              className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-border bg-surface p-1 shadow-premium"
+            >
               {found.map((s, i) => (
                 <li key={s.key} role="option" aria-selected={i === cursor}>
                   <button
@@ -1342,14 +1831,21 @@ function ItemEntry({
                     onMouseEnter={() => setCursor(i)}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => choose(s)}
-                    className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left', i === cursor ? 'bg-primary/10' : 'hover:bg-surface-muted')}
+                    className={cn(
+                      'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left',
+                      i === cursor ? 'bg-primary/10' : 'hover:bg-surface-muted',
+                    )}
                   >
                     <FoodDot type={s.kind === 'product' ? s.product.foodType : null} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold text-foreground">{s.kind === 'combo' ? s.name : s.product.name}</span>
+                      <span className="block truncate font-semibold text-foreground">
+                        {s.kind === 'combo' ? s.name : s.product.name}
+                      </span>
                       <span className="block truncate text-small text-text-muted">
                         {s.kind === 'combo' ? 'Combo' : s.section}
-                        {s.kind === 'product' && s.product.variants.length > 1 ? ` · ${s.product.variants.length} sizes` : ''}
+                        {s.kind === 'product' && s.product.variants.length > 1
+                          ? ` · ${s.product.variants.length} sizes`
+                          : ''}
                       </span>
                     </span>
                     <span className="font-bold text-foreground">{money(s.price)}</span>
@@ -1399,7 +1895,8 @@ function ItemEntry({
         </Button>
       </div>
       <p className="mt-2 text-small text-text-muted">
-        ↑↓ pick · Enter → qty · Enter adds · <span className="font-semibold">2*pan</span> adds two · Tab → mobile → name → KOT
+        ↑↓ pick · Enter → qty · Enter adds · <span className="font-semibold">2*pan</span> adds two ·
+        Tab → mobile → name → KOT
       </p>
     </section>
   )
@@ -1409,7 +1906,13 @@ function FoodDot({ type }: { type: Product['foodType'] | null }) {
   if (!type) return <span className="size-3.5 shrink-0" />
   const veg = type === 'veg'
   return (
-    <span className={cn('grid size-3.5 shrink-0 place-items-center rounded-sm border-[1.5px]', veg ? 'border-emerald-600' : 'border-rose-600')} aria-label={veg ? 'Veg' : 'Non-veg'}>
+    <span
+      className={cn(
+        'grid size-3.5 shrink-0 place-items-center rounded-sm border-[1.5px]',
+        veg ? 'border-emerald-600' : 'border-rose-600',
+      )}
+      aria-label={veg ? 'Veg' : 'Non-veg'}
+    >
       <span className={cn('size-1.5 rounded-full', veg ? 'bg-emerald-600' : 'bg-rose-600')} />
     </span>
   )
@@ -1417,7 +1920,12 @@ function FoodDot({ type }: { type: Product['foodType'] | null }) {
 
 /* ---------------------------------------------------------------- bill lines */
 
-const CANCEL_REASONS = ['Customer said no', 'Ordered by mistake', 'Taking too long', 'Not available']
+const CANCEL_REASONS = [
+  'Customer said no',
+  'Ordered by mistake',
+  'Taking too long',
+  'Not available',
+]
 
 /**
  * A running table bill: what each KOT took to the kitchen, with a cancel per
@@ -1426,7 +1934,9 @@ const CANCEL_REASONS = ['Customer said no', 'Ordered by mistake', 'Taking too lo
 function RunningBill({ order }: { order: Order }) {
   const qc = useQueryClient()
   const print = usePrintOrder()
-  const [cancelling, setCancelling] = useState<{ id: number; name: string; max: number } | null>(null)
+  const [cancelling, setCancelling] = useState<{ id: number; name: string; max: number } | null>(
+    null,
+  )
   const [qty, setQty] = useState(1)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1467,13 +1977,23 @@ function RunningBill({ order }: { order: Order }) {
           <div key={k} className="border-t border-border px-3 py-1.5">
             <p className="flex items-center justify-between text-[11px] font-bold text-text-muted">
               <span>KOT {k}</span>
-              {at && <span>{new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}</span>}
+              {at && (
+                <span>
+                  {new Date(at).toLocaleTimeString('en-IN', {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    timeZone: 'Asia/Kolkata',
+                  })}
+                </span>
+              )}
             </p>
             {lines.map((i) => (
               <div key={i.id} className="flex items-center gap-2 py-0.5 text-caption">
                 <span className="min-w-0 flex-1 break-words font-semibold">
                   {i.quantity} × {i.name}
-                  {i.addons?.length ? <span className="font-normal text-text-muted"> · {i.addons.join(', ')}</span> : null}
+                  {i.addons?.length ? (
+                    <span className="font-normal text-text-muted"> · {i.addons.join(', ')}</span>
+                  ) : null}
                 </span>
                 <span className="tabular-nums">{money(i.lineTotal)}</span>
                 {i.id != null && (
@@ -1494,11 +2014,17 @@ function RunningBill({ order }: { order: Order }) {
               </div>
             ))}
             {gone.map((c, n) => (
-              <div key={`x${n}`} className="flex items-center gap-2 py-0.5 text-caption text-red-600" title={c.reason ?? undefined}>
+              <div
+                key={`x${n}`}
+                className="flex items-center gap-2 py-0.5 text-caption text-red-600"
+                title={c.reason ?? undefined}
+              >
                 <span className="min-w-0 flex-1 break-words line-through">
                   {c.quantity} × {c.name}
                 </span>
-                <span className="shrink-0 text-[11px] font-semibold no-underline">cancelled{c.reason ? ` · ${c.reason}` : ''}</span>
+                <span className="shrink-0 text-[11px] font-semibold no-underline">
+                  cancelled{c.reason ? ` · ${c.reason}` : ''}
+                </span>
               </div>
             ))}
           </div>
@@ -1509,16 +2035,28 @@ function RunningBill({ order }: { order: Order }) {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>Cancel {cancelling?.name}?</DialogTitle>
-            <DialogDescription>The kitchen gets a CANCEL KOT. It stays on the bill struck out, not in the total.</DialogDescription>
+            <DialogDescription>
+              The kitchen gets a CANCEL KOT. It stays on the bill struck out, not in the total.
+            </DialogDescription>
           </DialogHeader>
           {cancelling && cancelling.max > 1 && (
             <div className="flex items-center gap-3">
               <span className="text-caption font-bold">How many</span>
-              <Button size="sm" variant="outline" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Fewer">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                aria-label="Fewer"
+              >
                 <Minus className="size-4" />
               </Button>
               <span className="w-8 text-center text-body font-extrabold tabular-nums">{qty}</span>
-              <Button size="sm" variant="outline" onClick={() => setQty((q) => Math.min(cancelling.max, q + 1))} aria-label="More">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setQty((q) => Math.min(cancelling.max, q + 1))}
+                aria-label="More"
+              >
                 <Plus className="size-4" />
               </Button>
               <span className="text-small text-text-muted">of {cancelling.max}</span>
@@ -1534,19 +2072,33 @@ function RunningBill({ order }: { order: Order }) {
                   key={r}
                   type="button"
                   onClick={() => setReason(reason === r ? '' : r)}
-                  className={cn('rounded-full border px-2.5 py-1 text-small font-semibold', reason === r ? 'border-red-500 bg-red-50 text-red-700' : 'border-border text-text-secondary')}
+                  className={cn(
+                    'rounded-full border px-2.5 py-1 text-small font-semibold',
+                    reason === r
+                      ? 'border-red-500 bg-red-50 text-red-700'
+                      : 'border-border text-text-secondary',
+                  )}
                 >
                   {r}
                 </button>
               ))}
             </div>
-            <Input value={reason} maxLength={120} placeholder="Or type a reason" onChange={(e) => setReason(e.target.value)} />
+            <Input
+              value={reason}
+              maxLength={120}
+              placeholder="Or type a reason"
+              onChange={(e) => setReason(e.target.value)}
+            />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" onClick={() => setCancelling(null)}>
               Keep it
             </Button>
-            <Button className="bg-red-600 text-white hover:bg-red-700" isLoading={busy} onClick={() => void confirmCancel()}>
+            <Button
+              className="bg-red-600 text-white hover:bg-red-700"
+              isLoading={busy}
+              onClick={() => void confirmCancel()}
+            >
               Cancel {qty > 1 ? `${qty} items` : 'item'}
             </Button>
           </div>
@@ -1561,8 +2113,11 @@ function BillLines({
   onChange,
   onSetQty,
   newKot,
+  flashKey,
 }: {
   cart: Line[]
+  /** The line just added: it glows for a moment. */
+  flashKey?: string
   onChange: (key: string, by: number) => void
   onSetQty: (key: string, q: number) => void
   /** Adding to a running bill: these go as this KOT number. */
@@ -1571,7 +2126,8 @@ function BillLines({
   if (cart.length === 0 && newKot) {
     return (
       <p className="rounded-2xl border-2 border-dashed border-border px-3 py-3 text-center text-small text-text-muted">
-        New items go as <span className="font-bold text-foreground">KOT {newKot}</span> — tap a dish box or type its name
+        New items go as <span className="font-bold text-foreground">KOT {newKot}</span> — tap a dish
+        box or type its name
       </p>
     )
   }
@@ -1580,13 +2136,24 @@ function BillLines({
       <div className="grid place-items-center rounded-2xl border-2 border-dashed border-border py-6 text-center">
         <ReceiptText className="mb-2 size-8 text-text-muted" aria-hidden />
         <p className="text-caption font-semibold text-text-secondary">No items yet</p>
-        <p className="text-small text-text-muted">Tap a dish box, or type its name and press Enter</p>
+        <p className="text-small text-text-muted">
+          Tap a dish box, or type its name and press Enter
+        </p>
       </div>
     )
   }
   return (
-    <div className={cn('overflow-hidden rounded-2xl border bg-surface', newKot ? 'border-2 border-primary' : 'border-border')}>
-      {newKot && <p className="bg-primary px-3 py-1.5 text-small font-extrabold text-primary-foreground">New · KOT {newKot}</p>}
+    <div
+      className={cn(
+        'overflow-hidden rounded-2xl border bg-surface',
+        newKot ? 'border-2 border-primary' : 'border-border',
+      )}
+    >
+      {newKot && (
+        <p className="bg-primary px-3 py-1.5 text-small font-extrabold text-primary-foreground">
+          New · KOT {newKot}
+        </p>
+      )}
       <table className="w-full text-caption">
         <thead className="bg-surface-muted text-left text-small font-bold uppercase tracking-wide text-text-secondary">
           <tr>
@@ -1600,27 +2167,48 @@ function BillLines({
         </thead>
         <tbody className="divide-y divide-border">
           {cart.map((l, i) => (
-            <tr key={l.key}>
+            <tr
+              key={l.key}
+              data-key={l.key}
+              className={cn(
+                'transition-colors duration-700',
+                flashKey === l.key && 'bg-primary/15',
+              )}
+            >
               <td className="px-3 py-2 text-text-muted">{i + 1}</td>
               <td className="px-2 py-2 font-semibold text-foreground">{l.name}</td>
               <td className="px-2 py-2">
                 <div className="mx-auto flex w-fit items-center rounded-lg border border-border">
-                  <button type="button" aria-label="One less" onClick={() => onChange(l.key, -1)} className="grid size-8 place-items-center text-primary">
+                  <button
+                    type="button"
+                    aria-label="One less"
+                    onClick={() => onChange(l.key, -1)}
+                    className="grid size-8 place-items-center text-primary"
+                  >
                     <Minus className="size-3.5" />
                   </button>
                   <input
                     value={l.quantity}
                     inputMode="numeric"
                     aria-label={`Quantity of ${l.name}`}
-                    onChange={(e) => onSetQty(l.key, Number(e.target.value.replace(/\D/g, '')) || 1)}
+                    onChange={(e) =>
+                      onSetQty(l.key, Number(e.target.value.replace(/\D/g, '')) || 1)
+                    }
                     className="w-8 bg-transparent text-center font-bold outline-none"
                   />
-                  <button type="button" aria-label="One more" onClick={() => onChange(l.key, 1)} className="grid size-8 place-items-center text-primary">
+                  <button
+                    type="button"
+                    aria-label="One more"
+                    onClick={() => onChange(l.key, 1)}
+                    className="grid size-8 place-items-center text-primary"
+                  >
                     <Plus className="size-3.5" />
                   </button>
                 </div>
               </td>
-              <td className="hidden px-2 py-2 text-right text-text-secondary sm:table-cell">{money(l.unitPrice)}</td>
+              <td className="hidden px-2 py-2 text-right text-text-secondary sm:table-cell">
+                {money(l.unitPrice)}
+              </td>
               <td className="px-2 py-2 text-right font-bold">{money(l.unitPrice * l.quantity)}</td>
               <td className="px-2 py-2">
                 <button
@@ -1644,7 +2232,12 @@ function BillLines({
 
 function Row({ label, value, green }: { label: string; value: string; green?: boolean }) {
   return (
-    <div className={cn('flex items-center justify-between', green ? 'text-success' : 'text-text-secondary')}>
+    <div
+      className={cn(
+        'flex items-center justify-between',
+        green ? 'text-success' : 'text-text-secondary',
+      )}
+    >
       <span>{label}</span>
       <span className="font-semibold">{value}</span>
     </div>
@@ -1653,7 +2246,12 @@ function Row({ label, value, green }: { label: string; value: string; green?: bo
 
 function Kbd({ children, muted }: { children: ReactNode; muted?: boolean }) {
   return (
-    <kbd className={cn('ml-1.5 hidden rounded px-1.5 py-px font-sans text-[0.65rem] font-bold lg:inline', muted ? 'bg-surface-muted text-text-muted' : 'bg-white/25')}>
+    <kbd
+      className={cn(
+        'ml-1.5 hidden rounded px-1.5 py-px font-sans text-[0.65rem] font-bold lg:inline',
+        muted ? 'bg-surface-muted text-text-muted' : 'bg-white/25',
+      )}
+    >
       {children}
     </kbd>
   )
@@ -1665,7 +2263,13 @@ function KeysHint({ dineIn }: { dineIn: boolean }) {
     ['F4', 'Mobile'],
     ['F6', 'Dine-in / pickup'],
     ['F9', dineIn ? 'Send to kitchen' : 'Cash'],
-    ...(!dineIn ? ([['F10', 'UPI'], ['F8', 'Card / split'], ['F7', 'Pay later']] as [string, string][]) : []),
+    ...(!dineIn
+      ? ([
+          ['F10', 'UPI'],
+          ['F8', 'Card / split'],
+          ['F7', 'Pay later'],
+        ] as [string, string][])
+      : []),
   ]
   return (
     <div className="hidden rounded-2xl bg-surface-muted/70 p-3 lg:block">
@@ -1675,7 +2279,9 @@ function KeysHint({ dineIn }: { dineIn: boolean }) {
       <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-small">
         {keys.map(([k, what]) => (
           <span key={k} className="flex items-center gap-1.5 text-text-secondary">
-            <kbd className="rounded bg-surface px-1.5 py-px font-sans text-[0.65rem] font-bold text-foreground shadow-sm">{k}</kbd>
+            <kbd className="rounded bg-surface px-1.5 py-px font-sans text-[0.65rem] font-bold text-foreground shadow-sm">
+              {k}
+            </kbd>
             {what}
           </span>
         ))}
