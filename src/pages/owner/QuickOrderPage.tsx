@@ -363,6 +363,7 @@ export function QuickOrderPage() {
   // The line just added: the bill scrolls to it and it glows for a moment.
   const [flash, setFlash] = useState<{ key: string; n: number } | null>(null)
   const billBox = useRef<HTMLDivElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!flash) return
     const box = billBox.current
@@ -661,9 +662,9 @@ export function QuickOrderPage() {
                 <button
                   type="button"
                   onClick={() => setTarget(null)}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-caption font-semibold text-text-secondary hover:bg-surface-muted"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body font-bold text-red-600 transition hover:bg-red-100"
                 >
-                  <ArrowLeft className="size-4" aria-hidden /> Tables
+                  <ArrowLeft className="size-4" aria-hidden /> Back to tables
                 </button>
                 <span
                   className={cn(
@@ -759,10 +760,11 @@ export function QuickOrderPage() {
           </div>
 
           {/* ------------- right: total and send ------------- */}
-          <aside className="scroll-grab space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start">
+          {/* Desktop: fits the screen — the bill scrolls inside, KOT stays in sight. */}
+          <aside className="space-y-3 lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-5.5rem)] lg:flex-col lg:gap-3 lg:space-y-0 lg:self-start">
             <div
               ref={billBox}
-              className="scroll-grab relative hidden max-h-[45dvh] space-y-2 lg:block"
+              className="scroll-grab relative hidden min-h-[6rem] space-y-2 overflow-y-auto pr-1 lg:block lg:flex-1"
             >
               {runningOrder && <RunningBill order={runningOrder} />}
               <BillLines
@@ -773,359 +775,395 @@ export function QuickOrderPage() {
                 newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null}
               />
             </div>
-            <div className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-soft">
-              <div className="flex items-center justify-between">
-                <p className="text-body font-bold text-foreground">
-                  {count} {count === 1 ? 'item' : 'items'}
-                </p>
-                {target?.name && (
-                  <span className="text-caption font-extrabold text-primary">
-                    Table {target.name}
-                  </span>
-                )}
-                {!isDineIn && (
-                  <span className="text-caption font-bold text-text-secondary">
-                    {SERVICE_LABELS[mode] ?? mode}
-                  </span>
-                )}
-              </div>
-
-              {/* Coupons: closed by default, never applied on their own. */}
-              {!addingToRunning && coupons.length > 0 && (
-                <div className="rounded-xl border border-border">
-                  <button
-                    type="button"
-                    onClick={() => setCouponsOpen((o) => !o)}
-                    aria-expanded={couponsOpen}
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-caption font-bold"
-                  >
-                    <Ticket className="size-4 text-primary" aria-hidden />
-                    <span className="flex-1">
-                      {coupon ? `Coupon ${coupon} applied` : `Coupons (${coupons.length})`}
-                      <span className="ml-1 font-normal text-text-muted">optional</span>
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        'size-4 text-text-muted transition',
-                        couponsOpen && 'rotate-180',
-                      )}
-                      aria-hidden
-                    />
-                  </button>
-                  {couponsOpen && (
-                    <div className="space-y-1.5 border-t border-border p-2">
-                      {coupons.map((c) => (
-                        <div
-                          key={c.code}
-                          className={cn(
-                            'flex items-center gap-2 rounded-lg p-2',
-                            coupon === c.code ? 'bg-success-soft' : 'bg-surface-muted/60',
-                          )}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="text-caption font-bold">
-                              {c.code}
-                              {c.personal ? ' · earned' : ''}
-                            </p>
-                            <p className="truncate text-small text-text-secondary">
-                              {c.minBillMet
-                                ? `Saves ${money(c.saves)}`
-                                : `Needs a bill of ${money(c.minBill ?? 0)}`}
-                            </p>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant={coupon === c.code ? 'ghost' : 'outline'}
-                            disabled={!c.minBillMet && coupon !== c.code}
-                            onClick={() => setCoupon(coupon === c.code ? null : c.code)}
-                          >
-                            {coupon === c.code ? 'Remove' : 'Apply'}
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Discount: pickup here; dine-in at the end, in Final bill. */}
-              {!addingToRunning &&
-                (isDineIn ? (
-                  <p className="rounded-xl bg-surface-muted px-3 py-2 text-small text-text-secondary">
-                    Discount for a table is given at the end, in{' '}
-                    <span className="font-bold text-foreground">Final bill</span>.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    <p className="text-caption font-bold">
-                      Discount <span className="font-normal text-text-muted">(optional)</span>
-                    </p>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <div className="inline-flex rounded-lg border border-border p-0.5">
-                        {(['percent', 'amount'] as const).map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => setDiscType(t)}
-                            aria-pressed={discType === t}
+            <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-soft lg:max-h-[64%] lg:shrink-0">
+              <div className="scroll-grab space-y-3 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                {/* Coupons: closed by default, never applied on their own. */}
+                {!addingToRunning && coupons.length > 0 && (
+                  <div className="rounded-xl border border-border">
+                    <button
+                      type="button"
+                      onClick={() => setCouponsOpen((o) => !o)}
+                      aria-expanded={couponsOpen}
+                      className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-caption font-bold"
+                    >
+                      <Ticket className="size-4 text-primary" aria-hidden />
+                      <span className="flex-1">
+                        {coupon ? `Coupon ${coupon} applied` : `Coupons (${coupons.length})`}
+                        <span className="ml-1 font-normal text-text-muted">optional</span>
+                      </span>
+                      <ChevronDown
+                        className={cn(
+                          'size-4 text-text-muted transition',
+                          couponsOpen && 'rotate-180',
+                        )}
+                        aria-hidden
+                      />
+                    </button>
+                    {couponsOpen && (
+                      <div className="space-y-1.5 border-t border-border p-2">
+                        {coupons.map((c) => (
+                          <div
+                            key={c.code}
                             className={cn(
-                              'rounded-md px-2.5 py-1 text-caption font-bold',
-                              discType === t
-                                ? 'bg-primary text-primary-foreground'
-                                : 'text-text-secondary',
+                              'flex items-center gap-2 rounded-lg p-2',
+                              coupon === c.code ? 'bg-success-soft' : 'bg-surface-muted/60',
                             )}
                           >
-                            {t === 'percent' ? '%' : '₹'}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-caption font-bold">
+                                {c.code}
+                                {c.personal ? ' · earned' : ''}
+                              </p>
+                              <p className="truncate text-small text-text-secondary">
+                                {c.minBillMet
+                                  ? `Saves ${money(c.saves)}`
+                                  : `Needs a bill of ${money(c.minBill ?? 0)}`}
+                              </p>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant={coupon === c.code ? 'ghost' : 'outline'}
+                              disabled={!c.minBillMet && coupon !== c.code}
+                              onClick={() => setCoupon(coupon === c.code ? null : c.code)}
+                            >
+                              {coupon === c.code ? 'Remove' : 'Apply'}
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Discount: pickup here; dine-in at the end, in Final bill. */}
+                {!addingToRunning &&
+                  (isDineIn ? (
+                    <p className="rounded-xl bg-surface-muted px-3 py-2 text-small text-text-secondary">
+                      Discount for a table is given at the end, in{' '}
+                      <span className="font-bold text-foreground">Final bill</span>.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <p className="text-caption font-bold">
+                        Discount <span className="font-normal text-text-muted">(optional)</span>
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="inline-flex rounded-lg border border-border p-0.5">
+                          {(['percent', 'amount'] as const).map((t) => (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() => setDiscType(t)}
+                              aria-pressed={discType === t}
+                              className={cn(
+                                'rounded-md px-2.5 py-1 text-caption font-bold',
+                                discType === t
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'text-text-secondary',
+                              )}
+                            >
+                              {t === 'percent' ? '%' : '₹'}
+                            </button>
+                          ))}
+                        </div>
+                        <Input
+                          ref={discRef}
+                          className="h-9 w-20"
+                          inputMode="decimal"
+                          value={discValue}
+                          placeholder="0"
+                          aria-label={
+                            discType === 'percent' ? 'Discount percent' : 'Discount amount'
+                          }
+                          aria-invalid={discBad}
+                          onChange={(e) => setDiscValue(e.target.value.replace(/[^\d.]/g, ''))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+                              e.preventDefault()
+                              saveRef.current?.focus()
+                            }
+                          }}
+                        />
+                        {QUICK_DISCOUNTS.map((d) => (
+                          <button
+                            key={`${d.type}${d.value}`}
+                            type="button"
+                            onClick={() => {
+                              setDiscType(d.type)
+                              setDiscValue(String(d.value))
+                            }}
+                            className="rounded-full border border-border px-2 py-0.5 text-small font-semibold text-text-secondary hover:border-primary hover:text-primary"
+                          >
+                            {d.type === 'percent' ? `${d.value}%` : `₹${d.value}`}
                           </button>
                         ))}
                       </div>
-                      <Input
-                        ref={discRef}
-                        className="h-9 w-20"
-                        inputMode="decimal"
-                        value={discValue}
-                        placeholder="0"
-                        aria-label={discType === 'percent' ? 'Discount percent' : 'Discount amount'}
-                        aria-invalid={discBad}
-                        onChange={(e) => setDiscValue(e.target.value.replace(/[^\d.]/g, ''))}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
-                            e.preventDefault()
-                            saveRef.current?.focus()
-                          }
-                        }}
-                      />
-                      {QUICK_DISCOUNTS.map((d) => (
-                        <button
-                          key={`${d.type}${d.value}`}
-                          type="button"
-                          onClick={() => {
-                            setDiscType(d.type)
-                            setDiscValue(String(d.value))
-                          }}
-                          className="rounded-full border border-border px-2 py-0.5 text-small font-semibold text-text-secondary hover:border-primary hover:text-primary"
-                        >
-                          {d.type === 'percent' ? `${d.value}%` : `₹${d.value}`}
-                        </button>
-                      ))}
+                      {discBad && (
+                        <p className="text-small text-destructive">
+                          A percent discount can be up to 100.
+                        </p>
+                      )}
                     </div>
-                    {discBad && (
-                      <p className="text-small text-destructive">
-                        A percent discount can be up to 100.
+                  ))}
+
+                <div className="space-y-0.5 border-t border-border pt-2 text-caption">
+                  <Row label="Items" value={money(subtotal)} />
+                  {!!quote?.billDiscount && (
+                    <Row label="Shop offer" value={`− ${money(quote.billDiscount)}`} green />
+                  )}
+                  {!!quote?.couponDiscount && (
+                    <Row
+                      label={`Coupon ${coupon ?? ''}`}
+                      value={`− ${money(quote.couponDiscount)}`}
+                      green
+                    />
+                  )}
+                  {discAmount > 0 && (
+                    <Row
+                      label={`Discount${discType === 'percent' ? ` ${discNum}%` : ''}`}
+                      value={`− ${money(discAmount)}`}
+                      green
+                    />
+                  )}
+                  {!!quote?.deliveryFee && (
+                    <Row label="Delivery" value={money(quote.deliveryFee)} />
+                  )}
+                  <div className="flex items-baseline justify-between pt-1.5 text-foreground">
+                    <span className="text-body font-bold">
+                      {addingToRunning ? 'Adding' : 'Total'}
+                    </span>
+                    <span className="text-title font-extrabold">{money(total)}</span>
+                  </div>
+                </div>
+
+                {/* Customer: mobile (n/10) → name. Both optional. */}
+                <section className="grid grid-cols-2 gap-2.5 rounded-xl bg-surface-muted/60 p-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="qo-phone"
+                      className="flex items-center justify-between text-caption font-bold text-foreground"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Smartphone className="size-4 text-primary" aria-hidden /> Mobile
+                      </span>
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums',
+                          phone.length === 0
+                            ? 'bg-surface-muted text-text-muted'
+                            : mobileOk(phone)
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-amber-100 text-amber-700',
+                        )}
+                        aria-live="polite"
+                      >
+                        {phone.length}/10
+                      </span>
+                    </label>
+                    <Input
+                      id="qo-phone"
+                      ref={phoneRef}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={phone}
+                      placeholder="Optional"
+                      className={cn(
+                        'h-10 text-body font-semibold tracking-wider',
+                        phone.length === 10 && !mobileOk(phone) && 'border-destructive',
+                      )}
+                      aria-invalid={phone.length > 0 && !mobileOk(phone)}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      onKeyDown={(e) => {
+                        if (
+                          (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) &&
+                          !e.ctrlKey &&
+                          !e.metaKey
+                        ) {
+                          e.preventDefault()
+                          nameRef.current?.focus()
+                        }
+                      }}
+                    />
+                    <p
+                      className={cn(
+                        'text-small',
+                        phone.length === 10 && !mobileOk(phone)
+                          ? 'text-destructive'
+                          : 'text-text-muted',
+                      )}
+                    >
+                      {phone.length === 10 && !mobileOk(phone)
+                        ? 'An Indian mobile starts with 6, 7, 8 or 9.'
+                        : quote?.customer
+                          ? `✓ Listee customer · ${quote.customer.name}`
+                          : 'Tab or Enter → name'}
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="qo-name"
+                      className="inline-flex items-center gap-1.5 text-caption font-bold text-foreground"
+                    >
+                      <User className="size-4 text-primary" aria-hidden /> Name
+                    </label>
+                    <Input
+                      id="qo-name"
+                      ref={nameRef}
+                      value={name}
+                      maxLength={80}
+                      placeholder="Optional"
+                      className="h-10 text-body"
+                      onChange={(e) => setName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (
+                          (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) &&
+                          !e.ctrlKey &&
+                          !e.metaKey
+                        ) {
+                          e.preventDefault()
+                          ;(!isDineIn && !addingToRunning ? discRef : saveRef).current?.focus()
+                        }
+                      }}
+                    />
+                  </div>
+                  {!addingToRunning && (
+                    <>
+                      {mode === 'delivery' && (
+                        <Input
+                          className="col-span-2"
+                          value={address}
+                          placeholder="Delivery address *"
+                          onChange={(e) => setAddress(e.target.value)}
+                        />
+                      )}
+                      <Input
+                        className="col-span-2"
+                        value={note}
+                        maxLength={300}
+                        placeholder="Note for the kitchen (optional)"
+                        onChange={(e) => setNote(e.target.value)}
+                      />
+                    </>
+                  )}
+                </section>
+              </div>
+
+              {/* Always in sight: the total and the send buttons. */}
+              <div ref={actionsRef} className="space-y-2 border-t border-border bg-surface p-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-caption font-bold text-text-secondary">
+                    {count} {count === 1 ? 'item' : 'items'}
+                    {target?.name
+                      ? ` · ${target.name}`
+                      : !isDineIn
+                        ? ` · ${SERVICE_LABELS[mode] ?? mode}`
+                        : ''}
+                  </span>
+                  <span className="text-title font-extrabold tabular-nums">{money(total)}</span>
+                </div>
+                {isDineIn || addingToRunning ? (
+                  <div className="space-y-2">
+                    <Button
+                      ref={saveRef}
+                      className="h-12 w-full text-body"
+                      disabled={!cart.length}
+                      isLoading={saving}
+                      onClick={() => void save(null)}
+                      leftIcon={<ChefHat className="size-5" />}
+                    >
+                      {addingToRunning
+                        ? `Add to ${target?.name ?? 'bill'} · KOT`
+                        : 'KOT · send to kitchen'}{' '}
+                      <Kbd>F9</Kbd>
+                    </Button>
+                    {runningOrder &&
+                      (runningOrder.billPrintedAt ? (
+                        <div className="grid grid-cols-[1fr_auto] gap-2">
+                          <Button
+                            variant="success"
+                            className="h-11 font-extrabold"
+                            onClick={() => setCollecting(runningOrder)}
+                          >
+                            ₹ Collect {money(runningOrder.amountDue ?? runningOrder.total)}
+                          </Button>
+                          <FinalBillButton order={runningOrder} size="md" />
+                        </div>
+                      ) : (
+                        <FinalBillButton order={runningOrder} size="md" className="w-full" />
+                      ))}
+                    {runningOrder?.billPrintedAt && (
+                      <p className="text-center text-small font-bold text-emerald-700">
+                        ✓ Bill printed — print again only if needed
                       </p>
                     )}
                   </div>
-                ))}
-
-              <div className="space-y-0.5 border-t border-border pt-2 text-caption">
-                <Row label="Items" value={money(subtotal)} />
-                {!!quote?.billDiscount && (
-                  <Row label="Shop offer" value={`− ${money(quote.billDiscount)}`} green />
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        ref={saveRef}
+                        className="h-12"
+                        disabled={!cart.length}
+                        isLoading={saving}
+                        onClick={() => void save('cod')}
+                        leftIcon={<Banknote className="size-5" />}
+                      >
+                        Cash <Kbd>F9</Kbd>
+                      </Button>
+                      <Button
+                        className="h-12"
+                        disabled={!cart.length}
+                        isLoading={saving}
+                        onClick={() => void save('upi')}
+                        leftIcon={<Smartphone className="size-5" />}
+                      >
+                        UPI <Kbd>F10</Kbd>
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!cart.length || saving}
+                        onClick={() => setPayOpen(true)}
+                        leftIcon={<Split className="size-4" />}
+                      >
+                        Card / split <Kbd muted>F8</Kbd>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!cart.length || saving}
+                        onClick={() => void save(null)}
+                      >
+                        Pay later <Kbd muted>F7</Kbd>
+                      </Button>
+                    </div>
+                  </div>
                 )}
-                {!!quote?.couponDiscount && (
-                  <Row
-                    label={`Coupon ${coupon ?? ''}`}
-                    value={`− ${money(quote.couponDiscount)}`}
-                    green
-                  />
-                )}
-                {discAmount > 0 && (
-                  <Row
-                    label={`Discount${discType === 'percent' ? ` ${discNum}%` : ''}`}
-                    value={`− ${money(discAmount)}`}
-                    green
-                  />
-                )}
-                {!!quote?.deliveryFee && <Row label="Delivery" value={money(quote.deliveryFee)} />}
-                <div className="flex items-baseline justify-between pt-1.5 text-foreground">
-                  <span className="text-body font-bold">
-                    {addingToRunning ? 'Adding' : 'Total'}
-                  </span>
-                  <span className="text-title font-extrabold">{money(total)}</span>
-                </div>
               </div>
-
-              {/* Customer: mobile (n/10) → name. Both optional. */}
-              <section className="grid gap-2.5 rounded-xl bg-surface-muted/60 p-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="qo-phone"
-                    className="flex items-center justify-between text-caption font-bold text-foreground"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Smartphone className="size-4 text-primary" aria-hidden /> Mobile{' '}
-                      <span className="font-normal text-text-secondary">(optional)</span>
-                    </span>
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums',
-                        phone.length === 0
-                          ? 'bg-surface-muted text-text-muted'
-                          : mobileOk(phone)
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-amber-100 text-amber-700',
-                      )}
-                      aria-live="polite"
-                    >
-                      {phone.length}/10
-                    </span>
-                  </label>
-                  <Input
-                    id="qo-phone"
-                    ref={phoneRef}
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={phone}
-                    placeholder="10-digit mobile"
-                    className={cn(
-                      'h-10 text-body font-semibold tracking-wider',
-                      phone.length === 10 && !mobileOk(phone) && 'border-destructive',
-                    )}
-                    aria-invalid={phone.length > 0 && !mobileOk(phone)}
-                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    onKeyDown={(e) => {
-                      if (
-                        (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) &&
-                        !e.ctrlKey &&
-                        !e.metaKey
-                      ) {
-                        e.preventDefault()
-                        nameRef.current?.focus()
-                      }
-                    }}
-                  />
-                  <p
-                    className={cn(
-                      'text-small',
-                      phone.length === 10 && !mobileOk(phone)
-                        ? 'text-destructive'
-                        : 'text-text-muted',
-                    )}
-                  >
-                    {phone.length === 10 && !mobileOk(phone)
-                      ? 'An Indian mobile starts with 6, 7, 8 or 9.'
-                      : quote?.customer
-                        ? `✓ Listee customer · ${quote.customer.name}`
-                        : 'Tab or Enter → name'}
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="qo-name"
-                    className="inline-flex items-center gap-1.5 text-caption font-bold text-foreground"
-                  >
-                    <User className="size-4 text-primary" aria-hidden /> Name{' '}
-                    <span className="font-normal text-text-secondary">(optional)</span>
-                  </label>
-                  <Input
-                    id="qo-name"
-                    ref={nameRef}
-                    value={name}
-                    maxLength={80}
-                    placeholder="Customer name"
-                    className="h-10 text-body"
-                    onChange={(e) => setName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (
-                        (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) &&
-                        !e.ctrlKey &&
-                        !e.metaKey
-                      ) {
-                        e.preventDefault()
-                        ;(!isDineIn && !addingToRunning ? discRef : saveRef).current?.focus()
-                      }
-                    }}
-                  />
-                </div>
-                {!addingToRunning && (
-                  <>
-                    {mode === 'delivery' && (
-                      <Input
-                        value={address}
-                        placeholder="Delivery address *"
-                        onChange={(e) => setAddress(e.target.value)}
-                      />
-                    )}
-                    <Input
-                      value={note}
-                      maxLength={300}
-                      placeholder="Note for the kitchen (optional)"
-                      onChange={(e) => setNote(e.target.value)}
-                    />
-                  </>
-                )}
-              </section>
-
-              {isDineIn || addingToRunning ? (
-                <div className="space-y-2">
-                  <Button
-                    ref={saveRef}
-                    className="h-12 w-full text-body"
-                    disabled={!cart.length}
-                    isLoading={saving}
-                    onClick={() => void save(null)}
-                    leftIcon={<ChefHat className="size-5" />}
-                  >
-                    {addingToRunning
-                      ? `Add to ${target?.name ?? 'bill'} · KOT`
-                      : 'KOT · send to kitchen'}{' '}
-                    <Kbd>F9</Kbd>
-                  </Button>
-                  {runningOrder && (
-                    <FinalBillButton
-                      order={runningOrder}
-                      className="w-full"
-                      onCollect={() => setCollecting(runningOrder)}
-                    />
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      ref={saveRef}
-                      className="h-12"
-                      disabled={!cart.length}
-                      isLoading={saving}
-                      onClick={() => void save('cod')}
-                      leftIcon={<Banknote className="size-5" />}
-                    >
-                      Cash <Kbd>F9</Kbd>
-                    </Button>
-                    <Button
-                      className="h-12"
-                      disabled={!cart.length}
-                      isLoading={saving}
-                      onClick={() => void save('upi')}
-                      leftIcon={<Smartphone className="size-5" />}
-                    >
-                      UPI <Kbd>F10</Kbd>
-                    </Button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!cart.length || saving}
-                      onClick={() => setPayOpen(true)}
-                      leftIcon={<Split className="size-4" />}
-                    >
-                      Card / split <Kbd muted>F8</Kbd>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={!cart.length || saving}
-                      onClick={() => void save(null)}
-                    >
-                      Pay later <Kbd muted>F7</Kbd>
-                    </Button>
-                  </div>
-                </div>
-              )}
             </div>
-            <KeysHint dineIn={isDineIn || addingToRunning} />
+            <div className="hidden shrink-0 lg:block">
+              <KeysHint dineIn={isDineIn || addingToRunning} />
+            </div>
           </aside>
+
+          {/* Phone: the bill is far down — a bar to get there. */}
+          {cart.length > 0 && (
+            <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-border bg-surface/95 px-4 py-3 shadow-premium backdrop-blur lg:hidden">
+              <span className="flex-1 text-body font-bold">
+                {count} {count === 1 ? 'item' : 'items'} · {money(total)}
+              </span>
+              <Button
+                size="sm"
+                onClick={() =>
+                  actionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }
+              >
+                Go to bill ↓
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1177,10 +1215,6 @@ export function QuickOrderPage() {
             setBillFor(null)
             void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
           }}
-          onCollect={() => {
-            setCollecting(billFor)
-            setBillFor(null)
-          }}
         />
       )}
       <PaymentDialog
@@ -1197,7 +1231,6 @@ export function QuickOrderPage() {
         open={!!collecting}
         amount={collecting ? (collecting.amountDue ?? collecting.total) : 0}
         busy={setStatus.isPending}
-        printable
         phone={collecting?.deliveryPhone}
         name={collecting?.customerName}
         billRef={collecting?.invoiceNo ?? collecting?.token}
@@ -1880,7 +1913,14 @@ function BusyTableChoice({
                 >
                   Add items <Kbd muted>{i + 1}</Kbd>
                 </Button>
-                {o && <FinalBillButton order={o} onCollect={() => onCollect(o)} />}
+                {o &&
+                  (b.printed ? (
+                    <Button size="sm" variant="success" onClick={() => onCollect(o)}>
+                      ₹ Collect
+                    </Button>
+                  ) : (
+                    <FinalBillButton order={o} />
+                  ))}
               </div>
             )
           })}
@@ -2253,7 +2293,7 @@ function RunningBill({ order }: { order: Order }) {
               )}
             </p>
             {lines.map((i) => (
-              <div key={i.id} className="flex items-center gap-2 py-0.5 text-caption">
+              <div key={i.id} className="flex items-center gap-2 py-1 text-body">
                 <span className="min-w-0 flex-1 break-words font-semibold">
                   {i.quantity} × {i.name}
                   {i.addons?.length ? (
@@ -2271,7 +2311,7 @@ function RunningBill({ order }: { order: Order }) {
                       setQty(1)
                       setReason('')
                     }}
-                    className="grid size-7 shrink-0 place-items-center rounded-full text-text-muted hover:bg-red-50 hover:text-red-600"
+                    className="grid size-8 shrink-0 place-items-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
                   >
                     <Trash2 className="size-3.5" />
                   </button>
@@ -2419,76 +2459,68 @@ function BillLines({
           New · KOT {newKot}
         </p>
       )}
-      <table className="w-full text-caption">
-        <thead className="bg-surface-muted text-left text-small font-bold uppercase tracking-wide text-text-secondary">
-          <tr>
-            <th className="w-10 px-3 py-2">#</th>
-            <th className="px-2 py-2">Item</th>
-            <th className="px-2 py-2 text-center">Qty</th>
-            <th className="hidden px-2 py-2 text-right sm:table-cell">Rate</th>
-            <th className="px-2 py-2 text-right">Amount</th>
-            <th className="w-10" />
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {cart.map((l, i) => (
-            <tr
-              key={l.key}
-              data-key={l.key}
-              className={cn(
-                'transition-colors duration-700',
-                flashKey === l.key && 'bg-primary/15',
-              )}
-            >
-              <td className="px-3 py-2 text-text-muted">{i + 1}</td>
-              <td className="px-2 py-2 font-semibold text-foreground">{l.name}</td>
-              <td className="px-2 py-2">
-                <div className="mx-auto flex w-fit items-center rounded-lg border border-border">
-                  <button
-                    type="button"
-                    aria-label="One less"
-                    onClick={() => onChange(l.key, -1)}
-                    className="grid size-8 place-items-center text-primary"
-                  >
-                    <Minus className="size-3.5" />
-                  </button>
-                  <input
-                    value={l.quantity}
-                    inputMode="numeric"
-                    aria-label={`Quantity of ${l.name}`}
-                    onChange={(e) =>
-                      onSetQty(l.key, Number(e.target.value.replace(/\D/g, '')) || 1)
-                    }
-                    className="w-8 bg-transparent text-center font-bold outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label="One more"
-                    onClick={() => onChange(l.key, 1)}
-                    className="grid size-8 place-items-center text-primary"
-                  >
-                    <Plus className="size-3.5" />
-                  </button>
-                </div>
-              </td>
-              <td className="hidden px-2 py-2 text-right text-text-secondary sm:table-cell">
-                {money(l.unitPrice)}
-              </td>
-              <td className="px-2 py-2 text-right font-bold">{money(l.unitPrice * l.quantity)}</td>
-              <td className="px-2 py-2">
+      {/* Each dish: name and amount, then − qty + and 🗑 underneath — fits a narrow panel. */}
+      <ul className="divide-y divide-border">
+        {cart.map((l, i) => (
+          <li
+            key={l.key}
+            data-key={l.key}
+            className={cn(
+              'px-2.5 py-2 transition-colors duration-700',
+              flashKey === l.key && 'bg-primary/15',
+            )}
+          >
+            <div className="flex items-start gap-2">
+              <span className="w-5 shrink-0 pt-0.5 text-small font-semibold text-text-muted">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1 break-words text-body font-semibold leading-snug text-foreground">
+                {l.name}
+              </span>
+              <span className="shrink-0 text-body font-bold tabular-nums">
+                {money(l.unitPrice * l.quantity)}
+              </span>
+            </div>
+            <div className="mt-1 flex items-center gap-2 pl-7">
+              <span className="flex-1 text-small text-text-muted">{money(l.unitPrice)} each</span>
+              <span className="flex items-center rounded-lg border border-border">
                 <button
                   type="button"
-                  aria-label={`Remove ${l.name}`}
-                  onClick={() => onChange(l.key, -l.quantity)}
-                  className="grid size-8 place-items-center rounded-full text-text-muted hover:bg-danger-soft hover:text-danger"
+                  aria-label="One less"
+                  onClick={() => onChange(l.key, -1)}
+                  className="grid size-8 place-items-center text-primary"
                 >
-                  <Trash2 className="size-4" />
+                  <Minus className="size-3.5" />
                 </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                <input
+                  value={l.quantity}
+                  inputMode="numeric"
+                  aria-label={`Quantity of ${l.name}`}
+                  onChange={(e) => onSetQty(l.key, Number(e.target.value.replace(/\D/g, '')) || 1)}
+                  className="w-8 bg-transparent text-center text-body font-bold outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="One more"
+                  onClick={() => onChange(l.key, 1)}
+                  className="grid size-8 place-items-center text-primary"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove ${l.name}`}
+                title="Remove"
+                onClick={() => onChange(l.key, -l.quantity)}
+                className="grid size-8 shrink-0 place-items-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

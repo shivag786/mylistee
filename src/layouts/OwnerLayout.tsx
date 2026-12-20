@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
-import { Clock, Lock, LogOut, Menu, Store } from 'lucide-react'
+import { Clock, Lock, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Logo } from '@/components/icons/Logo'
 import { Avatar } from '@/components/ui/avatar'
@@ -27,9 +27,20 @@ import { cn } from '@/utils/cn'
  * panel: a fixed sidebar with every feature on desktop, and a top bar + bottom
  * nav on mobile. Owners without a business are sent to registration first.
  */
+const POS_MENU_KEY = 'listee.posMenu'
+
 export function OwnerLayout() {
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
+  // Billing screens (Quick order, POS): the sidebar can be hidden for room; remembered.
+  const isPos = [ROUTES.owner.quickOrder, ROUTES.owner.pos].some((p) => location.pathname.startsWith(p))
+  const [posMenuHidden, setPosMenuHidden] = useState(() => localStorage.getItem(POS_MENU_KEY) === 'hidden')
+  const hideMenu = isPos && posMenuHidden
+  function toggleMenu() {
+    const next = !posMenuHidden
+    setPosMenuHidden(next)
+    localStorage.setItem(POS_MENU_KEY, next ? 'hidden' : 'shown')
+  }
   const { user, signOut } = useAuth()
   const { data: business, isLoading, isError } = useOwnerBusiness()
   const { data: config } = useAppConfig()
@@ -73,9 +84,9 @@ export function OwnerLayout() {
   const businessName = business?.name ?? 'My Business'
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background lg:pl-64">
+    <div className={cn('flex min-h-dvh flex-col bg-background', !hideMenu && 'lg:pl-64')}>
       {/* Desktop sidebar */}
-      <aside className={cn('fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r lg:flex', PANEL)}>
+      <aside className={cn('fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r', !hideMenu && 'lg:flex', PANEL)}>
         <OwnerSidebar
           darkPanel={darkPanel}
           groups={groups}
@@ -133,12 +144,23 @@ export function OwnerLayout() {
 
       {/* Desktop: Orders up here instead of a floating button. */}
       <div className="sticky top-0 z-30 hidden h-12 items-center justify-end gap-2 border-b border-border bg-background/90 px-6 backdrop-blur lg:flex">
+        {isPos && (
+          <button
+            type="button"
+            onClick={toggleMenu}
+            className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-caption font-bold text-text-secondary hover:border-primary hover:text-primary"
+            title={hideMenu ? 'Show the menu on the left' : 'Hide the menu for more room'}
+          >
+            {hideMenu ? <PanelLeftOpen className="size-4" aria-hidden /> : <PanelLeftClose className="size-4" aria-hidden />}
+            {hideMenu ? 'Show menu' : 'Hide menu'}
+          </button>
+        )}
         <OrdersPill />
       </div>
 
       <PlanEndingBanner />
 
-      <main id="main-content" className="app-container max-w-5xl flex-1 py-5 pb-24 lg:pb-8">
+      <main id="main-content" className={cn('app-container flex-1 py-5 pb-24 lg:pb-8', isPos ? 'max-w-none' : 'max-w-5xl')}>
         <AnimatePresence mode="wait">
           <PageTransition key={location.pathname}>
             {pageState === 'show' ? (

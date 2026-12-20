@@ -185,7 +185,13 @@ export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printabl
         )}
 
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => confirm(false)} disabled={!ready || busy}>
+          <Button
+            variant={printable ? 'outline' : 'primary'}
+            className={cn(!printable && 'w-full')}
+            onClick={() => confirm(false)}
+            disabled={!ready || (!!printable && busy)}
+            isLoading={!printable && busy}
+          >
             Save
           </Button>
           {printable && (

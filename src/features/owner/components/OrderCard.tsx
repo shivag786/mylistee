@@ -319,7 +319,7 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
           // whenever the customer pays. Cash, UPI, card, khata or split all
           // live in the payment box.
           <div className="flex gap-2">
-            {billFirst && <FinalBillButton order={order} size="md" main className="flex-1" onCollect={() => setPaying(true)} />}
+            {billFirst && <FinalBillButton order={order} size="md" main className="flex-1" />}
             <Button
               size="md"
               variant={billFirst ? 'outline' : 'success'}
@@ -360,7 +360,7 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
               </Button>
             )}
             {order.status === 'confirmed' && !fullyPrepaid && !billFirst && (
-              <FinalBillButton order={order} className="w-full" onCollect={() => setPaying(true)} />
+              <FinalBillButton order={order} className="w-full" />
             )}
             {order.status !== 'cancelled' && (
               <PrintOrderButton order={order} variant="outline" className="w-full" />

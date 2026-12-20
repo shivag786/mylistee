@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, MessageCircle, Printer, ReceiptText, Wallet } from 'lucide-react'
+import { AlertTriangle, MessageCircle, Printer, ReceiptText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
-import { errorText, finalBill, finalBillPreview, PAY_MESSAGE_KEY, type FinalBillResult } from '../payMessage'
+import { errorText, finalBill, finalBillPreview, PAY_MESSAGE_KEY } from '../payMessage'
 import { useEditOrder } from '../hooks/useOrders'
 import type { Order, OrderEditInput } from '../orderTypes'
 
@@ -25,13 +25,12 @@ const QUICK = [
  * discount if the shop wants, see the total, choose print and WhatsApp
  * (as set in Settings → Orders & payment), then send. WhatsApp goes only
  * when it can (a mobile number, enough WhatsApp balance); otherwise it is
- * skipped and says why. Then: collect the money right there.
+ * skipped and says why. Then the box closes: the table/order shows ₹ Collect.
  */
 export function FinalBillButton({
   order,
   size = 'sm',
   className,
-  onCollect,
   main,
 }: {
   order: Order
@@ -39,8 +38,6 @@ export function FinalBillButton({
   className?: string
   /** The card's main action (dine-in): a filled button. */
   main?: boolean
-  /** Opens the payment box for this order. */
-  onCollect?: () => void
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -48,12 +45,12 @@ export function FinalBillButton({
       <Button size={size} variant={main ? 'primary' : 'outline'} className={cn(main && 'font-extrabold', className)} leftIcon={<ReceiptText className="size-4" />} onClick={() => setOpen(true)}>
         Final bill
       </Button>
-      {open && <FinalBillDialog order={order} onClose={() => setOpen(false)} onCollect={onCollect} />}
+      {open && <FinalBillDialog order={order} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
-export function FinalBillDialog({ order, onClose, onCollect }: { order: Order; onClose: () => void; onCollect?: () => void }) {
+export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const qc = useQueryClient()
   const print = usePrintOrder()
   const edit = useEditOrder()
@@ -68,8 +65,6 @@ export function FinalBillDialog({ order, onClose, onCollect }: { order: Order; o
   const [doPrint, setDoPrint] = useState(true)
   const [doWhatsApp, setDoWhatsApp] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<FinalBillResult | null>(null)
-  const [skipped, setSkipped] = useState<string | null>(null)
 
   // Start the switches where the shop's settings are.
   useEffect(() => {
@@ -113,8 +108,16 @@ export function FinalBillDialog({ order, onClose, onCollect }: { order: Order; o
         void qc.invalidateQueries({ queryKey: PAY_MESSAGE_KEY })
         void qc.invalidateQueries({ queryKey: ['owner', 'whatsapp-wallet'] })
       }
-      setSkipped(waBlocked ? (lowBalance ? 'WhatsApp skipped · low balance' : 'WhatsApp skipped · no mobile number') : null)
-      setDone(res)
+      // Done: a short note, and back to the screen (it shows ₹ Collect).
+      const where = res.order.tableLabel ? `Table ${res.order.tableLabel}` : `#${res.order.token}`
+      toast.success(`${where} · bill ${money(res.order.total)} ${doPrint ? 'printed' : 'ready'}`)
+      if (res.whatsapp) {
+        if (res.whatsapp.sent) toast.success('Bill sent on WhatsApp')
+        else toast.warning(res.whatsapp.message)
+      } else if (waBlocked && doWhatsApp) {
+        toast.warning(lowBalance ? 'WhatsApp skipped · low balance' : 'WhatsApp skipped · no mobile number')
+      }
+      onClose()
     } catch (err) {
       toast.error(errorText(err))
     } finally {
@@ -130,61 +133,9 @@ export function FinalBillDialog({ order, onClose, onCollect }: { order: Order; o
             Final bill · #{order.token}
             {order.tableLabel ? <span className="ml-2 text-primary">· Table {order.tableLabel}</span> : null}
           </DialogTitle>
-          <DialogDescription>{done ? 'The bill is ready.' : 'Add a discount if you want, check the total, then send the bill.'}</DialogDescription>
+          <DialogDescription>Add a discount if you want, check the total, then send the bill.</DialogDescription>
         </DialogHeader>
 
-        {done ? (
-          <div className="space-y-3">
-            <div className="flex flex-col items-center gap-1 rounded-2xl bg-success-soft py-4 text-success">
-              <CheckCircle2 className="size-8" aria-hidden />
-              <p className="text-title font-extrabold">{money(done.order.total)}</p>
-              <p className="text-caption font-semibold">Bill #{done.order.token} is final</p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              <Tag tone={done.print && doPrint ? 'ok' : 'muted'} icon={<Printer className="size-3.5" />}>
-                {doPrint ? 'Printed' : 'Not printed'}
-              </Tag>
-              {done.whatsapp ? (
-                <Tag tone={done.whatsapp.sent ? 'ok' : 'warn'} icon={<MessageCircle className="size-3.5" />}>
-                  {done.whatsapp.sent ? 'Sent on WhatsApp' : done.whatsapp.message}
-                </Tag>
-              ) : skipped ? (
-                <Tag tone="warn" icon={<AlertTriangle className="size-3.5" />}>
-                  {skipped}
-                </Tag>
-              ) : (
-                !waOff && (
-                  <Tag tone="muted" icon={<MessageCircle className="size-3.5" />}>
-                    WhatsApp not sent
-                  </Tag>
-                )
-              )}
-            </div>
-            {onCollect && (done.order.amountDue ?? done.order.total) > 0 && done.order.status === 'confirmed' ? (
-              <div className="flex gap-2">
-                <Button variant="outline" className="flex-1" onClick={onClose}>
-                  Collect later
-                </Button>
-                <Button
-                  variant="success"
-                  className="flex-[2] font-extrabold"
-                  leftIcon={<Wallet className="size-4" />}
-                  autoFocus
-                  onClick={() => {
-                    onClose()
-                    onCollect()
-                  }}
-                >
-                  Collect {money(done.order.amountDue ?? done.order.total)}
-                </Button>
-              </div>
-            ) : (
-              <Button fullWidth onClick={onClose}>
-                Done
-              </Button>
-            )}
-          </div>
-        ) : (
           <div className="space-y-4">
             <ul className="max-h-36 space-y-0.5 overflow-y-auto rounded-xl border border-border p-2.5 text-caption">
               {order.items.map((i, k) => (
@@ -316,7 +267,6 @@ export function FinalBillDialog({ order, onClose, onCollect }: { order: Order; o
               </Button>
             </div>
           </div>
-        )}
       </DialogContent>
     </Dialog>
   )
@@ -328,21 +278,5 @@ function Line({ label, value, green }: { label: string; value: string; green?: b
       <span>{label}</span>
       <span className="font-semibold">{value}</span>
     </p>
-  )
-}
-
-function Tag({ tone, icon, children }: { tone: 'ok' | 'warn' | 'muted'; icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-small font-semibold',
-        tone === 'ok' && 'bg-success-soft text-success',
-        tone === 'warn' && 'bg-warning-soft text-warning',
-        tone === 'muted' && 'bg-surface-muted text-text-secondary',
-      )}
-    >
-      {icon}
-      <span className="min-w-0">{children}</span>
-    </span>
   )
 }
