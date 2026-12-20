@@ -22,6 +22,7 @@ import { cakeService } from '@/features/cakes/cakeService'
 import { CakeArt } from '@/features/cakes/CakeArt'
 import { CakeImg } from '@/features/cakes/CakeImg'
 import { PhotoSlots } from '@/features/cakes/PhotoSlots'
+import { payCakeOnline } from '@/features/cakes/payCake'
 import { advanceFor, inr, kg, priceCake, serves, slotLabel } from '@/features/cakes/cakePrice'
 import {
   CAKE_FOR_WHOM,
@@ -102,6 +103,7 @@ export function CakeBuilderPage() {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [signIn, setSignIn] = useState(false)
+  const [paying, setPaying] = useState(false)
 
   // Sensible starting cake: the shop's first flavour, 1 kg, its first style and shape.
   useEffect(() => {
@@ -202,14 +204,32 @@ export function CakeBuilderPage() {
             photos: designId === 'own' ? photos : [],
             printPhoto: isPhotoStyle ? (printPhoto[0] ?? null) : null,
           }),
-    onSuccess: () => {
-      toast.success('Cake order sent! The shop will reply soon.')
+    onSuccess: async (order) => {
+      // Pay now: the price is the shop's own, so pay the advance straight away.
+      if (order.status === 'accepted' && order.advanceStatus === 'due' && order.payOnline) {
+        setPaying(true)
+        try {
+          await payCakeOnline(order.id)
+          toast.success('Paid — your cake is booked! 🎂', 'The shop and you both get the order on WhatsApp.')
+        } catch (e) {
+          toast.info(
+            e instanceof Error && e.message === 'dismissed'
+              ? 'Payment not finished. Your order is saved — pay from My cake orders.'
+              : 'Payment did not go through. Your order is saved — pay from My cake orders.',
+          )
+        } finally {
+          setPaying(false)
+        }
+      } else {
+        toast.success('Cake order sent! The shop will reply soon.')
+      }
       // Straight to the Cakes tab of Orders, where this order now sits on top.
       navigate(ROUTES.cakeOrders, { replace: true })
     },
     onError: (e) =>
       toast.error(e instanceof ApiError ? e.message : 'Could not send. Please try again.'),
   })
+  const busy = send.isPending || paying
 
   function problem(at: number): string | null {
     if (at === 2 && (!flavour || !weight)) return 'Pick a flavour and size'
@@ -420,7 +440,7 @@ export function CakeBuilderPage() {
   if (mode !== 'design') {
     const quick = mode === 'quick'
     return (
-      <div className="min-h-dvh bg-gradient-to-b from-pink-100 via-background to-background pb-36">
+      <div className="min-h-dvh bg-gradient-to-b from-pink-100 via-background to-background pb-[calc(9rem+env(safe-area-inset-bottom))]">
         <header className="sticky top-0 z-30 border-b border-black/5 bg-white/90 backdrop-blur-xl">
           <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
             <button
@@ -565,7 +585,7 @@ export function CakeBuilderPage() {
         </main>
 
         {quick && (
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-white/95 backdrop-blur-xl">
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
             <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
               <button
                 type="button"
@@ -601,9 +621,11 @@ export function CakeBuilderPage() {
   )
   const total = priced?.total ?? 0
   const advance = advanceFor(s, total)
+  // The shop prices from its own list and takes the advance online: pay now.
+  const payNow = !quote && !!page.data?.payNow && advance > 0
 
   return (
-    <div className="min-h-dvh bg-gradient-to-b from-pink-100 via-background to-background pb-36">
+    <div className="min-h-dvh bg-gradient-to-b from-pink-100 via-background to-background pb-[calc(9rem+env(safe-area-inset-bottom))]">
       <header className="sticky top-0 z-30 border-b border-black/5 bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <button
@@ -1001,10 +1023,12 @@ export function CakeBuilderPage() {
                     </div>
                   </div>
                   <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-caption text-amber-900">
-                    {quote
+                    {payNow
+                      ? `Pay ${s.advanceMode === 'full' ? 'the full amount' : `a ${inr(advance)} advance`} now to book your cake. You and the shop both get the order on WhatsApp.`
+                      : quote
                       ? 'The shop will look at your photos and confirm the final price. '
                       : 'The shop checks your order and accepts it. '}
-                    {advance > 0
+                    {payNow ? '' : advance > 0
                       ? `Then pay ${s.advanceMode === 'full' ? 'the full amount' : `a ${inr(advance)} advance`} to book your cake${page.data.onlineAdvance ? ' (online or at the shop)' : ' at the shop or by UPI'}.`
                       : 'You pay when you get the cake.'}
                     {s.cancelHours > 0 && ` Free cancellation until ${s.cancelHours} h before.`}
@@ -1017,8 +1041,8 @@ export function CakeBuilderPage() {
         </AnimatePresence>
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-white/95 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
           {/* The price shows once the flavour and size are being chosen. */}
           {step >= 2 && flavour && weight && (
             <div className="min-w-0 flex-1">
@@ -1029,7 +1053,7 @@ export function CakeBuilderPage() {
           {step === 5 ? (
             <Link
               to={ROUTES.home}
-              className="inline-flex min-h-12 shrink-0 items-center rounded-full px-3 text-caption font-bold text-foreground ring-1 ring-pink-300 hover:bg-pink-50"
+              className="hidden min-h-12 shrink-0 items-center rounded-full px-3 text-caption font-bold text-foreground ring-1 ring-pink-300 hover:bg-pink-50 sm:inline-flex"
             >
               Back to home
             </Link>
@@ -1047,11 +1071,11 @@ export function CakeBuilderPage() {
           <button
             type="button"
             onClick={next}
-            disabled={send.isPending}
+            disabled={busy}
             className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-pink-700 to-fuchsia-600 px-5 font-bold text-white shadow-lg shadow-pink-500/30 disabled:opacity-60 ${step >= 2 ? '' : 'ml-auto flex-1 sm:flex-none'}`}
           >
-            {send.isPending && <Loader2 className="size-4 animate-spin" />}
-            {step === 5 ? 'Send to shop' : 'Next'}
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            {step === 5 ? (payNow ? `Pay ${inr(advance)} now` : 'Send to shop') : 'Next'}
             {step < 5 && <ChevronRight className="size-4" />}
           </button>
         </div>

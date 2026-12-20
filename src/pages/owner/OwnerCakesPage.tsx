@@ -418,10 +418,9 @@ function RequestCard({
             >
               <Minus className="size-4" />
             </button>
-            <input
-              type="number"
+            <MoneyInput
               value={price}
-              onChange={(e) => setPrice(Number(e.target.value) || 0)}
+              onChange={setPrice}
               className="h-11 w-28 rounded-xl border border-border bg-white text-center text-lg font-bold"
             />
             <button
@@ -769,10 +768,9 @@ function OrderSheet({
                   {o.status === 'requested' ? 'Price for this cake' : 'Change the price'}
                 </p>
                 <div className="flex gap-2">
-                  <input
-                    type="number"
+                  <MoneyInput
                     value={price ?? Math.round(o.total)}
-                    onChange={(e) => setPrice(Number(e.target.value) || 0)}
+                    onChange={setPrice}
                     className="h-11 w-32 rounded-xl border border-border bg-white text-center text-lg font-bold"
                   />
                   <Button
@@ -1127,7 +1125,7 @@ function DesignDialog({
   const [minWeight, setMinWeight] = useState(design?.minWeight ?? settings.weights[0] ?? 1)
   const [style, setStyle] = useState<string>(design?.style ?? '')
   const [shape, setShape] = useState<string>(design?.shape ?? '')
-  const [more, setMore] = useState(Boolean(design && (design.extra > 0 || design.style || design.shape)))
+  const [more, setMore] = useState(Boolean(design && (design.style || design.shape)))
   const [done, setDone] = useState(0)
   const saved = useRef(0)
 
@@ -1269,6 +1267,26 @@ function DesignDialog({
             </div>
           </section>
 
+          <section className="space-y-2 rounded-2xl bg-pink-50 p-3">
+            <p className="text-body font-bold">
+              Design price <span className="font-normal text-text-secondary">· optional</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body font-bold">+ ₹</span>
+              <MoneyInput
+                value={extra}
+                onChange={setExtra}
+                aria-label="Design price"
+                className="h-12 w-32 rounded-xl border border-pink-200 bg-white px-3 text-center text-lg font-bold focus:border-pink-500 focus:outline-none"
+              />
+              <span className="min-w-0 flex-1 text-caption text-text-secondary">
+                {extra > 0
+                  ? `Customer pays cake price + ${inr(extra)} for this design`
+                  : 'Leave empty if this design costs nothing extra'}
+              </span>
+            </div>
+          </section>
+
           <section className="rounded-2xl ring-1 ring-pink-200">
             <button
               type="button"
@@ -1278,22 +1296,12 @@ function DesignDialog({
             >
               <span>
                 <span className="block text-body font-bold">More options</span>
-                <span className="block text-caption text-text-secondary">Optional · decoration charge, smallest size, style, shape</span>
+                <span className="block text-caption text-text-secondary">Optional · smallest size, style, shape</span>
               </span>
               <ChevronDown className={`size-5 shrink-0 transition ${more ? 'rotate-180' : ''}`} aria-hidden />
             </button>
             {more && (
               <div className="grid grid-cols-2 gap-3 border-t border-pink-100 p-3">
-                <label className="block">
-                  <span className="text-caption font-semibold">Decoration charge ₹</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={extra}
-                    onChange={(e) => setExtra(Math.max(0, Number(e.target.value) || 0))}
-                    className="mt-1 h-11 w-full rounded-xl border border-pink-200 bg-white px-3"
-                  />
-                </label>
                 <label className="block">
                   <span className="text-caption font-semibold">Smallest size</span>
                   <select value={minWeight} onChange={(e) => setMinWeight(Number(e.target.value))} className="mt-1 h-11 w-full rounded-xl border border-pink-200 bg-white px-3">
@@ -1351,7 +1359,53 @@ function DesignDialog({
 /* ================================================================== */
 /* Settings                                                            */
 /* ================================================================== */
-const ALL_WEIGHTS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
+const ALL_WEIGHTS = [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
+
+/** Add any size: type a number, pick kg or gram. 750 + gram = 0.75 kg. */
+function AddSize({ onAdd }: { onAdd: (kgValue: number) => void }) {
+  const [n, setN] = useState(0)
+  const [unit, setUnit] = useState<'g' | 'kg'>('g')
+  const w = Math.round((unit === 'g' ? n / 1000 : n) * 100) / 100
+  const ok = w >= 0.25 && w <= 50
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-pink-50 p-2.5">
+      <span className="text-caption font-semibold">Add a size</span>
+      <MoneyInput
+        value={n}
+        onChange={setN}
+        placeholder={unit === 'g' ? '750' : '1.5'}
+        aria-label="Size"
+        className="h-10 w-20 rounded-lg border border-border bg-white text-center font-bold"
+      />
+      <div className="flex overflow-hidden rounded-lg ring-1 ring-border" role="group" aria-label="Unit">
+        {(['g', 'kg'] as const).map((u) => (
+          <button
+            key={u}
+            type="button"
+            onClick={() => setUnit(u)}
+            aria-pressed={unit === u}
+            className={`h-10 px-3 text-caption font-bold ${unit === u ? 'bg-pink-700 text-white' : 'bg-white'}`}
+          >
+            {u === 'g' ? 'gram' : 'kg'}
+          </button>
+        ))}
+      </div>
+      <Button
+        size="sm"
+        disabled={!ok}
+        onClick={() => {
+          onAdd(w)
+          setN(0)
+        }}
+      >
+        <Plus className="size-4" /> Add {ok ? kg(w) : ''}
+      </Button>
+      {n > 0 && !ok && (
+        <span className="w-full text-caption text-red-700">Size must be between 250 g and 50 kg.</span>
+      )}
+    </div>
+  )
+}
 const ALL_SLOTS = [
   '08:00-10:00',
   '10:00-12:00',
@@ -1393,9 +1447,9 @@ function SettingsTab({ initial }: { initial: CakeSettings }) {
         />
       </Box>
 
-      <Box n={2} title="Sizes & eggless">
+      <Box n={2} title="Sizes & eggless" hint="Tap the sizes you make. Need another size? Add it below in kg or gram.">
         <div className="flex flex-wrap gap-1.5">
-          {ALL_WEIGHTS.map((w) => (
+          {[...new Set([...ALL_WEIGHTS, ...s.weights])].sort((a, b) => a - b).map((w) => (
             <button
               key={w}
               type="button"
@@ -1412,6 +1466,13 @@ function SettingsTab({ initial }: { initial: CakeSettings }) {
             </button>
           ))}
         </div>
+        <AddSize
+          onAdd={(w) =>
+            s.weights.includes(w)
+              ? toast.info(`${kg(w)} is already on`)
+              : up({ weights: [...s.weights, w].sort((a, b) => a - b) })
+          }
+        />
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-surface-muted p-3">
           <Switch
             checked={s.eggless}
@@ -1628,7 +1689,7 @@ function SettingsTab({ initial }: { initial: CakeSettings }) {
               [
                 'auto',
                 'Show the price straight away',
-                'Worked out from your rates above. You still accept each order.',
+                'Worked out from your rates above. With an online advance the customer pays straight away — no price to send.',
               ],
               [
                 'quote',
@@ -1657,6 +1718,12 @@ function SettingsTab({ initial }: { initial: CakeSettings }) {
             className="mt-1 h-11 w-full rounded-xl border border-border px-3"
           />
         </label>
+        {s.priceMode !== 'quote' && s.advanceMode !== 'none' && (s.advanceVia ?? 'listee') === 'listee' && (
+          <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-caption text-emerald-900">
+            ✅ Customers pay {s.advanceMode === 'full' ? 'the full amount' : 'the 50% advance'} online while ordering a design.
+            You and the customer both get the order on WhatsApp once it is paid. Cakes from the customer’s own photo still wait for your price.
+          </p>
+        )}
         {preview && (
           <p className="mt-3 rounded-xl bg-pink-100 p-3 text-caption">
             Customers see:{' '}
@@ -1739,10 +1806,9 @@ function NumberBox({
         >
           <Minus className="size-3.5" />
         </button>
-        <input
-          type="number"
+        <MoneyInput
           value={value}
-          onChange={(e) => onChange(Math.max(min, Number(e.target.value) || 0))}
+          onChange={(v) => onChange(Math.max(min, v))}
           className="h-9 w-16 rounded-lg border border-border bg-white text-center font-bold"
         />
         <button
@@ -1809,11 +1875,9 @@ function ItemList({
             className="h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 font-semibold focus:border-border focus:bg-white"
           />
           <span className="text-caption text-text-secondary">₹</span>
-          <input
-            type="number"
-            min={0}
+          <MoneyInput
             value={it.price}
-            onChange={(e) => set(i, { price: Math.max(0, Number(e.target.value) || 0) })}
+            onChange={(price) => set(i, { price })}
             className="h-10 w-20 rounded-lg border border-border bg-white text-center font-bold"
           />
           {unit && <span className="w-7 text-caption text-text-secondary">{unit}</span>}
@@ -1867,11 +1931,9 @@ function StyleList({
             className="h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 font-semibold focus:border-border focus:bg-white"
           />
           <span className="text-caption text-text-secondary">+₹</span>
-          <input
-            type="number"
-            min={0}
+          <MoneyInput
             value={it.price}
-            onChange={(e) => set(i, { price: Math.max(0, Number(e.target.value) || 0) })}
+            onChange={(price) => set(i, { price })}
             className="h-10 w-20 rounded-lg border border-border bg-white text-center font-bold"
           />
           <select
@@ -1911,5 +1973,44 @@ function StyleList({
         <Plus className="size-4" /> Add style
       </button>
     </div>
+  )
+}
+
+/** A money / number box that stays empty instead of showing 0, so typing
+ *  "250" never becomes "0250". 0 shows only as a light placeholder. */
+function MoneyInput({
+  value,
+  onChange,
+  className = '',
+  placeholder = '0',
+  ...rest
+}: {
+  value: number
+  onChange: (v: number) => void
+  className?: string
+  placeholder?: string
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const [draft, setDraft] = useState(value ? String(value) : '')
+  // Follow changes made from outside (the − / + buttons, a reset).
+  useEffect(() => {
+    setDraft((d) => (Number(d || 0) === value ? d : value ? String(value) : ''))
+  }, [value])
+  return (
+    <input
+      {...rest}
+      type="text"
+      inputMode="decimal"
+      enterKeyHint="done"
+      placeholder={placeholder}
+      value={draft}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        const clean = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')
+        setDraft(clean)
+        const n = Number(clean)
+        onChange(Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0)
+      }}
+      className={`placeholder:text-slate-300 ${className}`}
+    />
   )
 }

@@ -81,6 +81,8 @@ export interface CakePage {
   designs: CakeDesign[]
   days: CakeDay[]
   onlineAdvance: boolean
+  /** Design orders are priced from the shop's list and paid at once. */
+  payNow?: boolean
 }
 
 export type CakeStatus =

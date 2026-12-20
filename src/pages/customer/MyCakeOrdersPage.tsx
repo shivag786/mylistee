@@ -9,7 +9,7 @@ import { CakeImg } from '@/features/cakes/CakeImg'
 import { PhotoSlots } from '@/features/cakes/PhotoSlots'
 import { cakeLine, inr } from '@/features/cakes/cakePrice'
 import { CAKE_STATUS, type CakeOrder } from '@/features/cakes/cakeTypes'
-import { loadRazorpay } from '@/features/payments/razorpay'
+import { payCakeOnline } from '@/features/cakes/payCake'
 import { OrderKindTabs } from '@/features/orders/OrderKindTabs'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
@@ -128,35 +128,7 @@ export function CakeOrderPage() {
     toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.')
 
   const pay = useMutation({
-    mutationFn: async (part: 'advance' | 'balance') => {
-      const { checkout } = await cakeService.pay(id, part)
-      const Razorpay = await loadRazorpay()
-      const r = await new Promise<{
-        razorpay_order_id: string
-        razorpay_payment_id: string
-        razorpay_signature: string
-      }>((resolve, reject) => {
-        const rz = new Razorpay({
-          key: checkout.keyId,
-          amount: checkout.amount,
-          currency: checkout.currency,
-          name: checkout.name,
-          description: checkout.description,
-          image: checkout.logo ?? undefined,
-          order_id: checkout.orderId,
-          prefill: checkout.prefill,
-          theme: { color: checkout.themeColor ?? undefined },
-          handler: resolve,
-          modal: { confirm_close: true, ondismiss: () => reject(new Error('dismissed')) },
-        })
-        rz.open()
-      })
-      return cakeService.verify(id, {
-        razorpayOrderId: r.razorpay_order_id,
-        razorpayPaymentId: r.razorpay_payment_id,
-        razorpaySignature: r.razorpay_signature,
-      })
-    },
+    mutationFn: (part: 'advance' | 'balance') => payCakeOnline(id, part),
     onSuccess: (o, part) => {
       set(o)
       toast.success(

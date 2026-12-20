@@ -502,8 +502,8 @@ function Transactions({ h, page, setPage, select }: { h: History; page: number; 
           </button>
           <Button
             size="sm"
-            className="ml-auto"
-            variant={select.hidden ? 'primary' : 'outline'}
+            className="ml-auto border-0 bg-white font-bold text-slate-900 shadow-sm hover:bg-white/90 hover:text-slate-900"
+            variant="outline"
             isLoading={select.busy}
             leftIcon={<ActionIcon className="size-4" />}
             onClick={() => select.run([...select.picked])}
