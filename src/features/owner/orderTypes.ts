@@ -158,6 +158,8 @@ export interface Order {
   kitchenUpdatedAt?: string | null
   /** The shop's label for this party at the table ("Seat 2"). */
   tableTag?: string | null
+  /** Other tables this party also sits at, joined to this bill ("T4"). */
+  joinedTables?: string[]
   /** KOTs sent for this bill so far. */
   kotCount?: number
   cancelledItems?: CancelledLine[]

@@ -14,6 +14,7 @@ import {
   ChefHat,
   ChevronDown,
   Keyboard,
+  Link2,
   Minus,
   Plus,
   Printer,
@@ -98,6 +99,21 @@ interface TableBill {
   /** The shop's label for this party ("Seat 2"). */
   tag?: string | null
   printed?: boolean
+  /** Other tables this party also sits at ("T4"). */
+  joined?: string[]
+}
+
+/** A table joined to a party's bill on another table: tapping it opens that bill. */
+interface JoinedTo {
+  id: string
+  token: string
+  bill: string | null
+  /** "T3-A" */
+  name: string
+  tableId?: string | null
+  amount: number
+  stage?: TableStage
+  printed?: boolean
 }
 
 type TableStage = 'kot' | 'running' | 'printed'
@@ -120,6 +136,7 @@ interface LiveTable {
     bills?: TableBill[]
     nextBill?: string
     stage?: TableStage
+    joinedTo?: JoinedTo
   }
 }
 
@@ -269,6 +286,9 @@ export function QuickOrderPage() {
   const [billFor, setBillFor] = useState<Order | null>(null)
   // The shop's own label for a new party at the table ("Seat 2"), optional.
   const [tableTag, setTableTag] = useState('')
+  // "Join tables": more tables for this one party (uuids, for a bill not sent yet).
+  const [joinPending, setJoinPending] = useState<string[]>([])
+  const [joinOpen, setJoinOpen] = useState(false)
   const favourite = usePosFavourite()
 
   const isDineIn = mode === 'dine_in'
@@ -396,6 +416,7 @@ export function QuickOrderPage() {
     setTarget(null)
     setChoosing(null)
     setTableTag('')
+    setJoinPending([])
   }
 
   function pickMode(m: string) {
@@ -407,6 +428,16 @@ export function QuickOrderPage() {
 
   /* ----------------------------- table ----------------------------- */
   function openTable(t: LiveTable) {
+    // Joined to a party's bill on another table: open that bill.
+    const j = t.live.joinedTo
+    if (j) {
+      setTarget({
+        tableId: j.tableId ?? t.id,
+        name: j.name,
+        addTo: { id: j.id, token: j.token, bill: j.bill, amount: j.amount, since: null },
+      })
+      return
+    }
     const bills = t.live.bills ?? []
     // One party: straight into its bill. More: pick (or tap its small box).
     if (t.live.state === 'busy' && bills.length === 1) {
@@ -450,6 +481,7 @@ export function QuickOrderPage() {
           serviceType: mode,
           table: isDineIn && target?.tableId ? target.tableId : undefined,
           tableTag: isDineIn && target?.tableId && tableTag.trim() ? tableTag.trim() : undefined,
+          joinTables: isDineIn && target?.tableId && joinPending.length ? joinPending : undefined,
           customerPhone: mobile || undefined,
           customerName: name.trim() || payment?.customerName || undefined,
           couponCode: coupon ?? undefined,
@@ -516,6 +548,39 @@ export function QuickOrderPage() {
   const runningOrder = target?.addTo
     ? activeOrders?.find((o) => o.id === target.addTo?.id)
     : undefined
+
+  /* --------------------------- join tables --------------------------- */
+  // The other tables this party sits at: from the board for a running bill.
+  const joinedNow = target?.addTo
+    ? tables.filter((t) => t.live.joinedTo?.id === target.addTo?.id)
+    : tables.filter((t) => joinPending.includes(t.id))
+
+  function saveJoin(ids: string[]) {
+    if (!target?.addTo) return setJoinPending(ids)
+    apiClient
+      .patch<Order>(`business/orders/${target.addTo.id}`, { joinTables: ids })
+      .then((o) => {
+        toast.success(`Now one bill: ${o.tableLabel ?? target.name}`)
+        void qc.invalidateQueries({ queryKey: ['owner'] })
+        void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+      })
+      .catch(fail)
+  }
+
+  function mergeHere(t: LiveTable, b: TableBill) {
+    if (!target?.addTo) return
+    apiClient
+      .post<Order>(`business/orders/${b.id}/merge`, { into: target.addTo.id })
+      .then((o) => {
+        toast.success(`${t.label}-${b.bill ?? ''} added · one bill ${money(o.total)}`)
+        setTarget((cur) =>
+          cur?.addTo ? { ...cur, addTo: { ...cur.addTo, amount: o.total } } : cur,
+        )
+        void qc.invalidateQueries({ queryKey: ['owner'] })
+        void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+      })
+      .catch(fail)
+  }
 
   /* ------------------------------ view ------------------------------ */
   return (
@@ -611,6 +676,7 @@ export function QuickOrderPage() {
                   )}
                 >
                   {target?.name ?? 'No table'}
+                  {joinedNow.map((t) => ` + ${t.label}`).join('')}
                 </span>
                 <span className="text-caption text-text-secondary">
                   {target?.addTo
@@ -619,6 +685,15 @@ export function QuickOrderPage() {
                       ? 'New bill on this table'
                       : 'Dine-in without a table'}
                 </span>
+                {target?.tableId && (
+                  <JoinedChips
+                    joined={joinedNow}
+                    onOpen={() => setJoinOpen(true)}
+                    onRemove={(t) =>
+                      saveJoin(joinedNow.filter((x) => x.id !== t.id).map((x) => x.id))
+                    }
+                  />
+                )}
                 {target?.tableId && (
                   <TagField
                     key={target.addTo?.id ?? target.name ?? ''}
@@ -1083,6 +1158,18 @@ export function QuickOrderPage() {
         />
       )}
 
+      {joinOpen && target?.tableId && (
+        <JoinTablesDialog
+          tables={tables}
+          hostTableId={target.tableId}
+          billId={target.addTo?.id ?? null}
+          joinedIds={joinedNow.map((t) => t.id)}
+          onClose={() => setJoinOpen(false)}
+          onSave={saveJoin}
+          onMerge={mergeHere}
+        />
+      )}
+
       {billFor && (
         <FinalBillDialog
           order={billFor}
@@ -1373,11 +1460,19 @@ function TableTree({
         'flex flex-col items-center justify-center gap-0.5 rounded-2xl border-2 p-2 text-center transition',
         bills.length ? 'min-h-16 w-28' : 'min-h-24 w-[6.5rem] sm:w-28',
         LOOK[look].box,
+        t.live.joinedTo && 'border-dashed',
         highlight && 'ring-4 ring-primary/40',
       )}
     >
       <span className="text-lg font-black leading-none">{t.label}</span>
-      {bills.length > 0 ? (
+      {t.live.joinedTo ? (
+        <>
+          <span className="text-small font-bold tabular-nums">{money(t.live.joinedTo.amount)}</span>
+          <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold">
+            <Link2 className="size-3" aria-hidden /> with {t.live.joinedTo.name}
+          </span>
+        </>
+      ) : bills.length > 0 ? (
         <span className="text-small font-bold tabular-nums">{money(total)}</span>
       ) : t.live.state === 'busy' ? (
         <span className="text-[11px] font-bold opacity-75">
@@ -1437,6 +1532,11 @@ function TableTree({
                   <span className="block truncate text-[11px] font-semibold text-text-secondary">
                     {b.name || 'Guest'}
                   </span>
+                  {!!b.joined?.length && (
+                    <span className="flex items-center gap-0.5 truncate text-[10px] font-extrabold text-primary">
+                      <Link2 className="size-3 shrink-0" aria-hidden /> + {b.joined.join(' + ')}
+                    </span>
+                  )}
                   <span className="block text-caption font-extrabold tabular-nums">
                     {money(b.amount)}
                   </span>
@@ -1517,6 +1617,171 @@ function TagField({ initial, onSave }: { initial: string; onSave: (v: string) =>
         }
       }}
     />
+  )
+}
+
+/** "🔗 Join table" and the tables already joined (tap ✕ to take one off). */
+function JoinedChips({
+  joined,
+  onOpen,
+  onRemove,
+}: {
+  joined: LiveTable[]
+  onOpen: () => void
+  onRemove: (t: LiveTable) => void
+}) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {joined.map((t) => (
+        <span
+          key={t.id}
+          className="inline-flex items-center gap-1 rounded-lg bg-primary/10 py-1 pl-2 pr-1 text-small font-bold text-primary"
+        >
+          <Link2 className="size-3.5" aria-hidden /> {t.label}
+          <button
+            type="button"
+            onClick={() => onRemove(t)}
+            className="grid size-5 place-items-center rounded-md hover:bg-primary/15"
+            aria-label={`Take ${t.label} off this bill`}
+            title={`Take ${t.label} off this bill`}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      <button
+        type="button"
+        onClick={onOpen}
+        className="inline-flex items-center gap-1 rounded-lg border border-dashed border-border px-2.5 py-1 text-small font-semibold text-text-secondary hover:border-primary hover:text-primary"
+      >
+        <Link2 className="size-3.5" aria-hidden /> Join table
+      </button>
+    </span>
+  )
+}
+
+/**
+ * Same party on more tables. Tap a free table to join it to this bill; a
+ * table with its own bill can bring that bill in. One bill, one payment.
+ */
+function JoinTablesDialog({
+  tables,
+  hostTableId,
+  billId,
+  joinedIds,
+  onClose,
+  onSave,
+  onMerge,
+}: {
+  tables: LiveTable[]
+  hostTableId: string
+  /** The running bill, or null for a bill not sent yet. */
+  billId: string | null
+  joinedIds: string[]
+  onClose: () => void
+  onSave: (ids: string[]) => void
+  onMerge: (t: LiveTable, b: TableBill) => void
+}) {
+  const [sure, setSure] = useState<string | null>(null)
+  const others = tables.filter((t) => t.id !== hostTableId)
+  const pickable = others.filter((t) => joinedIds.includes(t.id) || t.live.state === 'free')
+  const withBills = others.filter(
+    (t) => !t.live.joinedTo && (t.live.bills?.length ?? 0) > 0 && !joinedIds.includes(t.id),
+  )
+  const host = tables.find((t) => t.id === hostTableId)
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Same party on more tables?</DialogTitle>
+          <DialogDescription>
+            Tap the tables they are sitting at. Everything goes on one bill
+            {host ? ` with ${host.label}` : ''}, paid once.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-2">
+          <p className="text-caption font-bold text-text-secondary">
+            Free tables · tap to join, tap again to remove
+          </p>
+          {pickable.length === 0 ? (
+            <p className="rounded-xl bg-surface-muted p-3 text-caption text-text-secondary">
+              No free table right now.
+            </p>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {pickable.map((t) => {
+                const on = joinedIds.includes(t.id)
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() =>
+                      onSave(on ? joinedIds.filter((x) => x !== t.id) : [...joinedIds, t.id])
+                    }
+                    className={cn(
+                      'flex min-h-16 flex-col items-center justify-center rounded-xl border-2 p-2 transition',
+                      on
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:border-primary',
+                    )}
+                  >
+                    <span className="text-body-lg font-black leading-none">{t.label}</span>
+                    <span className="mt-1 text-[11px] font-bold">{on ? '✓ Joined' : 'Free'}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {withBills.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-caption font-bold text-text-secondary">Tables with their own bill</p>
+            {billId === null ? (
+              <p className="rounded-xl bg-surface-muted p-3 text-caption text-text-secondary">
+                Send this KOT first. Then you can add those bills into this one.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {withBills.flatMap((t) =>
+                  (t.live.bills ?? []).map((b) => (
+                    <div
+                      key={b.id}
+                      className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-2.5"
+                    >
+                      <span className="text-body font-black">
+                        {t.label}-{b.bill ?? '•'}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-caption text-text-secondary">
+                        {b.name || 'Guest'} · {money(b.amount)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant={sure === b.id ? 'primary' : 'outline'}
+                        onClick={() => {
+                          if (sure !== b.id) return setSure(b.id)
+                          setSure(null)
+                          onMerge(t, b)
+                        }}
+                      >
+                        {sure === b.id ? 'Tap again to add' : 'Add its bill here'}
+                      </Button>
+                    </div>
+                  )),
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <Button className="w-full" onClick={onClose}>
+          Done
+        </Button>
+      </DialogContent>
+    </Dialog>
   )
 }
 
