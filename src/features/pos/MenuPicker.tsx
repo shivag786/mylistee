@@ -56,6 +56,8 @@ interface MenuPickerProps {
   onFavourite?: (product: Product, on: boolean) => void
   /** Hide the menu's own search (the page has its own). */
   noSearch?: boolean
+  /** No "All items" section: one section at a time. */
+  noAll?: boolean
 }
 
 /**
@@ -67,7 +69,7 @@ interface MenuPickerProps {
  * - sizes right on the dish, one tap each.
  */
 export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function MenuPicker(
-  { products, combos = [], categories, qtyOf, onPick, onOptions, compact, autoFocus, className, onFavourite, noSearch },
+  { products, combos = [], categories, qtyOf, onPick, onOptions, compact, autoFocus, className, onFavourite, noSearch, noAll },
   ref,
 ) {
   const searchRef = useRef<HTMLInputElement>(null)
@@ -117,9 +119,15 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
       setSection((s) => (s === ALL ? FAV : s))
     }
   }, [favCount])
+  // Without "All items": start on Favourites, else the first section.
+  useEffect(() => {
+    if (!noAll || section !== ALL) return
+    const first = favCount ? FAV : liveCombos.length ? COMBOS : sections[0]?.key
+    if (first) setSection(first)
+  }, [noAll, section, favCount, liveCombos.length, sections])
   const rail = [
     ...(favCount || onFavourite ? [{ key: FAV, label: 'Favourites', count: favCount }] : []),
-    { key: ALL, label: 'All items', count: sellable.length + liveCombos.length },
+    ...(noAll ? [] : [{ key: ALL, label: 'All items', count: sellable.length + liveCombos.length }]),
     ...(popularCount ? [{ key: POPULAR, label: 'Popular', count: popularCount }] : []),
     ...(liveCombos.length ? [{ key: COMBOS, label: 'Combos', count: liveCombos.length }] : []),
     ...sections,
@@ -288,7 +296,7 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
       {/* Sections down the side on a wide screen. */}
       <nav
         aria-label="Menu sections"
-        className={cn('hidden w-44 shrink-0 flex-col 2xl:w-52 gap-0.5 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5', compact ? 'md:flex' : 'lg:flex')}
+        className={cn('scroll-grab hidden w-48 shrink-0 flex-col 2xl:w-56 gap-0.5 rounded-2xl border border-border bg-surface p-1.5', compact ? 'md:flex' : 'lg:flex')}
       >
         {rail.map((r, i) => railItem(r, i, true))}
       </nav>
@@ -354,10 +362,15 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
         <div
           ref={listRef}
           className={cn(
-            'min-h-0 flex-1 overflow-y-auto pr-1',
+            'scroll-grab min-h-0 flex-1 pr-1',
             view === 'list'
               ? 'divide-y divide-border rounded-2xl border border-border bg-surface'
-              : cn('grid content-start gap-2', view === 'pictures' ? 'grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]'),
+              : cn(
+                  'grid content-start gap-2',
+                  // One height for every box (no section headers in between).
+                  (q || section !== ALL) && 'auto-rows-fr',
+                  view === 'pictures' ? 'grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]',
+                ),
           )}
         >
           {entries.map((e, i) => {
@@ -508,7 +521,7 @@ function MenuEntry({
           data-cursor={active}
           onClick={() => onPick()}
           className={cn(
-            'relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface text-left transition-transform active:scale-[0.98]',
+            'relative flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface text-left transition-transform active:scale-[0.98]',
             active ? 'ring-2 ring-primary' : '',
             qty > 0 ? 'border-2 border-primary' : 'border-border',
           )}
@@ -523,7 +536,7 @@ function MenuEntry({
           <span className="space-y-1 p-2">
             <span className="flex items-start gap-1.5">
               {!isCombo && <span className="mt-1"><FoodDot type={entry.product.foodType} /></span>}
-              <span className="line-clamp-2 flex-1 text-caption font-semibold text-foreground">{name}</span>
+              <span className="flex-1 break-words text-small font-semibold leading-snug text-foreground">{name}</span>
               {star}
             </span>
             {sizeButtons || <span className="block text-caption font-extrabold">{money(price)}</span>}
@@ -543,20 +556,20 @@ function MenuEntry({
         data-cursor={active}
         onClick={() => onPick()}
         className={cn(
-          'flex cursor-pointer gap-2.5 rounded-xl border bg-surface p-2 text-left transition-colors hover:border-primary/60',
+          'flex h-full min-h-[4.25rem] cursor-pointer gap-2 rounded-xl border bg-surface p-2 text-left transition-colors hover:border-primary/60',
           qty > 0 ? 'border-primary bg-primary/5' : 'border-border',
           active && 'ring-2 ring-primary',
         )}
       >
         {image ? (
-          <img src={image} alt="" loading="lazy" className="size-12 shrink-0 rounded-lg object-cover" />
+          <img src={image} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />
         ) : (
-          <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-surface-muted text-body font-bold text-text-muted">{name.charAt(0)}</span>
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-muted text-body font-bold text-text-muted">{name.charAt(0)}</span>
         )}
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex items-start gap-1.5">
             {!isCombo && <span className="mt-1"><FoodDot type={entry.product.foodType} /></span>}
-            <span className="line-clamp-2 flex-1 text-caption font-semibold leading-snug text-foreground">{name}</span>
+            <span className="flex-1 break-words text-small font-semibold leading-snug text-foreground">{name}</span>
             {qtyBadge}
             {star}
           </span>

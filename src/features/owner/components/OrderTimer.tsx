@@ -4,7 +4,9 @@
  * Also the "added by the customer" box with its own kitchen ticket.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Check, X, Plus, ChefHat, Printer, PlusCircle } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { apiClient } from '@/services/apiClient'
+import { Check, X, Plus, ChefHat, Printer, PlusCircle, Ban } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
@@ -181,15 +183,22 @@ function alreadyPrinted(key: string): boolean {
   }
 }
 
-/** Items added after the kitchen had the order: their own ticket (printed once). */
+/**
+ * What changed after the kitchen had the order. Added food: violet, with its
+ * own ticket (printed once). Food cancelled: red, "do not make", until the
+ * kitchen taps OK.
+ */
 export function AddedItems({ order }: { order: Order }) {
   const print = usePrintOrder()
-  const added = (order.kitchenChanges ?? []).filter((c) => c.quantity !== 0)
+  const qc = useQueryClient()
+  const [noting, setNoting] = useState(false)
+  const added = (order.kitchenChanges ?? []).filter((c) => c.quantity > 0)
+  const removed = (order.kitchenChanges ?? []).filter((c) => c.quantity < 0)
   const key = `listee.kot-added.${order.id}.${order.kitchenUpdatedAt ?? ''}`
   const printedRef = useRef(false)
 
   useEffect(() => {
-    if (added.length === 0 || printedRef.current) return
+    if (added.length + removed.length === 0 || printedRef.current) return
     const settings = loadPrinter()
     if (alreadyPrinted(key) || !settings.kot) return
     printedRef.current = true
@@ -198,27 +207,66 @@ export function AddedItems({ order }: { order: Order }) {
     } catch {
       // Private mode: may print again after a reload.
     }
-    void print(order, 'kot-added')
+    void print(order, added.length ? 'kot-added' : 'kot-cancel')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, added.length])
+  }, [key, added.length, removed.length])
 
-  if (added.length === 0) return null
+  async function noted() {
+    setNoting(true)
+    try {
+      await apiClient.post(`business/orders/${order.id}/kitchen/seen`)
+      await qc.invalidateQueries({ queryKey: ['owner'] })
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic)
+    } finally {
+      setNoting(false)
+    }
+  }
+
+  if (added.length + removed.length === 0) return null
   return (
-    <div className="space-y-1.5 rounded-xl border-2 border-violet-400 bg-violet-50 p-2.5 text-caption dark:bg-violet-950/40">
-      <p className="flex items-center gap-1.5 font-bold text-violet-800 dark:text-violet-200">
-        <PlusCircle className="size-4" aria-hidden /> Added to this order
-      </p>
-      <ul className="space-y-0.5">
-        {added.map((c, i) => (
-          <li key={i} className="font-semibold text-foreground">
-            {c.quantity > 0 ? `+${c.quantity}` : c.quantity} × {c.name}
-            {c.addons?.length ? <span className="font-normal text-text-secondary"> · {c.addons.join(', ')}</span> : null}
-          </li>
-        ))}
-      </ul>
-      <Button size="sm" variant="outline" fullWidth leftIcon={<Printer className="size-4" />} onClick={() => void print(order, 'kot-added')}>
-        Print KOT for added items
-      </Button>
+    <div className="space-y-2">
+      {removed.length > 0 && (
+        <div className="space-y-1.5 rounded-xl border-2 border-red-500 bg-red-50 p-2.5 text-caption dark:bg-red-950/40" role="alert">
+          <p className="flex items-center gap-1.5 font-extrabold text-red-700 dark:text-red-300">
+            <Ban className="size-4" aria-hidden /> Cancelled — do not make
+          </p>
+          <ul className="space-y-0.5">
+            {removed.map((c, i) => (
+              <li key={i} className="font-bold text-red-800 line-through decoration-2 dark:text-red-200">
+                {-c.quantity} × {c.name}
+                {c.addons?.length ? <span className="font-normal"> · {c.addons.join(', ')}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Button size="sm" variant="outline" leftIcon={<Printer className="size-4" />} onClick={() => void print(order, 'kot-cancel')}>
+              Print
+            </Button>
+            <Button size="sm" className="bg-red-600 text-white hover:bg-red-700" isLoading={noting} leftIcon={<Check className="size-4" />} onClick={() => void noted()}>
+              OK, read
+            </Button>
+          </div>
+        </div>
+      )}
+      {added.length > 0 && (
+        <div className="space-y-1.5 rounded-xl border-2 border-violet-400 bg-violet-50 p-2.5 text-caption dark:bg-violet-950/40">
+          <p className="flex items-center gap-1.5 font-bold text-violet-800 dark:text-violet-200">
+            <PlusCircle className="size-4" aria-hidden /> Added{order.kotCount && order.kotCount > 1 ? ` · KOT ${order.kotCount}` : ''}
+          </p>
+          <ul className="space-y-0.5">
+            {added.map((c, i) => (
+              <li key={i} className="font-semibold text-foreground">
+                +{c.quantity} × {c.name}
+                {c.addons?.length ? <span className="font-normal text-text-secondary"> · {c.addons.join(', ')}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <Button size="sm" variant="outline" fullWidth leftIcon={<Printer className="size-4" />} onClick={() => void print(order, 'kot-added')}>
+            Print KOT for added items
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

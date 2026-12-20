@@ -34,6 +34,21 @@ export interface OrderItemLine {
   taxRate?: number | null
   /** The kitchen's note on this dish ("less spicy", "Jain"). */
   note?: string | null
+  /** Which KOT of the bill took it to the kitchen (1, 2…), and when. */
+  kotNo?: number
+  addedAt?: string | null
+}
+
+/** Food taken off after the kitchen had it: struck out, not in the total. */
+export interface CancelledLine {
+  name: string
+  addons?: string[]
+  unitPrice: number
+  quantity: number
+  kotNo: number
+  reason: string | null
+  by: string | null
+  at: string
 }
 
 /** The GST part of a bill. */
@@ -141,6 +156,10 @@ export interface Order {
   /** Items added after the kitchen had the order (by the shop or the customer). */
   kitchenChanges?: { name: string; addons?: string[]; note?: string | null; quantity: number }[]
   kitchenUpdatedAt?: string | null
+  /** KOTs sent for this bill so far. */
+  kotCount?: number
+  cancelledItems?: CancelledLine[]
+  billPrintedAt?: string | null
   /** The timer: minutes promised on accepting, and when it runs out. */
   prepMinutes?: number | null
   readyBy?: string | null

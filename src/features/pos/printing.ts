@@ -7,7 +7,7 @@
  *
  * Printer choices live on this device only (localStorage).
  */
-import type { Order } from '@/features/owner/orderTypes'
+import type { Order, OrderItemLine } from '@/features/owner/orderTypes'
 import { qrModules, qrSvg, upiPayLink, type UpiPayee } from './upi'
 
 export type PaperWidth = 58 | 80
@@ -131,7 +131,14 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
     { kind: 'item', name: 'Item', qty: 'Qty', rate: 'Rate', amount: 'Amt', head: true },
     { kind: 'rule' },
   )
+  // One line per dish on the customer's bill, however many KOTs it came in.
+  const merged = new Map<string, OrderItemLine>()
   for (const item of order.items) {
+    const key = [item.name, item.unitPrice, (item.addons ?? []).join(','), item.note ?? ''].join('|')
+    const had = merged.get(key)
+    merged.set(key, had ? { ...had, quantity: had.quantity + item.quantity, lineTotal: had.lineTotal + item.lineTotal } : { ...item })
+  }
+  for (const item of merged.values()) {
     const rate = item.unitPrice % 1 === 0 ? item.unitPrice.toFixed(0) : money(item.unitPrice)
     lines.push({ kind: 'item', name: item.name, qty: String(item.quantity), rate, amount: money(item.lineTotal) })
     if (item.addons?.length) lines.push({ kind: 'sub', text: `+ ${item.addons.join(', ')}` })
@@ -211,7 +218,7 @@ export function kotLines(order: Order): Line[] {
   const where = order.tableLabel ? `TABLE ${order.tableLabel}` : (order.serviceLabel ?? '').toUpperCase()
   const count = order.items.reduce((s, i) => s + i.quantity, 0)
   const lines: Line[] = [
-    { kind: 'center', text: 'KOT', bold: true },
+    { kind: 'center', text: 'KOT 1', bold: true },
     { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, big: true, bold: true },
     { kind: 'center', text: where, big: true, bold: true },
   ]
@@ -221,7 +228,7 @@ export function kotLines(order: Order): Line[] {
     lines.push({ kind: 'center', text: `READY BY ${clock(order.readyBy)}${mins}`, bold: true })
   }
   if (order.pickupAt) lines.push({ kind: 'center', text: `Customer picks up ${clock(order.pickupAt)}`, bold: true })
-  lines.push({ kind: 'center', text: when(order), dim: true })
+  lines.push({ kind: 'center', text: when(order), bold: true })
   // Who took it, so the kitchen knows whom to call.
   if (order.createdBy) lines.push({ kind: 'center', text: `Order by ${order.createdBy}`, dim: true })
   if (order.customerName) lines.push({ kind: 'center', text: `For ${order.customerName}`, dim: true })
@@ -244,12 +251,18 @@ export function kotLines(order: Order): Line[] {
  */
 export function kotAddedLines(order: Order): Line[] {
   const where = order.tableLabel ? `TABLE ${order.tableLabel}` : (order.serviceLabel ?? '').toUpperCase()
-  const added = (order.kitchenChanges ?? []).filter((c) => c.quantity !== 0)
+  // The newest KOT's own lines when the bill has KOT numbers; else what changed.
+  const kot = order.kotCount ?? 0
+  const fresh = kot > 1 ? order.items.filter((i) => i.kotNo === kot) : []
+  const added = fresh.length
+    ? fresh.map((i) => ({ name: i.name, addons: i.addons, note: i.note, quantity: i.quantity }))
+    : (order.kitchenChanges ?? []).filter((c) => c.quantity !== 0)
+  const at = fresh[0]?.addedAt ?? order.kitchenUpdatedAt ?? null
   const lines: Line[] = [
-    { kind: 'center', text: 'KOT · ADDED', bold: true },
+    { kind: 'center', text: kot > 1 ? `KOT ${kot} · ADDED` : 'KOT · ADDED', bold: true },
     { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, big: true, bold: true },
     { kind: 'center', text: where, big: true, bold: true },
-    { kind: 'center', text: when({ ...order, placedAt: order.kitchenUpdatedAt ?? null, createdAt: null }), dim: true },
+    { kind: 'center', text: when({ ...order, placedAt: at, createdAt: null }), bold: true },
     { kind: 'rule' },
   ]
   for (const c of added) {
@@ -258,6 +271,31 @@ export function kotAddedLines(order: Order): Line[] {
     if (c.note) lines.push({ kind: 'text', text: `   >> ${c.note.toUpperCase()}`, bold: true })
   }
   lines.push({ kind: 'rule' }, { kind: 'gap' })
+  return lines
+}
+
+/**
+ * CANCEL KOT: food taken off after the kitchen had it — the latest batch,
+ * with the KOT it came in and the reason.
+ */
+export function kotCancelLines(order: Order): Line[] {
+  const where = order.tableLabel ? `TABLE ${order.tableLabel}` : (order.serviceLabel ?? '').toUpperCase()
+  const all = order.cancelledItems ?? []
+  const last = all.reduce((m, c) => (c.at > m ? c.at : m), '')
+  const batch = all.filter((c) => c.at === last)
+  const lines: Line[] = [
+    { kind: 'center', text: '*** CANCEL KOT ***', bold: true, big: true },
+    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, big: true, bold: true },
+    { kind: 'center', text: where, big: true, bold: true },
+    { kind: 'center', text: when({ ...order, placedAt: last || null, createdAt: null }), bold: true },
+    { kind: 'rule' },
+  ]
+  for (const c of batch) {
+    lines.push({ kind: 'text', text: `X ${c.quantity} x ${c.name}`, bold: true, big: true })
+    lines.push({ kind: 'text', text: `   from KOT ${c.kotNo}${c.reason ? ` · ${c.reason}` : ''}`, bold: true })
+  }
+  if (batch[0]?.by) lines.push({ kind: 'center', text: `Cancelled by ${batch[0].by}`, dim: true })
+  lines.push({ kind: 'rule' }, { kind: 'center', text: 'DO NOT MAKE', bold: true }, { kind: 'gap' })
   return lines
 }
 
@@ -549,14 +587,17 @@ export async function printPages(pages: Line[][], settings: PrinterSettings): Pr
   printInBrowser(pages, settings.paper)
 }
 
+export type PrintWhat = 'bill' | 'kot' | 'both' | 'kot-added' | 'kot-cancel'
+
 /** The bill (and KOT when switched on) for one order. */
 export function orderPages(
   order: Order,
   shop: ShopInfo,
   settings: PrinterSettings,
-  what: 'bill' | 'kot' | 'both' | 'kot-added' = 'bill',
+  what: PrintWhat = 'bill',
 ): Line[][] {
   if (what === 'kot-added') return [kotAddedLines(order)]
+  if (what === 'kot-cancel') return [kotCancelLines(order)]
   const pages: Line[][] = []
   if (what !== 'kot') pages.push(billLines(order, shop, settings.footer))
   if (what === 'kot' || (what === 'both' && settings.kot)) pages.push(kotLines(order))

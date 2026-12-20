@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import type { Order } from '@/features/owner/orderTypes'
-import { loadPrinter, orderPages, printPages } from '@/features/pos/printing'
+import { loadPrinter, orderPages, printPages, type PrintWhat } from '@/features/pos/printing'
 import { getBillingSettings, upiPayee } from '@/features/pos/upi'
 import { toast } from '@/utils/toast'
 
@@ -10,7 +10,7 @@ export function usePrintOrder() {
   const { data: business } = useOwnerBusiness()
   const qc = useQueryClient()
 
-  return async function print(order: Order, what: 'bill' | 'kot' | 'both' | 'kot-added' = 'both') {
+  return async function print(order: Order, what: PrintWhat = 'both') {
     const settings = loadPrinter()
     try {
       // The shop's UPI ID, for the pay-by-UPI QR on an unpaid bill (same cache as the POS).

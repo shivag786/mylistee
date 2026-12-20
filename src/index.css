@@ -58,6 +58,26 @@
 /* Reusable utilities                                                  */
 /* ------------------------------------------------------------------ */
 @layer utilities {
+  /* A scrollbar wide enough to grab and drag (long menus at the counter). */
+  .scroll-grab {
+    overflow-y: auto;
+    scrollbar-width: auto;
+    scrollbar-color: rgb(148 163 184) transparent;
+    overscroll-behavior: contain;
+  }
+  .scroll-grab::-webkit-scrollbar {
+    width: 12px;
+  }
+  .scroll-grab::-webkit-scrollbar-thumb {
+    background: rgb(148 163 184);
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  .scroll-grab::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(100 116 139);
+  }
+
   /* Centered, max-width app container (document-00A §5 — 1280px cap) */
   .app-container {
     width: 100%;

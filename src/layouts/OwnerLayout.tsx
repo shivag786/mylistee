@@ -12,8 +12,7 @@ import { ROUTES } from '@/constants/routes'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { OwnerNav } from '@/features/owner/components/OwnerNav'
-import { FloatingOrderButton } from '@/features/owner/components/FloatingOrderButton'
-import { AiCoach } from '@/features/owner/components/AiCoach'
+import { OrderAlertsWatcher, OrdersPill } from '@/features/owner/components/OrdersPill'
 import { OWNER_NAV, visibleOwnerNav } from '@/features/owner/ownerNav'
 import { arrangeOwnerNav, ownerMenuStateFor, type ArrangedNavGroup } from '@/features/owner/ownerMenuLayout'
 import { toast } from '@/utils/toast'
@@ -103,6 +102,7 @@ export function OwnerLayout() {
             </Link>
           </div>
           <div className="flex items-center gap-2">
+            <OrdersPill />
             <IconButton aria-label="Sign out" className={PANEL_BUTTON} onClick={() => void handleSignOut()}>
               <LogOut aria-hidden />
             </IconButton>
@@ -131,6 +131,11 @@ export function OwnerLayout() {
         </SheetContent>
       </Sheet>
 
+      {/* Desktop: Orders up here instead of a floating button. */}
+      <div className="sticky top-0 z-30 hidden h-12 items-center justify-end gap-2 border-b border-border bg-background/90 px-6 backdrop-blur lg:flex">
+        <OrdersPill />
+      </div>
+
       <PlanEndingBanner />
 
       <main id="main-content" className="app-container max-w-5xl flex-1 py-5 pb-24 lg:pb-8">
@@ -149,8 +154,7 @@ export function OwnerLayout() {
 
       <LegalFooter />
 
-      <FloatingOrderButton />
-      <AiCoach />
+      <OrderAlertsWatcher />
 
       <OwnerNav />
     </div>
