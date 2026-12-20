@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
   Banknote,
@@ -24,7 +25,6 @@ import {
   Ticket,
   Trash2,
   User,
-  UtensilsCrossed,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -58,6 +58,8 @@ import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
+import { ROUTES } from '@/constants/routes'
+import { useNow } from '@/features/owner/timer'
 
 /* ------------------------------------------------------------------ types */
 
@@ -503,7 +505,8 @@ export function QuickOrderPage() {
         const printer = loadPrinter()
         if (isDineIn && !paid && !payment) {
           if (printer.kot) await print(order, 'kot')
-        } else if (paid || payment || printer.autoPrint) {
+        } else if (printer.autoPrint) {
+          // Printing only when it is switched on (POS → Printer → print on its own).
           await print(order, printer.kot ? 'both' : 'bill')
         }
       }
@@ -635,7 +638,6 @@ export function QuickOrderPage() {
           areas={liveTables?.areas ?? []}
           inputRef={tableRef}
           onOpen={openTable}
-          onNoTable={() => setTarget({ tableId: null, name: null, addTo: null })}
           onBillPrint={(_t, b) => {
             const order = activeOrders?.find((o) => o.id === b.id)
             if (order) setBillFor(order)
@@ -1314,7 +1316,6 @@ function TableBoard({
   areas,
   inputRef,
   onOpen,
-  onNoTable,
   onBillPrint,
   onCollect,
   onOpenBill,
@@ -1324,7 +1325,6 @@ function TableBoard({
   areas: { id: string; name: string }[]
   inputRef: RefObject<HTMLInputElement | null>
   onOpen: (t: LiveTable) => void
-  onNoTable: () => void
   /** 🖨 the final bill of one party. */
   onBillPrint: (t: LiveTable, b: TableBill) => void
   /** ₹ Collect: the bill is out, take the money. */
@@ -1382,14 +1382,13 @@ function TableBoard({
             </span>
           )}
         </div>
-        <Button
-          variant="outline"
-          className="sm:ml-auto"
-          onClick={onNoTable}
-          leftIcon={<UtensilsCrossed className="size-4" />}
+        {/* More tables are added in Settings (Tables & service). */}
+        <Link
+          to={ROUTES.owner.tables}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-caption font-bold text-text-secondary hover:border-primary hover:text-primary sm:ml-auto"
         >
-          Without table
-        </Button>
+          <Plus className="size-4" aria-hidden /> Add table
+        </Link>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 text-caption font-semibold">
@@ -1484,6 +1483,8 @@ function TableTree({
   const look = lookOf(t)
   const bills = t.live.bills ?? []
   const total = bills.reduce((n, b) => n + b.amount, 0)
+  // How long each party has been sitting: "5 min", ticking every 30 seconds.
+  const now = useNow(bills.length > 0, 30_000)
 
   const head = (
     <button
@@ -1575,6 +1576,7 @@ function TableTree({
                   </span>
                   <span className="block text-[10px] font-bold uppercase tracking-wide text-text-muted">
                     {stage === 'printed' ? '✓ Bill printed' : NODE_NOTE[stage]}
+                    {b.since ? ` · ${sinceShort(b.since, now)}` : ''}
                   </span>
                 </button>
                 <div className="px-1.5 pb-1.5">
@@ -1617,6 +1619,15 @@ function TableTree({
       </div>
     </div>
   )
+}
+
+/** "Just now", "5 min", "1 h 10 min" since the party sat down. */
+function sinceShort(iso: string, now: number): string {
+  const min = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000))
+  if (min < 1) return 'just now'
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  return min % 60 ? `${h} h ${min % 60} min` : `${h} h`
 }
 
 /** An optional label for this party at the table ("Seat 2"): a button until used. */

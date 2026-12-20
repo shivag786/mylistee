@@ -75,10 +75,12 @@ interface OrderCardProps {
   prepDefault?: number
   /** Ring once when an order runs late. */
   lateRing?: boolean
+  /** Show the making-time timer (Settings → Tables & service). Off: short cards. */
+  shopTimer?: boolean
 }
 
 /** Owner order card (Phase 7.5) — token, items, totals, and the next action(s). */
-export function OrderCard({ order, onAction, busy, openBills = [], prepDefault = 15, lateRing = true }: OrderCardProps) {
+export function OrderCard({ order, onAction, busy, openBills = [], prepDefault = 15, lateRing = true, shopTimer = false }: OrderCardProps) {
   // Only an advance leaves a specific sum to collect; a cash order has no
   // online share, so its due is just the total and the old labels still fit.
   const hasOnlineShare = (order.onlineAmount ?? 0) > 0
@@ -99,6 +101,11 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
   const splittable = order.status === 'confirmed' && !order.paidOnline && lineCount > 1
   const cancellable = order.status === 'confirmed'
   const billFirst = order.serviceType === 'dine_in'
+  const billPrinted = Boolean(order.billPrintedAt)
+  // Lines grouped by KOT (1, 2, 3…) once more food went in; cancelled food stays, struck out.
+  const kots = [...new Set(order.items.map((i) => i.kotNo ?? 1))].sort((a, b) => a - b)
+  const cancelled = order.cancelledItems ?? []
+  const grouped = kots.length > 1 || cancelled.length > 0
 
   return (
     <Card className="flex h-full flex-col gap-2.5" padding="md">
@@ -176,9 +183,20 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
       )}
 
       {order.tableLabel && (
-        <div className="flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-1.5 text-primary">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-primary/10 px-3 py-1.5 text-primary">
           <Armchair className="size-4" aria-hidden />
           <span className="text-caption font-extrabold">Table {order.tableLabel}</span>
+          {order.tableTag && (
+            <span className="rounded bg-surface px-1.5 text-small font-bold text-text-secondary">{order.tableTag}</span>
+          )}
+          {(order.kotCount ?? 1) > 1 && (
+            <span className="text-small font-bold text-text-secondary">{order.kotCount} KOTs</span>
+          )}
+          {billPrinted && order.status === 'confirmed' && (
+            <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-small font-extrabold text-emerald-700">
+              ✓ Bill printed
+            </span>
+          )}
         </div>
       )}
 
@@ -215,11 +233,17 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
 
       <ul className="space-y-1 border-y border-border py-2">
         {order.items.map((item, i) => (
-          <li key={i} className="flex items-center justify-between gap-2 text-caption">
+          <li key={i} className="space-y-1">
+          {grouped && (i === 0 || (order.items[i - 1].kotNo ?? 1) !== (item.kotNo ?? 1)) && (
+            <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-text-muted first:pt-0">
+              KOT {item.kotNo ?? 1}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-2 text-caption">
             <span className="flex min-w-0 items-center gap-1.5 text-foreground">
               <Utensils className="size-3 shrink-0 text-text-muted" aria-hidden />
               <span className="min-w-0">
-                <span className="block truncate">
+                <span className="block break-words">
                   {item.quantity}× {item.name}
                 </span>
                 {/* The kitchen needs the extras on the ticket. */}
@@ -236,6 +260,15 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
               </span>
             </span>
             <span className="shrink-0 text-text-secondary">₹{item.lineTotal}</span>
+          </div>
+          </li>
+        ))}
+        {cancelled.map((c, n) => (
+          <li key={`x${n}`} className="flex items-center justify-between gap-2 text-caption text-red-600" title={c.reason ?? undefined}>
+            <span className="min-w-0 break-words line-through">
+              {c.quantity}× {c.name}
+            </span>
+            <span className="shrink-0 text-small font-semibold">cancelled · KOT {c.kotNo}</span>
           </li>
         ))}
       </ul>
@@ -294,12 +327,13 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
           <AcceptWithTimer
             order={order}
             defaultMinutes={prepDefault}
+            showMinutes={shopTimer}
             busy={busy}
             onAccept={(minutes) => onAction(order.id, 'confirmed', undefined, undefined, undefined, minutes)}
             onReject={() => setCancelling(true)}
           />
         )}
-        <TimerPanel order={order} lateRing={lateRing} />
+        <TimerPanel order={order} lateRing={lateRing} compact={!shopTimer} />
         {order.status === 'confirmed' && fullyPrepaid && (
           // Nothing to collect: the money already landed online.
           <Button
@@ -319,11 +353,11 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
           // whenever the customer pays. Cash, UPI, card, khata or split all
           // live in the payment box.
           <div className="flex gap-2">
-            {billFirst && <FinalBillButton order={order} size="md" main className="flex-1" />}
+            {billFirst && <FinalBillButton order={order} size="md" main={!billPrinted} className="flex-1" />}
             <Button
               size="md"
-              variant={billFirst ? 'outline' : 'success'}
-              className={cn('flex-1 font-extrabold', billFirst && 'border-success/50 text-success')}
+              variant={billFirst && !billPrinted ? 'outline' : 'success'}
+              className={cn('flex-1 font-extrabold', billFirst && !billPrinted && 'border-success/50 text-success')}
               leftIcon={<Wallet className="size-4" />}
               onClick={() => setPaying(true)}
               disabled={busy}

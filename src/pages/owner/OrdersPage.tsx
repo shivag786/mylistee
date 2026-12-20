@@ -189,6 +189,7 @@ export function OrdersPage() {
   const serviceSettings = useServiceSettings()
   const prepDefault = serviceSettings.data?.prepMinutes ?? 15
   const lateRing = serviceSettings.data?.lateRing ?? true
+  const shopTimer = serviceSettings.data?.shopTimer ?? false
   const print = usePrintOrder()
 
   function handleAction(
@@ -387,6 +388,7 @@ export function OrdersPage() {
               openBills={isLive ? (live.data ?? []).filter((o) => o.id !== order.id && o.status === 'confirmed' && !o.paidOnline) : []}
               prepDefault={prepDefault}
               lateRing={lateRing}
+              shopTimer={shopTimer}
             />
           ))}
         </div>

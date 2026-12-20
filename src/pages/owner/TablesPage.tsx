@@ -171,6 +171,7 @@ function TimerCard({ data }: { data: ServiceSettings }) {
   const [countdown, setCountdown] = useState(true)
   const [later, setLater] = useState(true)
   const [ring, setRing] = useState(true)
+  const [shopTimer, setShopTimer] = useState(false)
 
   useEffect(() => {
     setMinutes(data.prepMinutes ?? 15)
@@ -178,6 +179,7 @@ function TimerCard({ data }: { data: ServiceSettings }) {
     setCountdown(data.showCountdown ?? true)
     setLater(data.pickupLater ?? true)
     setRing(data.lateRing ?? true)
+    setShopTimer(data.shopTimer ?? false)
   }, [data])
 
   const customNumber = Number(custom)
@@ -191,7 +193,7 @@ function TimerCard({ data }: { data: ServiceSettings }) {
       return
     }
     update.mutate(
-      { ...keep(data), prepMinutes: chosen, showCountdown: countdown, pickupLater: later, lateRing: ring },
+      { ...keep(data), prepMinutes: chosen, showCountdown: countdown, pickupLater: later, lateRing: ring, shopTimer },
       {
         onSuccess: () => toast.success('Timer settings saved'),
         onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
@@ -200,6 +202,7 @@ function TimerCard({ data }: { data: ServiceSettings }) {
   }
 
   const toggles = [
+    { key: 'shopTimer', icon: Timer, on: shopTimer, set: setShopTimer, title: 'Show the timer on the Orders page', body: 'Off: cards stay short — pick minutes, countdown, +5 min are hidden' },
     { key: 'countdown', icon: Eye, on: countdown, set: setCountdown, title: 'Customer sees a live countdown', body: '“Ready in 14:32” on their order screen' },
     { key: 'later', icon: CalendarClock, on: later, set: setLater, title: 'Customer can pick a pickup time', body: '“As soon as possible” or a time later today' },
     { key: 'ring', icon: BellRing, on: ring, set: setRing, title: 'Ring when an order is late', body: 'The card turns red and rings once when time is up' },

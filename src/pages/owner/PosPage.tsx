@@ -1002,6 +1002,13 @@ function PrinterDialog({
             <p className="rounded-xl bg-surface-muted p-3 text-small text-text-secondary">
               Add the receipt printer to this computer once (Settings → Printers; Wi-Fi printers by their IP). In the print
               window pick it, set margins to “None”, and tick “Always use” so the next bills print faster.
+              <br />
+              <span className="mt-1.5 block font-semibold text-foreground">
+                No print window every time: set the receipt printer as the computer’s default printer,
+                then on the Chrome shortcut (right-click → Properties → Target) add{' '}
+                <code className="rounded bg-surface px-1">--kiosk-printing</code> at the end and open
+                Listee from that shortcut. Bills then print straight away.
+              </span>
             </p>
           )}
 

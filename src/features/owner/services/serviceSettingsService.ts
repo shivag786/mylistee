@@ -33,6 +33,8 @@ export interface ServiceSettings {
   pickupLater: boolean
   /** Ring once on the Orders page when an order runs late. */
   lateRing: boolean
+  /** The timer on the shop's Orders page (off by default). */
+  shopTimer?: boolean
 }
 
 export interface ServiceSettingsInput {
@@ -48,6 +50,7 @@ export interface ServiceSettingsInput {
   showCountdown?: boolean
   pickupLater?: boolean
   lateRing?: boolean
+  shopTimer?: boolean
 }
 
 export interface OwnerTable {

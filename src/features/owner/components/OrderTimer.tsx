@@ -31,9 +31,12 @@ export function AcceptWithTimer({
   busy,
   onAccept,
   onReject,
+  showMinutes = true,
 }: {
   order: Order
   defaultMinutes: number
+  /** Off (timer hidden in Settings): just Accept, with the shop's usual minutes. */
+  showMinutes?: boolean
   busy?: boolean
   onAccept: (minutes: number) => void
   onReject: () => void
@@ -53,6 +56,7 @@ export function AcceptWithTimer({
           {pickup.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
         </p>
       )}
+      {showMinutes && (
       <div>
         <p className="mb-1 text-small font-semibold text-text-secondary">Ready in (minutes)</p>
         <div role="radiogroup" aria-label="Ready in" className="grid grid-cols-4 gap-1.5">
@@ -73,6 +77,7 @@ export function AcceptWithTimer({
           ))}
         </div>
       </div>
+      )}
       <div className="flex gap-2">
         <Button
           size="md"
@@ -82,7 +87,7 @@ export function AcceptWithTimer({
           onClick={() => onAccept(minutes)}
           disabled={busy}
         >
-          Accept · {minutes} min
+          {showMinutes ? `Accept · ${minutes} min` : 'Accept'}
         </Button>
         <Button
           size="md"
@@ -103,12 +108,33 @@ export function AcceptWithTimer({
 const rungLate = new Set<string>()
 
 /** The live countdown while the food is being made, with +5 min and Ready. */
-export function TimerPanel({ order, lateRing }: { order: Order; lateRing: boolean }) {
+export function TimerPanel({ order, lateRing, compact = false }: { order: Order; lateRing: boolean; compact?: boolean }) {
   const making = (order.status === 'confirmed' || order.status === 'paid') && order.kitchenStatus !== 'ready' && Boolean(order.readyBy)
-  const now = useNow(making)
+  const now = useNow(making && !compact)
   const addTime = useAddTime()
   const kitchen = useKitchenStatus()
   if (!making || !order.readyBy) return null
+
+  // Timer switched off: only "Ready" (it tells the customer), no countdown.
+  if (compact) {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        fullWidth
+        leftIcon={<ChefHat className="size-4" />}
+        isLoading={kitchen.isPending}
+        onClick={() =>
+          kitchen.mutate(
+            { id: order.id, status: 'ready' },
+            { onSuccess: () => toast.success(`#${order.token} is ready. The customer has been told.`), onError: (e) => toast.error(errorText(e)) },
+          )
+        }
+      >
+        Food ready
+      </Button>
+    )
+  }
 
   const end = new Date(order.readyBy).getTime()
   const left = end - now
