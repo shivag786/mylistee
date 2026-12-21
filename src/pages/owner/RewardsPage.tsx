@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { apiClient } from '@/services/apiClient'
+import { ROUTES } from '@/constants/routes'
+import { rewardKeys } from '@/features/rewards/useRewards'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { AlertCircle, Award, BadgePercent, CheckCircle2, Gift, Info, Plus, Receipt, Repeat, RotateCcw, Ticket, Trash2, Users } from 'lucide-react'
 import { Card } from '@/components/ui/card'
@@ -789,6 +794,22 @@ function RepeatCustomersCard() {
 function CouponsCard({ coupons }: { coupons: OwnerCoupon[] }) {
   const { updateCoupon, deleteCoupon } = useRewardActions()
   const [editing, setEditing] = useState<OwnerCoupon | 'new' | null>(null)
+  const qc = useQueryClient()
+  const [sending, setSending] = useState<string | null>(null)
+
+  // Send this coupon with the next-visit WhatsApp after every paid bill (₹0.17 utility message).
+  function sendWithBill(c: OwnerCoupon) {
+    setSending(c.id)
+    apiClient
+      .put('business/whatsapp/next-visit', { couponId: c.id, active: true })
+      .then(() => {
+        toast.success(`${c.code} now goes with every paid bill on WhatsApp`, 'Each customer gets their own one-time code.')
+        void qc.invalidateQueries({ queryKey: rewardKeys.owner })
+        void qc.invalidateQueries({ queryKey: ['owner', 'whatsapp-next-visit'] })
+      })
+      .catch((err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic))
+      .finally(() => setSending(null))
+  }
 
   function toggle(c: OwnerCoupon, active: boolean) {
     updateCoupon.mutate(
@@ -835,6 +856,27 @@ function CouponsCard({ coupons }: { coupons: OwnerCoupon[] }) {
                   {c.usageLimit ? `/${c.usageLimit}` : ''}
                 </span>
               </button>
+              {c.live &&
+                (c.nextVisit ? (
+                  <Link
+                    to={`${ROUTES.owner.whatsapp}?tab=next-visit`}
+                    className="shrink-0 rounded-full bg-success-soft px-2.5 py-1 text-small font-bold text-success"
+                    title="Goes on WhatsApp with every paid bill"
+                  >
+                    ✓ Next visit
+                  </Link>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    isLoading={sending === c.id}
+                    onClick={() => sendWithBill(c)}
+                    title="Send this coupon on WhatsApp with every paid bill"
+                  >
+                    Send with bill
+                  </Button>
+                ))}
               <Switch checked={c.active} onCheckedChange={(v) => toggle(c, v)} aria-label={`${c.code} on`} />
               <button
                 type="button"

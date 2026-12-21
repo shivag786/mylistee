@@ -93,6 +93,8 @@ export interface OwnerCoupon {
   expiresAt: string | null
   active: boolean
   live: boolean
+  /** Sent with the next-visit WhatsApp after each bill. */
+  nextVisit?: boolean
 }
 
 export interface OwnerRewards {

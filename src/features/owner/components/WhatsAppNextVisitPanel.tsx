@@ -30,10 +30,21 @@ interface Offer {
   validDays: number
   label: string
   saved: boolean
+  /** One of the shop's own coupons this offer sends (its terms). */
+  coupon: { id: string; code: string; title: string | null; label: string; expiresAt: string | null; live: boolean } | null
+}
+
+interface ShopCoupon {
+  id: string
+  code: string
+  title: string | null
+  label: string
+  expiresAt: string | null
 }
 
 interface Screen {
   offer: Offer
+  coupons: ShopCoupon[]
   ready: boolean
   whatsappOn: boolean
   shopPays: boolean
@@ -91,11 +102,11 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-
 const field = 'h-11 w-full rounded-lg border border-border bg-surface px-3 text-body text-foreground outline-none focus:border-primary'
 const select = 'h-10 rounded-lg border border-border bg-surface px-2 text-caption font-semibold text-foreground'
 
-type Form = { type: 'percent' | 'flat'; value: string; maxOff: string; minBill: string; minOrder: string; validDays: string }
+type Form = { type: 'percent' | 'flat'; value: string; maxOff: string; minBill: string; minOrder: string; validDays: string; couponId: string }
 
 function toForm(o: Offer): Form {
   const s = (n: number | null) => (n === null ? '' : String(n))
-  return { type: o.type, value: String(o.value), maxOff: s(o.maxOff), minBill: s(o.minBill), minOrder: s(o.minOrder), validDays: String(o.validDays) }
+  return { type: o.type, value: String(o.value), maxOff: s(o.maxOff), minBill: s(o.minBill), minOrder: s(o.minOrder), validDays: String(o.validDays), couponId: o.coupon?.id ?? '' }
 }
 
 function offerLabel(f: Form): string {
@@ -143,11 +154,12 @@ export function WhatsAppNextVisitPanel({ onRecharge }: { onRecharge: () => void 
       minBill: num(form!.minBill),
       minOrder: num(form!.minOrder),
       validDays: Number(form!.validDays),
+      couponId: form!.couponId || null,
     }
   }
 
   function submit(active: boolean) {
-    if (!(Number(form!.value) > 0)) return toast.error('Enter the offer amount.')
+    if (!form!.couponId && !(Number(form!.value) > 0)) return toast.error('Enter the offer amount.')
     if (!(Number(form!.validDays) >= 1)) return toast.error('Enter how many days the code stays valid.')
     save
       .mutateAsync(body(active))
@@ -229,6 +241,70 @@ export function WhatsAppNextVisitPanel({ onRecharge }: { onRecharge: () => void 
           <h2 className="flex items-center gap-2 text-body font-semibold text-foreground">
             <Gift className="size-5 text-secondary" aria-hidden /> Your offer
           </h2>
+          {/* Make the offer here, or send one of the coupons made in Rewards & coupons. */}
+          <div role="radiogroup" aria-label="Offer from" className="grid grid-cols-2 gap-2">
+            {[
+              { id: false, title: 'Make an offer here', body: '% or ₹ off, set below' },
+              { id: true, title: 'Send my coupon', body: 'One made in Rewards & coupons' },
+            ].map((o) => {
+              const on = Boolean(form.couponId) === o.id
+              return (
+                <button
+                  key={String(o.id)}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setForm({ ...form, couponId: o.id ? (form.couponId || data.coupons[0]?.id || '') : '' })}
+                  disabled={o.id && data.coupons.length === 0}
+                  className={cn(
+                    'rounded-xl border-2 p-2.5 text-left transition disabled:opacity-50',
+                    on ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50',
+                  )}
+                >
+                  <span className="block text-caption font-bold text-foreground">{o.title}</span>
+                  <span className="block text-small text-text-muted">{o.body}</span>
+                </button>
+              )
+            })}
+          </div>
+          {data.coupons.length === 0 && (
+            <p className="text-small text-text-muted">No coupon yet — make one in Rewards &amp; coupons to send it here.</p>
+          )}
+          {form.couponId ? (
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="text-small font-semibold text-text-secondary">Coupon</span>
+                <select className={field} value={form.couponId} onChange={set('couponId')}>
+                  {data.coupons.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} · {c.label}
+                      {c.expiresAt ? ` · till ${day(c.expiresAt)}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {offer.coupon && !offer.coupon.live && (
+                <p className="rounded-lg bg-warning-soft px-3 py-2 text-small text-foreground">
+                  {offer.coupon.code} is off or over. Until you pick another, your own offer goes instead.
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="text-small font-semibold text-text-secondary">Valid for (days)</span>
+                  <input className={field} inputMode="numeric" value={form.validDays} onChange={set('validDays')} placeholder="15" />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-small font-semibold text-text-secondary">Only on bills above ₹ (optional)</span>
+                  <input className={field} inputMode="decimal" value={form.minOrder} onChange={set('minOrder')} placeholder="Every bill" />
+                </label>
+              </div>
+              <p className="text-small text-text-muted">
+                Each customer gets their own one-time code with this coupon&apos;s offer and minimum bill — so it can&apos;t be passed around, and you see who came back.
+                It ends on the coupon&apos;s end date if that comes first.
+              </p>
+            </div>
+          ) : (
+          <>
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1">
               <span className="text-small font-semibold text-text-secondary">Offer type</span>
@@ -264,6 +340,8 @@ export function WhatsAppNextVisitPanel({ onRecharge }: { onRecharge: () => void 
             Customer gets <b className="text-foreground">{offerLabel(form)}</b>, one time, valid {Number(form.validDays) || 0} days from the bill. They show the code at the
             counter; type it in POS → coupon.
           </p>
+          </>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" isLoading={save.isPending} onClick={() => submit(offer.active)}>
               Save offer
