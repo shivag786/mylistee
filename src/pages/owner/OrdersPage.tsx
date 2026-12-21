@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Bell, BellOff, ChevronLeft, ChevronRight, ClipboardList, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Bell, BellOff, ChevronLeft, ChevronRight, ChevronDown, ClipboardList, Search, SlidersHorizontal, X, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -27,6 +27,7 @@ import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { loadPrinter } from '@/features/pos/printing'
 import { PrinterButton } from '@/features/pos/PrinterSettings'
+import { ROUTES } from '@/constants/routes'
 
 const TABS = [
   { value: 'active', label: 'Active' },
@@ -137,6 +138,8 @@ export function OrdersPage() {
   const defaultSort = tab === 'active' ? 'oldest' : 'newest'
   const sort = pick<'newest' | 'oldest'>('sort', ['newest', 'oldest'], defaultSort)
   const [moreOpen, setMoreOpen] = useState(false)
+  // Phone: the search and filters fold away under one button.
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const page = Math.max(1, Number(params.get('page')) || 1)
 
   function set(changes: Record<string, string>) {
@@ -235,6 +238,12 @@ export function OrdersPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={ROUTES.owner.quickOrder}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 text-caption font-bold text-white shadow-soft transition hover:bg-orange-600"
+          >
+            <Zap className="size-4" aria-hidden /> Quick order
+          </Link>
           <PrinterButton />
           <Button
           variant="outline"
@@ -243,7 +252,8 @@ export function OrdersPage() {
           leftIcon={soundOn ? <Bell className="size-4" /> : <BellOff className="size-4" />}
           onClick={toggleSound}
         >
-          Customer order sound {soundOn ? 'on' : 'off'}
+          <span className="hidden sm:inline">Customer order sound {soundOn ? 'on' : 'off'}</span>
+          <span className="sm:hidden">Sound {soundOn ? 'on' : 'off'}</span>
           </Button>
         </div>
       </header>
@@ -264,7 +274,18 @@ export function OrdersPage() {
               ))}
             </TabsList>
           </Tabs>
-          <div className="relative min-w-[12rem] flex-1">
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((o) => !o)}
+            aria-expanded={filtersOpen}
+            aria-label="Search and filters"
+            className={cn(select, 'relative ml-auto inline-flex items-center gap-1 px-2.5 font-semibold md:hidden', (filtersOpen || filtered) && 'border-foreground')}
+          >
+            <Search className="size-4" aria-hidden />
+            {filtered && <span className="size-2 rounded-full bg-primary" aria-label="Filters on" />}
+            <ChevronDown className={cn('size-4 transition', filtersOpen && 'rotate-180')} aria-hidden />
+          </button>
+          <div className={cn('relative min-w-[12rem] flex-1', !filtersOpen && 'max-md:hidden')}>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
             <Input
               value={q}
@@ -276,7 +297,7 @@ export function OrdersPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn('flex flex-wrap items-center gap-2', !filtersOpen && 'max-md:hidden')}>
           <select className={select} value={range} onChange={(e) => set({ range: e.target.value === defaultRange ? '' : e.target.value })} aria-label="Date">
             {RANGES.map((r) => (
               <option key={r.value} value={r.value}>
@@ -302,7 +323,7 @@ export function OrdersPage() {
             aria-expanded={moreOpen}
             className={cn(select, 'inline-flex items-center gap-1.5 font-semibold', (moreOpen || extraCount > 0) && 'border-foreground')}
           >
-            <SlidersHorizontal className="size-4" aria-hidden /> Filters
+            <SlidersHorizontal className="size-4" aria-hidden /> <span className="md:hidden">More filters</span><span className="max-md:hidden">Filters</span>
             {extraCount > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] font-bold text-background">{extraCount}</span>}
           </button>
           {/* What is narrowing the list now, each one removable. */}
@@ -321,7 +342,7 @@ export function OrdersPage() {
         </div>
 
         {moreOpen && (
-          <div className="grid gap-3 rounded-xl bg-surface-muted/60 p-3 sm:grid-cols-3">
+          <div className={cn('grid gap-3 rounded-xl bg-surface-muted/60 p-3 sm:grid-cols-3', !filtersOpen && 'max-md:hidden')}>
             <label className="space-y-1">
               <span className="text-small font-bold text-text-secondary">Payment</span>
               <select className={cn(select, 'w-full rounded-xl')} value={payment} onChange={(e) => set({ payment: e.target.value })}>

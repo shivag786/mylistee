@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
+  ArrowRight,
   Banknote,
   ChefHat,
   ChevronDown,
@@ -31,6 +32,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -53,6 +55,7 @@ import { score, splitQty } from '@/features/pos/menuSearch'
 import { loadPrinter } from '@/features/pos/printing'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { PrinterButton } from '@/features/pos/PrinterSettings'
+import { MobileMenu } from '@/features/pos/MobileMenu'
 import { FinalBillButton, FinalBillDialog } from '@/features/owner/components/FinalBillButton'
 import { CancelOrderDialog } from '@/features/owner/components/CancelOrderDialog'
 import { apiClient } from '@/services/apiClient'
@@ -224,8 +227,26 @@ const apiLine = (l: Line) => ({
  * gets a second bill with its own letter (T5-B), or more on its running bill.
  * Pickup takes its discount here; dine-in gives it at the end, in Final bill.
  */
+/** A computer screen (1024 px and wider); phones and tablets get the app-style bill. */
+function useWide(): boolean {
+  const query = '(min-width: 1024px)'
+  const [wide, setWide] = useState(() => typeof window === 'undefined' || window.matchMedia(query).matches)
+  useEffect(() => {
+    const mql = window.matchMedia(query)
+    const onChange = () => setWide(mql.matches)
+    onChange()
+    mql.addEventListener('change', onChange)
+    return () => mql.removeEventListener('change', onChange)
+  }, [])
+  return wide
+}
+
 export function QuickOrderPage() {
   usePageTitle('Quick order')
+  const wide = useWide()
+  // Phone / tablet: pick the dishes first, then Next for the bill.
+  const [step, setStep] = useState<'menu' | 'review'>('menu')
+  const [clearAsk, setClearAsk] = useState(false)
   const qc = useQueryClient()
   const print = usePrintOrder()
   const setStatus = useOrderStatus()
@@ -312,9 +333,11 @@ export function QuickOrderPage() {
   const focus = (r: RefObject<HTMLElement | null>) => setTimeout(() => r.current?.focus(), 0)
 
   useEffect(() => {
+    // On a phone, focusing a box would pop the keyboard over the menu.
+    if (!wide) return
     if (onBoard) focus(tableRef)
     else focus(itemRef)
-  }, [onBoard, mode])
+  }, [onBoard, mode, wide])
 
   /* ----- price from the server (coupons, shop discount, delivery) ----- */
   const seq = useRef(0)
@@ -410,7 +433,14 @@ export function QuickOrderPage() {
       c.map((l) => (l.key === key ? { ...l, quantity: Math.max(1, Math.min(99, q)) } : l)),
     )
 
+  /** One less of a dish (its latest line), from the menu's − button. */
+  function removeOne(type: 'product' | 'combo', id: string) {
+    const line = [...cart].reverse().find((l) => l.type === type && l.id === id)
+    if (line) change(line.key, -1)
+  }
+
   function resetBill() {
+    setStep('menu')
     setCart([])
     setPhone('')
     setName('')
@@ -596,7 +626,7 @@ export function QuickOrderPage() {
       <header className="flex flex-wrap items-center gap-3">
         <div className="min-w-[12rem] flex-1">
           <h1 className="text-title font-bold text-foreground">Quick order</h1>
-          <p className="text-caption text-text-secondary">
+          <p className="hidden text-caption text-text-secondary lg:block">
             {onBoard
               ? 'Pick a table — type its number and press Enter, or tap it.'
               : 'Type the dish → Enter → quantity → Enter. Empty Enter goes to the mobile.'}
@@ -722,6 +752,34 @@ export function QuickOrderPage() {
               </div>
             )}
 
+            {!wide && step === 'review' && (
+              <button
+                type="button"
+                onClick={() => setStep('menu')}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-body font-bold text-foreground shadow-soft"
+              >
+                <ArrowLeft className="size-5" aria-hidden /> Add more items
+              </button>
+            )}
+
+            {!wide && step === 'menu' && (
+              <MobileMenu
+                products={products}
+                combos={combos}
+                categories={categories}
+                qtyOf={(type, id) =>
+                  cart
+                    .filter((l) => l.type === type && l.id === id)
+                    .reduce((n, l) => n + l.quantity, 0)
+                }
+                onAdd={add}
+                onMinus={removeOne}
+                onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
+              />
+            )}
+
+            {wide && (
+            <>
             <ItemEntry
               products={products}
               combos={combos}
@@ -753,8 +811,14 @@ export function QuickOrderPage() {
               noAll
               className="h-[28rem] lg:h-[calc(100dvh-15rem)] lg:min-h-[26rem]"
             />
+            </>
+            )}
 
-            <div className="space-y-2 lg:hidden">
+            {!wide && step === 'review' && (
+            <div className="space-y-2">
+              <p className="px-0.5 text-body font-extrabold text-foreground">
+                {count} {count === 1 ? 'item' : 'items'} on this bill
+              </p>
               {runningOrder && <RunningBill order={runningOrder} />}
               <BillLines
                 cart={cart}
@@ -764,10 +828,12 @@ export function QuickOrderPage() {
                 newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null}
               />
             </div>
+            )}
           </div>
 
           {/* ------------- right: total and send ------------- */}
           {/* Desktop: fits the screen — the bill scrolls inside, KOT stays in sight. */}
+          {(wide || step === 'review') && (
           <aside className="space-y-3 lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-5.5rem)] lg:flex-col lg:gap-3 lg:space-y-0 lg:self-start">
             <div
               ref={billBox}
@@ -1172,21 +1238,44 @@ export function QuickOrderPage() {
               </div>
             </div>
           </aside>
+          )}
 
-          {/* Phone: the bill is far down — a bar to get there. */}
-          {cart.length > 0 && (
-            <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-border bg-surface/95 px-4 py-3 shadow-premium backdrop-blur lg:hidden">
-              <span className="flex-1 text-body font-bold">
-                {count} {count === 1 ? 'item' : 'items'} · {money(total)}
-              </span>
-              <Button
-                size="sm"
-                onClick={() =>
-                  actionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                }
-              >
-                Go to bill ↓
-              </Button>
+          {/* Phone / tablet: Clear cart on the left, Next on the right (above the tab bar). */}
+          {!wide && step === 'menu' && (
+            <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-surface/95 px-3 py-2.5 shadow-premium backdrop-blur">
+              {cart.length === 0 ? (
+                <p className="py-3 text-center text-body text-text-muted">
+                  {runningOrder
+                    ? `Tap items to add to ${target?.name ?? 'the bill'}`
+                    : 'Tap items to add them to the bill'}
+                </p>
+              ) : (
+                <div className="mx-auto flex max-w-3xl items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setClearAsk(true)}
+                    className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 text-caption font-bold text-red-600 active:scale-95"
+                  >
+                    <Trash2 className="size-4" aria-hidden /> Clear cart
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep('review')
+                      window.scrollTo({ top: 0 })
+                    }}
+                    className="inline-flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-emerald-600 px-4 text-white shadow-soft active:scale-[0.98]"
+                  >
+                    <span className="min-w-0 truncate text-left text-caption font-semibold">
+                      {count} {count === 1 ? 'item' : 'items'} ·{' '}
+                      <span className="text-body font-extrabold">{money(localTotal)}</span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-body font-extrabold">
+                      Next <ArrowRight className="size-5" aria-hidden />
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1305,18 +1394,45 @@ export function QuickOrderPage() {
           }}
         />
       )}
+      <Dialog open={clearAsk} onOpenChange={(o) => !o && setClearAsk(false)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Clear the cart?</DialogTitle>
+            <DialogDescription>
+              All {count} {count === 1 ? 'item' : 'items'} ({money(localTotal)}) will be taken off.
+              Nothing has been sent yet.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="grid grid-cols-2 gap-2 sm:flex">
+            <Button variant="outline" onClick={() => setClearAsk(false)}>
+              Keep items
+            </Button>
+            <Button
+              className="bg-red-600 text-white hover:bg-red-700"
+              leftIcon={<Trash2 className="size-4" />}
+              onClick={() => {
+                setCart([])
+                setClearAsk(false)
+                toast.info('Cart cleared')
+              }}
+            >
+              Yes, clear
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <OptionsDialog
         product={picking?.product ?? null}
         quantity={picking?.quantity}
         variant={picking?.variant}
         onClose={() => {
           setPicking(null)
-          focus(itemRef)
+          if (wide) focus(itemRef)
         }}
         onAdd={(line) => {
           add(line)
           setPicking(null)
-          focus(itemRef)
+          if (wide) focus(itemRef)
         }}
       />
     </div>

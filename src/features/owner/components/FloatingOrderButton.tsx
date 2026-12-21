@@ -26,6 +26,8 @@ export function FloatingOrderButton() {
   // On POS it moves out of the bill's way: left of the bill on a computer,
   // above the cart bar on a phone.
   const onPos = location.pathname.startsWith(ROUTES.owner.pos)
+  // Quick order on a phone: left, above Clear cart / Next (the Menu button is on the right).
+  const onQuick = location.pathname.startsWith(ROUTES.owner.quickOrder)
   const show = ordersEnabled && !onOrdersPage
   const fresh = activeCount > 0
 
@@ -38,7 +40,9 @@ export function FloatingOrderButton() {
           exit={reduce ? undefined : { opacity: 0, scale: 0.8, y: 12 }}
           transition={{ type: 'spring', stiffness: 500, damping: 32 }}
           className={
-            onPos
+            onQuick
+              ? 'fixed bottom-[calc(9.5rem+env(safe-area-inset-bottom))] left-4 z-40 lg:bottom-8 lg:left-auto lg:right-8'
+              : onPos
               ? 'fixed bottom-40 right-4 z-40 lg:bottom-8 lg:left-[calc(16rem+1.5rem)] lg:right-auto'
               : 'fixed bottom-24 right-4 z-40 lg:bottom-8 lg:right-8'
           }
