@@ -49,6 +49,8 @@ import {
 import { SERVICE_TYPES } from '@/features/orders/serviceTypes'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 import { usePayMessage, useSavePayMessage, type PayMessageMode } from '@/features/owner/payMessage'
+import { PrinterButton } from '@/features/pos/PrinterSettings'
+import { useConnectedPrinter, usePrinterSettings } from '@/features/pos/printerStore'
 
 /** Owner settings — switches an owner reaches for day to day. */
 export function OwnerSettingsPage() {
@@ -150,6 +152,7 @@ export function OwnerSettingsPage() {
       </Section>
 
       <Section title="Orders & payment">
+        <PrinterRow />
         <PayMessageRow />
       </Section>
 
@@ -302,6 +305,34 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The receipt printer on this device: Bluetooth by name, or browser print. */
+function PrinterRow() {
+  const settings = usePrinterSettings()
+  const live = useConnectedPrinter()
+  const status =
+    settings.mode === 'bluetooth'
+      ? live
+        ? `Bluetooth · ${live} · connected`
+        : settings.btName
+          ? `Bluetooth · ${settings.btName} · not connected`
+          : 'Bluetooth · no printer connected yet'
+      : 'Browser print (USB, Wi-Fi or a printer added to this computer)'
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+      <span className="text-foreground">
+        <Printer className="size-5" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-body font-semibold text-foreground">Receipt printer</p>
+        <p className="text-caption text-text-secondary">
+          {status} · {settings.paper} mm. Saved on this device.
+        </p>
+      </div>
+      <PrinterButton />
+    </div>
   )
 }
 

@@ -52,6 +52,7 @@ import { MenuPicker, type PickedLine } from '@/features/pos/MenuPicker'
 import { score, splitQty } from '@/features/pos/menuSearch'
 import { loadPrinter } from '@/features/pos/printing'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
+import { PrinterButton } from '@/features/pos/PrinterSettings'
 import { FinalBillButton, FinalBillDialog } from '@/features/owner/components/FinalBillButton'
 import { CancelOrderDialog } from '@/features/owner/components/CancelOrderDialog'
 import { apiClient } from '@/services/apiClient'
@@ -629,6 +630,7 @@ export function QuickOrderPage() {
             </span>
           </div>
         )}
+        <PrinterButton />
       </header>
 
       {isLoading ? (

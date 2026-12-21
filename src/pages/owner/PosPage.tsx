@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Armchair, Banknote, Bluetooth, ChefHat, ClipboardList, Keyboard, MessageSquareText, Minus, Plus, Printer, QrCode, Settings2, ShoppingCart, Smartphone, Split, Ticket, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { Armchair, Banknote, ChefHat, ClipboardList, Keyboard, MessageSquareText, Minus, Plus, Printer, QrCode, ShoppingCart, Smartphone, Split, Ticket, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { getPosSound, setPosSound, usePosSound } from '@/features/owner/orderSound'
 import { armBeep, tick } from '@/utils/beep'
@@ -33,16 +33,9 @@ import { OptionsDialog } from '@/features/pos/OptionsDialog'
 import { apiClient } from '@/services/apiClient'
 import { SendPayMessageButton } from '@/features/owner/components/SendPayMessageButton'
 import { usePayMessage } from '@/features/owner/payMessage'
-import {
-  bluetoothSupported,
-  connectBluetoothPrinter,
-  connectedPrinterName,
-  loadPrinter,
-  orderPages,
-  printPages,
-  savePrinter,
-  type PrinterSettings,
-} from '@/features/pos/printing'
+import { orderPages, printPages } from '@/features/pos/printing'
+import { PrinterButton } from '@/features/pos/PrinterSettings'
+import { usePrinterSettings } from '@/features/pos/printerStore'
 import {
   getBillingSettings,
   qrSvg,
@@ -189,8 +182,7 @@ export function PosPage() {
   const [quote, setQuote] = useState<Quote | null>(null)
   const [saving, setSaving] = useState(false)
   const [picking, setPicking] = useState<{ product: Product; quantity: number; variant?: string } | null>(null)
-  const [printerOpen, setPrinterOpen] = useState(false)
-  const [printer, setPrinter] = useState<PrinterSettings>(loadPrinter)
+  const printer = usePrinterSettings()
   const { data: payMsg } = usePayMessage()
   const [cartOpen, setCartOpen] = useState(false)
   const [last, setLast] = useState<Order | null>(null)
@@ -648,9 +640,9 @@ export function PosPage() {
         >
           POS sound {posSoundOn ? 'on' : 'off'}
         </Button>
-        <Button variant="outline" size="sm" leftIcon={<Settings2 className="size-4" />} onClick={() => setPrinterOpen(true)}>
-          Printer
-        </Button>
+        <PrinterButton
+          extra={<UpiSettings billing={billing ?? null} shopName={shopName} onSaved={(b) => qc.setQueryData(['pos-billing'], b)} />}
+        />
         <Button variant="outline" size="sm" className="hidden lg:inline-flex" leftIcon={<Keyboard className="size-4" />} onClick={() => setKeysOpen(true)}>
           Shortcuts
         </Button>
@@ -730,30 +722,6 @@ export function PosPage() {
       {last && payee && (
         <UpiQrDialog open={upiOpen} onClose={() => setUpiOpen(false)} order={last} amount={lastDue} payee={payee} />
       )}
-      <PrinterDialog
-        open={printerOpen}
-        settings={printer}
-        billing={billing ?? null}
-        shopName={shopName}
-        onBillingSaved={(b) => qc.setQueryData(['pos-billing'], b)}
-        onClose={() => setPrinterOpen(false)}
-        onChange={(s) => {
-          setPrinter(s)
-          savePrinter(s)
-        }}
-        onTest={() =>
-          void doPrint(
-            {
-              id: 'test', token: 'TEST', status: 'paid', serviceType: 'pickup', serviceLabel: 'Test print', paymentMethod: 'cod',
-              paymentLabel: 'Cash', tableLabel: null, serviceAddress: null, subtotal: 100, coinsUsed: 0, coinDiscount: 0,
-              deliveryFee: 0, total: 100, coinsEarned: 0, note: 'Printer works!', placedAt: new Date().toISOString(),
-              confirmedAt: null, paidAt: null, completedAt: null, createdAt: null,
-              items: [{ name: 'Sample item', itemType: 'product', unitPrice: 100, quantity: 1, lineTotal: 100 }],
-            },
-            'both',
-          )
-        }
-      />
     </div>
   )
 }
@@ -921,132 +889,6 @@ function UpiSettings({ billing, shopName, onSaved }: { billing: BillingSettings 
         Save UPI settings
       </Button>
     </div>
-  )
-}
-
-function PrinterDialog({
-  open,
-  settings,
-  billing,
-  shopName,
-  onBillingSaved,
-  onClose,
-  onChange,
-  onTest,
-}: {
-  open: boolean
-  settings: PrinterSettings
-  billing: BillingSettings | null
-  shopName: string
-  onBillingSaved: (b: BillingSettings) => void
-  onClose: () => void
-  onChange: (s: PrinterSettings) => void
-  onTest: () => void
-}) {
-  const [btName, setBtName] = useState<string | null>(connectedPrinterName())
-  const [connecting, setConnecting] = useState(false)
-
-  async function connect() {
-    setConnecting(true)
-    try {
-      setBtName(await connectBluetoothPrinter())
-      onChange({ ...settings, mode: 'bluetooth' })
-      toast.success('Printer connected')
-    } catch (err) {
-      if (!(err instanceof Error && err.name === 'NotFoundError')) fail(err)
-    } finally {
-      setConnecting(false)
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Receipt printer</DialogTitle>
-          <DialogDescription>Saved on this computer or phone.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ['browser', 'Browser print', 'USB, Wi-Fi or Bluetooth printer added to this computer'],
-                ['bluetooth', 'Bluetooth (direct)', 'BLE thermal printer, straight from Chrome'],
-              ] as const
-            ).map(([m, title, hint]) => (
-              <button key={m} type="button" onClick={() => onChange({ ...settings, mode: m })} className={cn('rounded-xl border p-3 text-left', settings.mode === m ? 'border-primary bg-primary-soft' : 'border-border')}>
-                <span className="block text-caption font-bold">{title}</span>
-                <span className="block text-small text-text-secondary">{hint}</span>
-              </button>
-            ))}
-          </div>
-
-          {settings.mode === 'bluetooth' && (
-            <div className="flex items-center gap-2 rounded-xl bg-surface-muted p-3">
-              <Bluetooth className="size-5 text-info" aria-hidden />
-              <p className="min-w-0 flex-1 text-caption">
-                {!bluetoothSupported()
-                  ? 'This browser can’t reach Bluetooth. Use Chrome, or Browser print.'
-                  : btName
-                    ? `Connected: ${btName}`
-                    : 'Not connected. Turn the printer on and connect.'}
-              </p>
-              {bluetoothSupported() && (
-                <Button size="sm" isLoading={connecting} onClick={() => void connect()}>
-                  {btName ? 'Change' : 'Connect'}
-                </Button>
-              )}
-            </div>
-          )}
-          {settings.mode === 'browser' && (
-            <p className="rounded-xl bg-surface-muted p-3 text-small text-text-secondary">
-              Add the receipt printer to this computer once (Settings → Printers; Wi-Fi printers by their IP). In the print
-              window pick it, set margins to “None”, and tick “Always use” so the next bills print faster.
-              <br />
-              <span className="mt-1.5 block font-semibold text-foreground">
-                No print window every time: set the receipt printer as the computer’s default printer,
-                then on the Chrome shortcut (right-click → Properties → Target) add{' '}
-                <code className="rounded bg-surface px-1">--kiosk-printing</code> at the end and open
-                Listee from that shortcut. Bills then print straight away.
-              </span>
-            </p>
-          )}
-
-          <div className="space-y-1.5">
-            <Label>Paper width</Label>
-            <div className="flex gap-2">
-              {([58, 80] as const).map((w) => (
-                <button key={w} type="button" onClick={() => onChange({ ...settings, paper: w })} className={cn('flex-1 rounded-lg border py-2 text-caption font-bold', settings.paper === w ? 'border-primary bg-primary-soft text-primary' : 'border-border')}>
-                  {w} mm
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="flex items-center justify-between gap-3">
-            <span className="text-caption font-semibold">Print the bill every time an order is saved</span>
-            <Switch checked={settings.autoPrint} onCheckedChange={(v) => onChange({ ...settings, autoPrint: v })} />
-          </label>
-          <label className="flex items-center justify-between gap-3">
-            <span className="text-caption font-semibold">Also print a kitchen ticket (KOT)</span>
-            <Switch checked={settings.kot} onCheckedChange={(v) => onChange({ ...settings, kot: v })} />
-          </label>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-footer">Message at the bottom of the bill</Label>
-            <Input id="pr-footer" value={settings.footer} maxLength={80} onChange={(e) => onChange({ ...settings, footer: e.target.value })} />
-          </div>
-          <UpiSettings billing={billing} shopName={shopName} onSaved={onBillingSaved} />
-        </div>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" leftIcon={<Printer className="size-4" />} onClick={onTest}>
-            Test print
-          </Button>
-          <Button onClick={onClose} leftIcon={<X className="size-4" />}>
-            Done
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 

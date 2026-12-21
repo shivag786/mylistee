@@ -21,6 +21,9 @@ export interface PrinterSettings {
   /** Also print a kitchen ticket. */
   kot: boolean
   footer: string
+  /** The Bluetooth printer last connected on this device: its name and the browser's id for it. */
+  btName?: string | null
+  btId?: string | null
 }
 
 export interface ShopInfo {
@@ -527,11 +530,30 @@ const PRINTER_SERVICES = [
 ]
 
 interface BleWriter {
+  id: string
   name: string
   write: (bytes: Uint8Array) => Promise<void>
 }
 
+// Web Bluetooth types are not in the default DOM lib.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type BtDevice = any
+const bt = () =>
+  (navigator as unknown as {
+    bluetooth: { requestDevice: (o: unknown) => Promise<BtDevice>; getDevices?: () => Promise<BtDevice[]> }
+  }).bluetooth
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 let connected: BleWriter | null = null
+let device: BtDevice | null = null
+const listeners = new Set<() => void>()
+const changed = () => listeners.forEach((fn) => fn())
+
+/** Called whenever the Bluetooth printer connects or drops. Returns the unsubscribe. */
+export function onPrinterChange(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
 
 export function bluetoothSupported(): boolean {
   return typeof navigator !== 'undefined' && 'bluetooth' in navigator
@@ -541,19 +563,26 @@ export function connectedPrinterName(): string | null {
   return connected?.name ?? null
 }
 
-/** Asks the browser to pick a nearby BLE printer and keeps it for this visit. */
-export async function connectBluetoothPrinter(): Promise<string> {
-  // Web Bluetooth types are not in the default DOM lib.
-  const bt = (navigator as unknown as { bluetooth: { requestDevice: (o: unknown) => Promise<any> } }).bluetooth // eslint-disable-line @typescript-eslint/no-explicit-any
-  const device = await bt.requestDevice({ acceptAllDevices: true, optionalServices: PRINTER_SERVICES })
-  const server = await device.gatt.connect()
+/** Opens the printer's link and finds the channel it takes print bytes on. */
+async function attach(dev: BtDevice): Promise<BleWriter> {
+  const server = await dev.gatt.connect()
   for (const uuid of PRINTER_SERVICES) {
     try {
       const service = await server.getPrimaryService(uuid)
       for (const ch of await service.getCharacteristics()) {
         if (ch.properties.write || ch.properties.writeWithoutResponse) {
+          if (device !== dev) {
+            dev.addEventListener('gattserverdisconnected', () => {
+              if (device === dev) {
+                connected = null
+                changed()
+              }
+            })
+          }
+          device = dev
           connected = {
-            name: device.name || 'Bluetooth printer',
+            id: dev.id,
+            name: dev.name || 'Bluetooth printer',
             write: async (bytes) => {
               // Small chunks: most printers take 20–180 bytes per write.
               for (let i = 0; i < bytes.length; i += 100) {
@@ -563,10 +592,8 @@ export async function connectBluetoothPrinter(): Promise<string> {
               }
             },
           }
-          device.addEventListener('gattserverdisconnected', () => {
-            connected = null
-          })
-          return connected.name
+          changed()
+          return connected
         }
       }
     } catch {
@@ -574,13 +601,63 @@ export async function connectBluetoothPrinter(): Promise<string> {
     }
   }
   server.disconnect()
-  throw new Error('This printer did not offer a way to print. Use “Browser print” instead.')
+  throw new Error('This device did not offer a way to print. Pick the printer, or use “Browser print”.')
+}
+
+/**
+ * Asks the browser to show nearby Bluetooth devices by name; the one picked
+ * becomes this device's printer. Returns its name and id, to be saved.
+ */
+export async function connectBluetoothPrinter(): Promise<{ name: string; id: string }> {
+  const dev = await bt().requestDevice({ acceptAllDevices: true, optionalServices: PRINTER_SERVICES })
+  const w = await attach(dev)
+  return { name: w.name, id: w.id }
+}
+
+/**
+ * Connects again to the printer this browser already knows, without the
+ * picker — after a page reload, or when the printer was switched off and on.
+ * Returns false when it cannot (printer off or far, or the browser forgets
+ * devices between visits): then Connect opens the picker again.
+ */
+export async function reconnectBluetoothPrinter(id: string | null | undefined): Promise<boolean> {
+  if (connected) return true
+  if (!bluetoothSupported() || !id) return false
+  try {
+    const known =
+      device?.id === id ? [device] : ((await bt().getDevices?.()) ?? []).filter((d: BtDevice) => d.id === id)
+    if (!known.length) return false
+    await attach(known[0])
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Drops the link to the printer (Forget). */
+export function disconnectBluetoothPrinter(): void {
+  const dev = device
+  device = null
+  connected = null
+  try {
+    dev?.gatt?.disconnect()
+  } catch {
+    // Already gone.
+  }
+  changed()
 }
 
 /** Prints with the device's chosen method. Throws with a message to show. */
 export async function printPages(pages: Line[][], settings: PrinterSettings): Promise<void> {
   if (settings.mode === 'bluetooth') {
-    if (!connected) throw new Error('Connect your Bluetooth printer first (POS → Printer).')
+    if (!connected) await reconnectBluetoothPrinter(settings.btId)
+    if (!connected) {
+      throw new Error(
+        settings.btName
+          ? `Printer “${settings.btName}” is not connected. Turn it on, then Printer → Connect.`
+          : 'Connect your Bluetooth printer first (Printer → Connect).',
+      )
+    }
     await connected.write(escPos(pages, settings.paper))
     return
   }

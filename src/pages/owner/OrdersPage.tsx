@@ -26,6 +26,7 @@ import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner
 import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { loadPrinter } from '@/features/pos/printing'
+import { PrinterButton } from '@/features/pos/PrinterSettings'
 
 const TABS = [
   { value: 'active', label: 'Active' },
@@ -233,7 +234,9 @@ export function OrdersPage() {
             {isLive ? 'Live queue. New orders appear by themselves.' : 'Past orders, page by page.'}
           </p>
         </div>
-        <Button
+        <div className="flex flex-wrap items-center gap-2">
+          <PrinterButton />
+          <Button
           variant="outline"
           size="sm"
           title="Rings for orders customers place from the app, a link or a table QR — not for bills made here at the counter."
@@ -241,7 +244,8 @@ export function OrdersPage() {
           onClick={toggleSound}
         >
           Customer order sound {soundOn ? 'on' : 'off'}
-        </Button>
+          </Button>
+        </div>
       </header>
 
       <OrderAlertsBanner />
