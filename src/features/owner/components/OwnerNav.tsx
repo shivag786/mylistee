@@ -1,7 +1,8 @@
 import { TabBar } from '@/components/navigation/TabBar'
 import { OWNER_MOBILE_NAV, visibleOwnerNav } from '@/features/owner/ownerNav'
 import { useAppConfig } from '@/hooks/useAppConfig'
-import { ownerMenuStateFor } from '@/features/owner/ownerMenuLayout'
+import { layoutForCategory, ownerMenuStateFor } from '@/features/owner/ownerMenuLayout'
+import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 
 /**
  * Bottom navigation for the business-owner app on mobile. On desktop the sidebar
@@ -10,9 +11,11 @@ import { ownerMenuStateFor } from '@/features/owner/ownerMenuLayout'
  */
 export function OwnerNav() {
   const { data: config } = useAppConfig()
+  const { data: business } = useOwnerBusiness()
+  const { layout } = layoutForCategory(config?.ownerMenu, business?.category?.slug)
   // Pages the admin hid or locked (Menu position) leave the bottom bar too.
   const items = visibleOwnerNav(OWNER_MOBILE_NAV, config?.ownerModules)
-    .filter((item) => ownerMenuStateFor(item.to, config?.ownerMenu) === 'show')
+    .filter((item) => ownerMenuStateFor(item.to, layout) === 'show')
     .map(
     ({ to, shortLabel, icon }) => ({ to, label: shortLabel, icon }),
   )

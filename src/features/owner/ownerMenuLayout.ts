@@ -21,8 +21,33 @@ export interface OwnerMenuLayoutGroup {
   items: OwnerMenuLayoutItem[]
 }
 
+/** A menu for shops of some categories (admin → Menu position → category menu). */
+export interface OwnerMenuSet {
+  id: string
+  name: string
+  /** Business category slugs; one category is in one set at most. */
+  categories: string[]
+  groups: OwnerMenuLayoutGroup[]
+}
+
 export interface OwnerMenuLayout {
   groups: OwnerMenuLayoutGroup[]
+  /** Category menus; shops of other categories get `groups`. */
+  sets?: OwnerMenuSet[]
+}
+
+/**
+ * The menu a shop of category `slug` gets: its category menu when the admin
+ * made one, else the menu for every shop. `fromCategory` says which.
+ */
+export function layoutForCategory(
+  layout: OwnerMenuLayout | null | undefined,
+  slug: string | null | undefined,
+): { layout: OwnerMenuLayout | null; fromCategory: boolean } {
+  if (!layout) return { layout: null, fromCategory: false }
+  const set = slug ? layout.sets?.find((s) => s.categories.includes(slug)) : undefined
+  if (set) return { layout: { groups: set.groups }, fromCategory: true }
+  return { layout: { groups: layout.groups ?? [] }, fromCategory: false }
 }
 
 export interface ArrangedNavItem extends OwnerNavItem {
@@ -102,6 +127,8 @@ export function arrangeOwnerNav(nav: OwnerNavItem[], layout: OwnerMenuLayout | n
     .groups.map((g) => ({
       id: g.id,
       title: g.title,
+      // A "More tools" heading starts closed (as in the menu presets).
+      folded: g.id === 'more-tools' || undefined,
       items: g.items.flatMap((i) => {
         const item = byPath.get(i.to)
         if (!item || i.state === 'hide') return []

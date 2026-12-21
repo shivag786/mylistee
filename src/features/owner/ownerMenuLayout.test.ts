@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ROUTES } from '@/constants/routes'
 import { OWNER_NAV } from '@/features/owner/ownerNav'
-import { arrangeOwnerNav, completeOwnerMenu, defaultOwnerMenu, ownerMenuStateFor } from '@/features/owner/ownerMenuLayout'
+import { arrangeOwnerNav, completeOwnerMenu, defaultOwnerMenu, layoutForCategory, ownerMenuStateFor } from '@/features/owner/ownerMenuLayout'
+import { presetLayoutGroups } from '@/features/owner/menuPresets'
 
 describe('owner menu layout', () => {
   it('keeps the built-in sidebar when nothing is saved', () => {
@@ -30,5 +31,22 @@ describe('owner menu layout', () => {
     expect(ownerMenuStateFor(`${ROUTES.owner.khata}/x`, layout)).toBe('lock')
     expect(ownerMenuStateFor(ROUTES.owner.reels, layout)).toBe('hide')
     expect(ownerMenuStateFor(ROUTES.owner.dashboard, layout)).toBe('show')
+  })
+
+  it('gives a shop its category menu, others the menu for all', () => {
+    const all = [{ id: 'home', title: '', items: [{ to: ROUTES.owner.reels, state: 'hide' as const }] }]
+    const food = [{ id: 'home', title: '', items: [{ to: ROUTES.owner.quickOrder, state: 'show' as const }] }]
+    const layout = { groups: all, sets: [{ id: 'f', name: 'Food', categories: ['restaurant', 'hotel'], groups: food }] }
+    expect(layoutForCategory(layout, 'hotel')).toEqual({ layout: { groups: food }, fromCategory: true })
+    expect(layoutForCategory(layout, 'salon')).toEqual({ layout: { groups: all }, fromCategory: false })
+    expect(layoutForCategory(null, 'hotel').layout).toBeNull()
+  })
+
+  it('turns a preset into a full menu with More tools folded', () => {
+    const groups = presetLayoutGroups('bakery')
+    expect(groups[0].items[1].to).toBe(ROUTES.owner.cakes)
+    const arranged = arrangeOwnerNav(OWNER_NAV, { groups })
+    expect(arranged.find((g) => g.id === 'more-tools')?.folded).toBe(true)
+    expect(arranged.flatMap((g) => g.items)).toHaveLength(OWNER_NAV.length)
   })
 })

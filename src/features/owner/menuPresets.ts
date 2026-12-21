@@ -1,14 +1,17 @@
 import { ROUTES } from '@/constants/routes'
-import type { ArrangedNavGroup } from '@/features/owner/ownerMenuLayout'
+import {
+  arrangeOwnerNav,
+  type ArrangedNavGroup,
+  type OwnerMenuLayoutGroup,
+} from '@/features/owner/ownerMenuLayout'
+import { OWNER_NAV } from '@/features/owner/ownerNav'
 
 /**
- * Menu presets: the pages a restaurant, a cafe or a bakery uses every day,
- * in the order they use them. Everything else the shop may see stays one
- * tap away under "More tools". Admin rules (hidden / locked pages) still
- * apply first; a preset only reorders and folds.
+ * Menu templates for the admin's category menus (Menu position → Start from):
+ * the pages a restaurant, a cafe or a bakery uses every day, in that order,
+ * and everything else under "More tools". Vendors do not choose these.
  */
 export type MenuPreset = 'restaurant' | 'cafe' | 'bakery' | 'all'
-export type MenuPresetChoice = 'auto' | MenuPreset
 
 const R = ROUTES.owner
 
@@ -36,56 +39,11 @@ const PRESETS: Record<Exclude<MenuPreset, 'all'>, { title: string; items: string
   ],
 }
 
-export const PRESET_LABELS: Record<MenuPreset, string> = {
-  restaurant: 'Restaurant',
-  cafe: 'Cafe / fast food',
-  bakery: 'Bakery / sweets',
-  all: 'Show every menu',
-}
-
-/** The preset that fits the shop's category; other kinds of shop see every menu. */
-export function presetForCategory(slug: string | null | undefined): MenuPreset {
-  switch (slug) {
-    case 'restaurant':
-    case 'hotel':
-    case 'food-zone':
-      return 'restaurant'
-    case 'cafe':
-    case 'fast-food':
-    case 'tea-stall':
-    case 'juice-shop':
-    case 'paan-shop':
-      return 'cafe'
-    case 'bakery':
-    case 'sweet-shop':
-      return 'bakery'
-    default:
-      return 'all'
-  }
-}
-
-const KEY = 'listee.menuPreset'
-
-export function loadPresetChoice(): MenuPresetChoice {
-  try {
-    const v = localStorage.getItem(KEY)
-    return v === 'restaurant' || v === 'cafe' || v === 'bakery' || v === 'all' ? v : 'auto'
-  } catch {
-    return 'auto'
-  }
-}
-
-export function savePresetChoice(choice: MenuPresetChoice): void {
-  try {
-    if (choice === 'auto') localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, choice)
-  } catch {
-    // Private mode: this visit only.
-  }
-}
-
 /** The sidebar as the preset arranges it, with the rest folded under "More tools". */
-export function applyMenuPreset(groups: ArrangedNavGroup[], preset: MenuPreset): ArrangedNavGroup[] {
+export function applyMenuPreset(
+  groups: ArrangedNavGroup[],
+  preset: MenuPreset,
+): ArrangedNavGroup[] {
   if (preset === 'all') return groups
   const items = groups.flatMap((g) => g.items)
   const byPath = new Map(items.map((i) => [i.to, i]))
@@ -105,4 +63,13 @@ export function applyMenuPreset(groups: ArrangedNavGroup[], preset: MenuPreset):
     ...main.filter((g) => g.items.length > 0),
     ...(rest.length ? [{ id: 'more-tools', title: 'More tools', items: rest, folded: true }] : []),
   ]
+}
+
+/** A preset as an admin menu layout: a starting point for a category menu. */
+export function presetLayoutGroups(preset: Exclude<MenuPreset, 'all'>): OwnerMenuLayoutGroup[] {
+  return applyMenuPreset(arrangeOwnerNav(OWNER_NAV, null), preset).map((g) => ({
+    id: g.id,
+    title: g.title,
+    items: g.items.map((i) => ({ to: i.to, state: 'show' as const })),
+  }))
 }

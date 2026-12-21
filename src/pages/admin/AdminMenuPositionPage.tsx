@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Lock, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Lock, Plus, RotateCcw, Store, Trash2 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/feedback/Spinner'
@@ -13,12 +13,36 @@ import {
   defaultOwnerMenu,
   type OwnerMenuLayout,
   type OwnerMenuLayoutGroup,
+  type OwnerMenuSet,
   type OwnerMenuState,
 } from '@/features/owner/ownerMenuLayout'
+import { presetLayoutGroups } from '@/features/owner/menuPresets'
+import { useCategories } from '@/features/owner/hooks/useOwner'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
 
 const KEY = ['admin', 'owner-menu-layout'] as const
+/** The menu for every shop (no category menu). */
+const ALL = 'all'
+
+const TEMPLATES = [
+  { id: 'default', label: 'Default menu' },
+  { id: 'restaurant', label: 'Restaurant' },
+  { id: 'cafe', label: 'Cafe / fast food' },
+  { id: 'bakery', label: 'Bakery / sweets' },
+] as const
+
+function templateGroups(id: (typeof TEMPLATES)[number]['id']): OwnerMenuLayoutGroup[] {
+  return id === 'default' ? defaultOwnerMenu().groups : presetLayoutGroups(id)
+}
+
+/** The saved layout with every menu completed (all pages placed). */
+function completeDoc(layout: OwnerMenuLayout | null | undefined): Required<OwnerMenuLayout> {
+  return {
+    groups: completeOwnerMenu(layout?.groups?.length ? { groups: layout.groups } : null).groups,
+    sets: (layout?.sets ?? []).map((s) => ({ ...s, groups: completeOwnerMenu({ groups: s.groups }).groups })),
+  }
+}
 const PAGES = new Map(OWNER_NAV.map((i) => [i.to, i]))
 
 const STATES: { value: OwnerMenuState; label: string; icon: typeof Eye; on: string }[] = [
@@ -55,29 +79,61 @@ export function AdminMenuPositionPage() {
     },
   })
 
-  const [menu, setMenu] = useState<OwnerMenuLayout | null>(null)
+  const [doc, setDoc] = useState<Required<OwnerMenuLayout> | null>(null)
+  const [active, setActive] = useState<string>(ALL)
   const [drag, setDrag] = useState<Drag>(null)
   const [over, setOver] = useState<string | null>(null)
+  const { data: categories } = useCategories()
 
-  const saved = useMemo(() => (query.data ? completeOwnerMenu(query.data.layout) : null), [query.data])
+  const saved = useMemo(() => (query.data ? completeDoc(query.data.layout) : null), [query.data])
   useEffect(() => {
-    if (saved) setMenu(saved)
+    if (saved) setDoc(saved)
   }, [saved])
 
-  if (query.isLoading || (!menu && !query.isError)) {
+  if (query.isLoading || (!doc && !query.isError)) {
     return (
       <div className="flex min-h-[50dvh] items-center justify-center">
         <Spinner size={32} label="Loading menu" />
       </div>
     )
   }
-  if (query.isError || !menu) return <ErrorState onRetry={() => void query.refetch()} />
+  if (query.isError || !doc) return <ErrorState onRetry={() => void query.refetch()} />
 
-  const dirty = JSON.stringify(menu) !== JSON.stringify(saved)
-  const groups = menu.groups
+  const dirty = JSON.stringify(doc) !== JSON.stringify(saved)
+  const set: OwnerMenuSet | undefined = doc.sets.find((s) => s.id === active)
+  const groups = set ? set.groups : doc.groups
+  const catName = new Map((categories ?? []).map((c) => [c.slug, c.name]))
+  const setOf = new Map(doc.sets.flatMap((s) => s.categories.map((c) => [c, s] as const)))
 
   function update(next: OwnerMenuLayoutGroup[]) {
-    setMenu({ groups: next })
+    setDoc((d) =>
+      d && (set ? { ...d, sets: d.sets.map((s) => (s.id === set.id ? { ...s, groups: next } : s)) } : { ...d, groups: next }),
+    )
+  }
+
+  function patchSet(patch: Partial<OwnerMenuSet>) {
+    if (!set) return
+    setDoc((d) => d && { ...d, sets: d.sets.map((s) => (s.id === set.id ? { ...s, ...patch } : s)) })
+  }
+
+  function addSet() {
+    let n = doc!.sets.length + 1
+    while (doc!.sets.some((s) => s.id === `cat-${n}`)) n++
+    const id = `cat-${n}`
+    setDoc((d) => d && { ...d, sets: [...d.sets, { id, name: 'New category menu', categories: [], groups: defaultOwnerMenu().groups }] })
+    setActive(id)
+  }
+
+  function removeSet() {
+    if (!set) return
+    setDoc((d) => d && { ...d, sets: d.sets.filter((s) => s.id !== set.id) })
+    setActive(ALL)
+  }
+
+  function toggleCategory(slug: string) {
+    if (!set) return
+    const on = set.categories.includes(slug)
+    patchSet({ categories: on ? set.categories.filter((c) => c !== slug) : [...set.categories, slug] })
   }
 
   function findItem(to: string): [number, number] {
@@ -120,7 +176,7 @@ export function AdminMenuPositionPage() {
     setOver(null)
   }
 
-  function submit(layout: OwnerMenuLayout, done: string) {
+  function submit(layout: Required<OwnerMenuLayout>, done: string) {
     save
       .mutateAsync(layout)
       .then(() => toast.success(done))
@@ -144,6 +200,95 @@ export function AdminMenuPositionPage() {
           {counts.show} shown · {counts.lock} locked · {counts.hide} hidden
         </p>
       </header>
+
+      {/* Which menu is being arranged: every shop, or shops of some categories. */}
+      <Card elevation="soft" padding="md" className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-small font-bold uppercase tracking-wider text-text-muted">Menu for</span>
+          {[{ id: ALL, name: 'All other shops', categories: [] as string[] }, ...doc.sets].map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setActive(s.id)}
+              aria-pressed={active === s.id}
+              className={cn(
+                'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-caption font-semibold',
+                active === s.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-text-secondary hover:bg-surface-muted',
+              )}
+            >
+              <Store className="size-3.5" aria-hidden />
+              {s.name}
+              {s.id !== ALL && <span className="opacity-70">({s.categories.length})</span>}
+            </button>
+          ))}
+          <Button variant="outline" size="sm" leftIcon={<Plus className="size-4" />} onClick={addSet}>
+            Category menu
+          </Button>
+        </div>
+
+        {set ? (
+          <div className="space-y-3 border-t border-border pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={set.name}
+                onChange={(e) => patchSet({ name: e.target.value.slice(0, 40) })}
+                aria-label="Menu name"
+                placeholder="e.g. Restaurants"
+                className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-caption font-semibold text-foreground outline-none focus:border-primary"
+              />
+              <Button variant="ghost" size="sm" leftIcon={<Trash2 className="size-4" />} onClick={removeSet}>
+                Delete this menu
+              </Button>
+            </div>
+            <div>
+              <p className="pb-1.5 text-small text-text-secondary">
+                Shops of these categories get this menu (tick one or many). A category can be in one menu only.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(categories ?? []).map((c) => {
+                  const owner = setOf.get(c.slug)
+                  const mine = set.categories.includes(c.slug)
+                  const elsewhere = !!owner && owner.id !== set.id
+                  return (
+                    <button
+                      key={c.slug}
+                      type="button"
+                      disabled={elsewhere}
+                      onClick={() => toggleCategory(c.slug)}
+                      aria-pressed={mine}
+                      title={elsewhere ? `In “${owner!.name}”` : undefined}
+                      className={cn(
+                        'rounded-full border px-2.5 py-1 text-small font-medium disabled:cursor-not-allowed disabled:opacity-40',
+                        mine ? 'border-primary bg-primary/10 text-primary' : 'border-border text-text-secondary hover:bg-surface-muted',
+                      )}
+                    >
+                      {mine ? '✓ ' : ''}
+                      {c.name}
+                      {elsewhere ? ` · ${owner!.name}` : ''}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-small text-text-secondary">Start from:</span>
+              {TEMPLATES.map((t) => (
+                <Button key={t.id} variant="outline" size="sm" onClick={() => update(templateGroups(t.id))}>
+                  {t.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="border-t border-border pt-3 text-small text-text-secondary">
+            Shops whose category has no category menu get this one.
+            {doc.sets.length > 0 &&
+              ` Category menus: ${doc.sets
+                .map((s) => `${s.name} (${s.categories.map((c) => catName.get(c) ?? c).join(', ') || 'no category yet'})`)
+                .join(' · ')}.`}
+          </p>
+        )}
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="min-w-0 space-y-3">
@@ -344,17 +489,14 @@ export function AdminMenuPositionPage() {
             size="sm"
             leftIcon={<RotateCcw className="size-4" />}
             disabled={save.isPending}
-            onClick={() => {
-              setMenu(defaultOwnerMenu())
-              submit({ groups: [] }, 'Menu reset to the built-in order')
-            }}
+            onClick={() => update(defaultOwnerMenu().groups)}
           >
-            Reset to default
+            Reset this menu
           </Button>
-          <Button variant="outline" size="sm" disabled={!dirty || save.isPending} onClick={() => saved && setMenu(saved)}>
+          <Button variant="outline" size="sm" disabled={!dirty || save.isPending} onClick={() => saved && setDoc(saved)}>
             Undo changes
           </Button>
-          <Button size="sm" isLoading={save.isPending} disabled={!dirty} onClick={() => submit(menu, 'Menu saved. Vendors see it on their next page load.')}>
+          <Button size="sm" isLoading={save.isPending} disabled={!dirty} onClick={() => submit(doc, 'Menu saved. Vendors see it on their next page load.')}>
             Save menu
           </Button>
         </div>

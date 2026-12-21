@@ -2,15 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { ChevronDown, Clock, Lock, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react'
-import {
-  applyMenuPreset,
-  loadPresetChoice,
-  PRESET_LABELS,
-  presetForCategory,
-  savePresetChoice,
-  type MenuPreset,
-  type MenuPresetChoice,
-} from '@/features/owner/menuPresets'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Logo } from '@/components/icons/Logo'
 import { Avatar } from '@/components/ui/avatar'
@@ -23,7 +14,7 @@ import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { OwnerNav } from '@/features/owner/components/OwnerNav'
 import { OrderAlertsWatcher, OrdersPill } from '@/features/owner/components/OrdersPill'
 import { OWNER_NAV, visibleOwnerNav } from '@/features/owner/ownerNav'
-import { arrangeOwnerNav, ownerMenuStateFor, type ArrangedNavGroup } from '@/features/owner/ownerMenuLayout'
+import { arrangeOwnerNav, layoutForCategory, ownerMenuStateFor, type ArrangedNavGroup } from '@/features/owner/ownerMenuLayout'
 import { toast } from '@/utils/toast'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
@@ -57,18 +48,10 @@ export function OwnerLayout() {
   const nav = visibleOwnerNav(OWNER_NAV, config?.ownerModules).filter(
     (item) => item.to !== ROUTES.owner.cakes || business?.customCakes?.available !== false,
   )
-  // Menu position (admin): order, headings, hidden and locked pages.
-  // Menu preset: what a restaurant / cafe / bakery uses daily first, the rest under "More tools".
-  const [presetChoice, setPresetChoice] = useState<MenuPresetChoice>(loadPresetChoice)
-  const autoPreset = presetForCategory(business?.category?.slug)
-  const preset: MenuPreset = presetChoice === 'auto' ? autoPreset : presetChoice
-  const groups = applyMenuPreset(arrangeOwnerNav(nav, config?.ownerMenu), preset)
-  function choosePreset(c: MenuPresetChoice) {
-    setPresetChoice(c)
-    savePresetChoice(c)
-  }
-  const presetProps = { presetChoice, autoPreset, onPreset: choosePreset }
-  const pageState = ownerMenuStateFor(location.pathname, config?.ownerMenu)
+  // Menu position (admin): the menu made for this shop's category, else the one for every shop.
+  const { layout: menuLayout } = layoutForCategory(config?.ownerMenu, business?.category?.slug)
+  const groups = arrangeOwnerNav(nav, menuLayout)
+  const pageState = ownerMenuStateFor(location.pathname, menuLayout)
   // "Listee for Business": a dark sidebar/top bar when the admin set a panel colour.
   const darkPanel = Boolean(config?.theme?.business)
 
@@ -112,7 +95,6 @@ export function OwnerLayout() {
           businessLogo={business?.logoUrl}
           userName={user?.name}
           onSignOut={() => void handleSignOut()}
-          {...presetProps}
         />
       </aside>
 
@@ -157,7 +139,6 @@ export function OwnerLayout() {
             businessLogo={business?.logoUrl}
             userName={user?.name}
             onSignOut={() => void handleSignOut()}
-            {...presetProps}
           />
         </SheetContent>
       </Sheet>
@@ -221,9 +202,6 @@ function OwnerSidebar({
   businessLogo,
   userName,
   onSignOut,
-  presetChoice,
-  autoPreset,
-  onPreset,
 }: {
   darkPanel: boolean
   groups: ArrangedNavGroup[]
@@ -231,9 +209,6 @@ function OwnerSidebar({
   businessLogo?: string | null
   userName?: string
   onSignOut: () => void
-  presetChoice: MenuPresetChoice
-  autoPreset: MenuPreset
-  onPreset: (c: MenuPresetChoice) => void
 }) {
   const location = useLocation()
   const { isLocked } = usePlanAccess()
@@ -322,22 +297,6 @@ function OwnerSidebar({
       </nav>
 
       <div className="border-t border-[inherit] p-3">
-        <label className={cn('flex items-center gap-2 px-3 pb-2 text-small', PANEL_MUTED)}>
-          <span className="shrink-0">Menu for</span>
-          <select
-            value={presetChoice}
-            onChange={(e) => onPreset(e.target.value as MenuPresetChoice)}
-            className="min-w-0 flex-1 rounded-md border border-[inherit] bg-transparent px-1.5 py-1 text-small font-semibold text-[var(--business-fg,var(--foreground))]"
-            aria-label="Which menu to show"
-          >
-            <option value="auto">Auto · {PRESET_LABELS[autoPreset]}</option>
-            {(['restaurant', 'cafe', 'bakery', 'all'] as const).map((p) => (
-              <option key={p} value={p}>
-                {PRESET_LABELS[p]}
-              </option>
-            ))}
-          </select>
-        </label>
         <p className={cn('truncate px-3 pb-2 text-small', PANEL_MUTED)}>{userName}</p>
         <button
           type="button"
