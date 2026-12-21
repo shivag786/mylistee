@@ -1336,6 +1336,16 @@ function TableBoard({
 }) {
   const [typed, setTyped] = useState('')
   const [area, setArea] = useState<string>('all')
+  // How the tables look: each shop picks (saved on this device).
+  const [design, setDesign] = useState<BoardDesign>(loadDesign)
+  function pickDesign(d: BoardDesign) {
+    setDesign(d)
+    try {
+      localStorage.setItem(DESIGN_KEY, d)
+    } catch {
+      // Private mode: this visit only.
+    }
+  }
   const areaName = new Map(areas.map((a) => [a.id, a.name]))
   const areaOf = (t: LiveTable) => (t.areaId && areaName.get(t.areaId)) || 'Other'
   // Areas in the floor plan's order.
@@ -1382,10 +1392,34 @@ function TableBoard({
             </span>
           )}
         </div>
+        <div
+          role="radiogroup"
+          aria-label="Table design"
+          className="inline-flex rounded-xl bg-surface-muted p-1 sm:ml-auto"
+        >
+          {DESIGNS.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              role="radio"
+              aria-checked={design === d.id}
+              onClick={() => pickDesign(d.id)}
+              title={d.hint}
+              className={cn(
+                'rounded-lg px-3 py-1.5 text-caption font-bold transition',
+                design === d.id
+                  ? 'bg-surface text-primary shadow-sm'
+                  : 'text-text-secondary hover:text-foreground',
+              )}
+            >
+              {d.label}
+            </button>
+          ))}
+        </div>
         {/* More tables are added in Settings (Tables & service). */}
         <Link
           to={ROUTES.owner.tables}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-caption font-bold text-text-secondary hover:border-primary hover:text-primary sm:ml-auto"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-caption font-bold text-text-secondary hover:border-primary hover:text-primary"
         >
           <Plus className="size-4" aria-hidden /> Add table
         </Link>
@@ -1429,18 +1463,21 @@ function TableBoard({
           <div className="flex flex-wrap items-start gap-x-3 gap-y-5 sm:gap-x-4">
             {tables
               .filter((t) => areaOf(t) === an)
-              .map((t) => (
-                <TableTree
-                  key={t.id}
-                  t={t}
-                  highlight={match?.id === t.id}
-                  onOpen={() => onOpen(t)}
-                  onOpenBill={(b) => onOpenBill(t, b)}
-                  onNewBill={() => onNewBill(t)}
-                  onBillPrint={(b) => onBillPrint(t, b)}
-                  onCollect={(b) => onCollect(t, b)}
-                />
-              ))}
+              .map((t) => {
+                const Board = design === 'round' ? TableRound : TableTree
+                return (
+                  <Board
+                    key={t.id}
+                    t={t}
+                    highlight={match?.id === t.id}
+                    onOpen={() => onOpen(t)}
+                    onOpenBill={(b) => onOpenBill(t, b)}
+                    onNewBill={() => onNewBill(t)}
+                    onBillPrint={(b) => onBillPrint(t, b)}
+                    onCollect={(b) => onCollect(t, b)}
+                  />
+                )
+              })}
           </div>
         </div>
       ))}
@@ -1615,6 +1652,145 @@ function TableTree({
               </span>
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+type BoardDesign = 'tree' | 'round'
+const DESIGN_KEY = 'listee.quickOrder.design'
+const DESIGNS: { id: BoardDesign; label: string; hint: string }[] = [
+  { id: 'tree', label: 'Design 1', hint: 'Table on top, parties joined below by lines' },
+  { id: 'round', label: 'Design 2', hint: 'Table card with a big round circle for each party' },
+]
+function loadDesign(): BoardDesign {
+  try {
+    return localStorage.getItem(DESIGN_KEY) === 'round' ? 'round' : 'tree'
+  } catch {
+    return 'tree'
+  }
+}
+
+const CIRCLE: Record<TableStage, string> = {
+  kot: 'border-amber-400 bg-amber-50 text-amber-950',
+  running: 'border-sky-400 bg-sky-50 text-sky-950',
+  printed: 'border-emerald-500 bg-emerald-50 text-emerald-950',
+}
+
+/**
+ * Design 2: a table card, and inside it a big round circle for each party
+ * (A, B…) — easy to tell apart and to tap — and a dashed + for one more.
+ * Free, booked and joined tables look the same as in Design 1.
+ */
+function TableRound(props: {
+  t: LiveTable
+  highlight: boolean
+  onOpen: () => void
+  onOpenBill: (b: TableBill) => void
+  onNewBill: () => void
+  onBillPrint: (b: TableBill) => void
+  onCollect: (b: TableBill) => void
+}) {
+  const { t, highlight, onOpen, onOpenBill, onNewBill, onBillPrint, onCollect } = props
+  const bills = t.live.bills ?? []
+  const now = useNow(bills.length > 0, 30_000)
+  if (bills.length === 0) return <TableTree {...props} />
+  const look = lookOf(t)
+  const total = bills.reduce((n, b) => n + b.amount, 0)
+
+  return (
+    <div
+      className={cn(
+        'max-w-full overflow-x-auto rounded-2xl border-2 bg-surface p-2.5 shadow-soft sm:p-3',
+        LOOK[look].box.split(' ').filter((c) => c.startsWith('border-'))[0],
+        highlight && 'ring-4 ring-primary/40',
+      )}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="mb-2.5 flex w-full items-baseline justify-between gap-3 rounded-lg px-1 text-left"
+        title={`Table ${t.label}`}
+      >
+        <span className="flex items-center gap-2">
+          <span className={cn('size-2.5 rounded-full', LOOK[look].dot)} aria-hidden />
+          <span className="text-xl font-black leading-none">{t.label}</span>
+        </span>
+        <span className="text-body font-extrabold tabular-nums">{money(total)}</span>
+      </button>
+      <div className="flex w-max gap-2.5 sm:gap-3">
+        {bills.map((b) => {
+          const stage = b.printed ? 'printed' : (b.stage ?? 'running')
+          return (
+            <div key={b.id} className="flex w-24 flex-col items-center gap-1.5 sm:w-28">
+              <button
+                type="button"
+                onClick={() => onOpenBill(b)}
+                title={`Open ${t.label}-${b.bill ?? ''}`}
+                className={cn(
+                  'flex size-24 flex-col items-center justify-center rounded-full border-4 px-2 text-center shadow-sm transition hover:scale-[1.03] sm:size-28',
+                  CIRCLE[stage],
+                )}
+              >
+                <span className="text-2xl font-black leading-none">{b.bill ?? '•'}</span>
+                <span className="mt-0.5 text-caption font-extrabold tabular-nums">
+                  {money(b.amount)}
+                </span>
+                <span className="w-full truncate text-[11px] font-semibold opacity-80">
+                  {b.name || 'Guest'}
+                </span>
+                <span className="text-[10px] font-bold uppercase opacity-70">
+                  {stage === 'printed' ? '✓ Printed' : NODE_NOTE[stage]}
+                </span>
+              </button>
+              <span className="flex max-w-full flex-wrap justify-center gap-1 text-[10px] font-bold">
+                {b.since && (
+                  <span className="rounded bg-surface-muted px-1 text-text-secondary">
+                    {sinceShort(b.since, now)}
+                  </span>
+                )}
+                {b.tag && (
+                  <span className="max-w-full truncate rounded bg-surface-muted px-1 text-text-secondary">
+                    {b.tag}
+                  </span>
+                )}
+                {!!b.joined?.length && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-primary/10 px-1 text-primary">
+                    <Link2 className="size-3" aria-hidden /> {b.joined.join('+')}
+                  </span>
+                )}
+              </span>
+              {stage === 'printed' ? (
+                <button
+                  type="button"
+                  onClick={() => onCollect(b)}
+                  className="w-full rounded-lg bg-emerald-600 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-700"
+                >
+                  ₹ Collect
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onBillPrint(b)}
+                  className="flex w-full items-center justify-center gap-1 rounded-lg border border-border bg-surface py-1 text-[11px] font-bold hover:border-primary hover:text-primary"
+                >
+                  <Printer className="size-3" aria-hidden /> Final bill
+                </button>
+              )}
+            </div>
+          )
+        })}
+        <div className="flex w-24 flex-col items-center sm:w-28">
+          <button
+            type="button"
+            onClick={onNewBill}
+            title={`New party on ${t.label} (${t.label}-${t.live.nextBill ?? 'B'})`}
+            className="flex size-24 flex-col items-center justify-center rounded-full border-4 border-dashed border-slate-300 bg-surface text-text-secondary transition hover:border-primary hover:text-primary sm:size-28"
+          >
+            <Plus className="size-7" aria-hidden />
+            <span className="text-caption font-extrabold">{t.live.nextBill ?? 'B'}</span>
+          </button>
         </div>
       </div>
     </div>
