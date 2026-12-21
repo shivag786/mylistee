@@ -13,6 +13,7 @@ import { apiClient } from '@/services/apiClient'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { toast } from '@/utils/toast'
+import { ReadyReports } from '@/features/owner/components/ReadyReports'
 import { cn } from '@/utils/cn'
 
 type Kind = 'all' | 'sales' | 'cash' | 'cash_in' | 'cash_out' | 'khata' | 'cancelled'
@@ -437,6 +438,8 @@ export function ReportsPage({ hidden = false }: { hidden?: boolean } = {}) {
       </div>
 
       </>)}
+
+      {h.full && !hidden && <ReadyReports from={h.from} to={h.to} />}
 
       {view === 'transactions' || hidden ? (
         <Transactions

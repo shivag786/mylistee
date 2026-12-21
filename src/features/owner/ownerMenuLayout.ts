@@ -33,6 +33,8 @@ export interface ArrangedNavGroup {
   id: string
   title: string
   items: ArrangedNavItem[]
+  /** Shown closed until tapped ("More tools" under a menu preset). */
+  folded?: boolean
 }
 
 /** The dashboard is the landing page: it can be moved, never hidden or locked. */

@@ -316,6 +316,8 @@ export interface OfferFormValues {
   startsAt: string
   endsAt: string
   totalQuantity?: string
+  /** How often the spinner lands on it (1 rarely · 3 sometimes · 6 often). */
+  weight?: number
   image?: File | null
 }
 

@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
-import { Clock, Lock, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react'
+import { ChevronDown, Clock, Lock, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react'
+import {
+  applyMenuPreset,
+  loadPresetChoice,
+  PRESET_LABELS,
+  presetForCategory,
+  savePresetChoice,
+  type MenuPreset,
+  type MenuPresetChoice,
+} from '@/features/owner/menuPresets'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Logo } from '@/components/icons/Logo'
 import { Avatar } from '@/components/ui/avatar'
@@ -49,7 +58,16 @@ export function OwnerLayout() {
     (item) => item.to !== ROUTES.owner.cakes || business?.customCakes?.available !== false,
   )
   // Menu position (admin): order, headings, hidden and locked pages.
-  const groups = arrangeOwnerNav(nav, config?.ownerMenu)
+  // Menu preset: what a restaurant / cafe / bakery uses daily first, the rest under "More tools".
+  const [presetChoice, setPresetChoice] = useState<MenuPresetChoice>(loadPresetChoice)
+  const autoPreset = presetForCategory(business?.category?.slug)
+  const preset: MenuPreset = presetChoice === 'auto' ? autoPreset : presetChoice
+  const groups = applyMenuPreset(arrangeOwnerNav(nav, config?.ownerMenu), preset)
+  function choosePreset(c: MenuPresetChoice) {
+    setPresetChoice(c)
+    savePresetChoice(c)
+  }
+  const presetProps = { presetChoice, autoPreset, onPreset: choosePreset }
   const pageState = ownerMenuStateFor(location.pathname, config?.ownerMenu)
   // "Listee for Business": a dark sidebar/top bar when the admin set a panel colour.
   const darkPanel = Boolean(config?.theme?.business)
@@ -94,6 +112,7 @@ export function OwnerLayout() {
           businessLogo={business?.logoUrl}
           userName={user?.name}
           onSignOut={() => void handleSignOut()}
+          {...presetProps}
         />
       </aside>
 
@@ -138,6 +157,7 @@ export function OwnerLayout() {
             businessLogo={business?.logoUrl}
             userName={user?.name}
             onSignOut={() => void handleSignOut()}
+            {...presetProps}
           />
         </SheetContent>
       </Sheet>
@@ -201,6 +221,9 @@ function OwnerSidebar({
   businessLogo,
   userName,
   onSignOut,
+  presetChoice,
+  autoPreset,
+  onPreset,
 }: {
   darkPanel: boolean
   groups: ArrangedNavGroup[]
@@ -208,9 +231,13 @@ function OwnerSidebar({
   businessLogo?: string | null
   userName?: string
   onSignOut: () => void
+  presetChoice: MenuPresetChoice
+  autoPreset: MenuPreset
+  onPreset: (c: MenuPresetChoice) => void
 }) {
   const location = useLocation()
   const { isLocked } = usePlanAccess()
+  const [moreOpen, setMoreOpen] = useState(false)
 
   return (
     <div className="flex h-full flex-col">
@@ -229,11 +256,28 @@ function OwnerSidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto p-3" aria-label="Business">
-        {groups.map(({ id, title, items }) => (
+        {groups.map(({ id, title, items, folded }) => {
+          // "More tools" opens on tap, or by itself when the page you are on is inside it.
+          const inside = items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`))
+          const open = !folded || moreOpen || inside
+          return (
           <div key={id} className="mb-2">
-            {title && (
+            {folded ? (
+              <button
+                type="button"
+                onClick={() => setMoreOpen((o) => !o)}
+                aria-expanded={open}
+                className={cn('mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-wider', PANEL_MUTED, PANEL_HOVER)}
+              >
+                <span className="flex-1 text-left">
+                  {title} ({items.length})
+                </span>
+                <ChevronDown className={cn('size-4 transition', open && 'rotate-180')} aria-hidden />
+              </button>
+            ) : title ? (
               <p className={cn('px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wider', PANEL_MUTED)}>{title}</p>
-            )}
+            ) : null}
+            {open && (
             <div className="space-y-0.5">
         {items.map(({ to, label, icon: Icon, module, locked }) => {
           const active = location.pathname === to || location.pathname.startsWith(`${to}/`)
@@ -271,11 +315,29 @@ function OwnerSidebar({
           )
         })}
             </div>
+            )}
           </div>
-        ))}
+          )
+        })}
       </nav>
 
       <div className="border-t border-[inherit] p-3">
+        <label className={cn('flex items-center gap-2 px-3 pb-2 text-small', PANEL_MUTED)}>
+          <span className="shrink-0">Menu for</span>
+          <select
+            value={presetChoice}
+            onChange={(e) => onPreset(e.target.value as MenuPresetChoice)}
+            className="min-w-0 flex-1 rounded-md border border-[inherit] bg-transparent px-1.5 py-1 text-small font-semibold text-[var(--business-fg,var(--foreground))]"
+            aria-label="Which menu to show"
+          >
+            <option value="auto">Auto · {PRESET_LABELS[autoPreset]}</option>
+            {(['restaurant', 'cafe', 'bakery', 'all'] as const).map((p) => (
+              <option key={p} value={p}>
+                {PRESET_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </label>
         <p className={cn('truncate px-3 pb-2 text-small', PANEL_MUTED)}>{userName}</p>
         <button
           type="button"
