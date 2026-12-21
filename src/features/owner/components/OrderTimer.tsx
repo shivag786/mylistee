@@ -80,19 +80,19 @@ export function AcceptWithTimer({
       )}
       <div className="flex gap-2">
         <Button
-          size="md"
+          size="sm"
           variant="success"
           className="flex-[2] font-extrabold"
-          leftIcon={<Check className="size-5" />}
+          leftIcon={<Check className="size-4" />}
           onClick={() => onAccept(minutes)}
           disabled={busy}
         >
           {showMinutes ? `Accept · ${minutes} min` : 'Accept'}
         </Button>
         <Button
-          size="md"
+          size="sm"
           variant="outline"
-          className="flex-1 border-destructive/40 text-destructive"
+          className="flex-1 border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
           leftIcon={<X className="size-4" />}
           onClick={onReject}
           disabled={busy}

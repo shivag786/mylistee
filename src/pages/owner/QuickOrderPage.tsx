@@ -14,7 +14,6 @@ import {
   Banknote,
   ChefHat,
   ChevronDown,
-  Keyboard,
   Link2,
   Minus,
   Plus,
@@ -25,6 +24,7 @@ import {
   Ticket,
   Trash2,
   User,
+  XCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -53,6 +53,7 @@ import { score, splitQty } from '@/features/pos/menuSearch'
 import { loadPrinter } from '@/features/pos/printing'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { FinalBillButton, FinalBillDialog } from '@/features/owner/components/FinalBillButton'
+import { CancelOrderDialog } from '@/features/owner/components/CancelOrderDialog'
 import { apiClient } from '@/services/apiClient'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
@@ -284,6 +285,8 @@ export function QuickOrderPage() {
     variant?: string
   } | null>(null)
   const [collecting, setCollecting] = useState<Order | null>(null)
+  // A running bill being cancelled (with a reason).
+  const [cancelling, setCancelling] = useState<Order | null>(null)
   // The final bill opened from a table's 🖨 on the board.
   const [billFor, setBillFor] = useState<Order | null>(null)
   // The shop's own label for a new party at the table ("Seat 2"), optional.
@@ -777,8 +780,8 @@ export function QuickOrderPage() {
                 newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null}
               />
             </div>
-            <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-soft lg:max-h-[64%] lg:shrink-0">
-              <div className="scroll-grab space-y-3 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-soft lg:max-h-[46%] lg:shrink-0">
+              <div className="scroll-grab space-y-2 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                 {/* Coupons: closed by default, never applied on their own. */}
                 {!addingToRunning && coupons.length > 0 && (
                   <div className="rounded-xl border border-border">
@@ -839,12 +842,7 @@ export function QuickOrderPage() {
 
                 {/* Discount: pickup here; dine-in at the end, in Final bill. */}
                 {!addingToRunning &&
-                  (isDineIn ? (
-                    <p className="rounded-xl bg-surface-muted px-3 py-2 text-small text-text-secondary">
-                      Discount for a table is given at the end, in{' '}
-                      <span className="font-bold text-foreground">Final bill</span>.
-                    </p>
-                  ) : (
+                  (isDineIn ? null : (
                     <div className="space-y-1.5">
                       <p className="text-caption font-bold">
                         Discount <span className="font-normal text-text-muted">(optional)</span>
@@ -908,7 +906,8 @@ export function QuickOrderPage() {
                     </div>
                   ))}
 
-                <div className="space-y-0.5 border-t border-border pt-2 text-caption">
+                {(!!quote?.billDiscount || !!quote?.couponDiscount || discAmount > 0 || !!quote?.deliveryFee) && (
+                <div className="space-y-0.5 rounded-lg bg-surface-muted/60 px-2.5 py-1.5 text-small">
                   <Row label="Items" value={money(subtotal)} />
                   {!!quote?.billDiscount && (
                     <Row label="Shop offer" value={`− ${money(quote.billDiscount)}`} green />
@@ -930,16 +929,11 @@ export function QuickOrderPage() {
                   {!!quote?.deliveryFee && (
                     <Row label="Delivery" value={money(quote.deliveryFee)} />
                   )}
-                  <div className="flex items-baseline justify-between pt-1.5 text-foreground">
-                    <span className="text-body font-bold">
-                      {addingToRunning ? 'Adding' : 'Total'}
-                    </span>
-                    <span className="text-title font-extrabold">{money(total)}</span>
-                  </div>
                 </div>
+                )}
 
                 {/* Customer: mobile (n/10) → name. Both optional. */}
-                <section className="grid grid-cols-2 gap-2.5 rounded-xl bg-surface-muted/60 p-3">
+                <section className="grid grid-cols-2 gap-2 rounded-xl bg-surface-muted/60 p-2">
                   <div className="space-y-1.5">
                     <label
                       htmlFor="qo-phone"
@@ -970,7 +964,7 @@ export function QuickOrderPage() {
                       value={phone}
                       placeholder="Optional"
                       className={cn(
-                        'h-10 text-body font-semibold tracking-wider',
+                        'h-9 text-body font-semibold tracking-wider',
                         phone.length === 10 && !mobileOk(phone) && 'border-destructive',
                       )}
                       aria-invalid={phone.length > 0 && !mobileOk(phone)}
@@ -986,20 +980,20 @@ export function QuickOrderPage() {
                         }
                       }}
                     />
-                    <p
-                      className={cn(
-                        'text-small',
-                        phone.length === 10 && !mobileOk(phone)
-                          ? 'text-destructive'
-                          : 'text-text-muted',
-                      )}
-                    >
-                      {phone.length === 10 && !mobileOk(phone)
-                        ? 'An Indian mobile starts with 6, 7, 8 or 9.'
-                        : quote?.customer
-                          ? `✓ Listee customer · ${quote.customer.name}`
-                          : 'Tab or Enter → name'}
-                    </p>
+                    {((phone.length === 10 && !mobileOk(phone)) || quote?.customer) && (
+                      <p
+                        className={cn(
+                          'text-small',
+                          phone.length === 10 && !mobileOk(phone)
+                            ? 'text-destructive'
+                            : 'text-emerald-700',
+                        )}
+                      >
+                        {phone.length === 10 && !mobileOk(phone)
+                          ? 'An Indian mobile starts with 6, 7, 8 or 9.'
+                          : `✓ Listee customer · ${quote?.customer?.name}`}
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-1.5">
                     <label
@@ -1014,7 +1008,7 @@ export function QuickOrderPage() {
                       value={name}
                       maxLength={80}
                       placeholder="Optional"
-                      className="h-10 text-body"
+                      className="h-9 text-body"
                       onChange={(e) => setName(e.target.value)}
                       onKeyDown={(e) => {
                         if (
@@ -1039,7 +1033,7 @@ export function QuickOrderPage() {
                         />
                       )}
                       <Input
-                        className="col-span-2"
+                        className="col-span-2 h-9"
                         value={note}
                         maxLength={300}
                         placeholder="Note for the kitchen (optional)"
@@ -1051,7 +1045,7 @@ export function QuickOrderPage() {
               </div>
 
               {/* Always in sight: the total and the send buttons. */}
-              <div ref={actionsRef} className="space-y-2 border-t border-border bg-surface p-3">
+              <div ref={actionsRef} className="space-y-2 border-t border-border bg-surface px-3 py-2.5">
                 <div className="flex items-baseline justify-between">
                   <span className="text-caption font-bold text-text-secondary">
                     {count} {count === 1 ? 'item' : 'items'}
@@ -1061,38 +1055,51 @@ export function QuickOrderPage() {
                         ? ` · ${SERVICE_LABELS[mode] ?? mode}`
                         : ''}
                   </span>
-                  <span className="text-title font-extrabold tabular-nums">{money(total)}</span>
+                  <span className="text-xl font-extrabold tabular-nums">{money(total)}</span>
                 </div>
                 {isDineIn || addingToRunning ? (
                   <div className="space-y-2">
                     <Button
                       ref={saveRef}
-                      className="h-12 w-full text-body"
+                      size="sm"
+                      className="h-10 w-full bg-orange-500 text-white hover:bg-orange-600"
                       disabled={!cart.length}
                       isLoading={saving}
                       onClick={() => void save(null)}
-                      leftIcon={<ChefHat className="size-5" />}
+                      leftIcon={<ChefHat className="size-4" />}
                     >
                       {addingToRunning
                         ? `Add to ${target?.name ?? 'bill'} · KOT`
                         : 'KOT · send to kitchen'}{' '}
                       <Kbd>F9</Kbd>
                     </Button>
-                    {runningOrder &&
-                      (runningOrder.billPrintedAt ? (
-                        <div className="grid grid-cols-[1fr_auto] gap-2">
+                    {runningOrder && (
+                      <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                        {runningOrder.billPrintedAt ? (
                           <Button
                             variant="success"
-                            className="h-11 font-extrabold"
+                            size="sm"
+                            className="h-9 font-extrabold"
                             onClick={() => setCollecting(runningOrder)}
                           >
                             ₹ Collect {money(runningOrder.amountDue ?? runningOrder.total)}
                           </Button>
-                          <FinalBillButton order={runningOrder} size="md" />
-                        </div>
-                      ) : (
-                        <FinalBillButton order={runningOrder} size="md" className="w-full" />
-                      ))}
+                        ) : null}
+                        <FinalBillButton
+                          order={runningOrder}
+                          className={cn('h-9', !runningOrder.billPrintedAt && 'col-span-2')}
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-9 border-red-200 bg-red-50 px-2.5 text-red-600 hover:bg-red-100"
+                          onClick={() => setCancelling(runningOrder)}
+                          leftIcon={<XCircle className="size-4" />}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    )}
                     {runningOrder?.billPrintedAt && (
                       <p className="text-center text-small font-bold text-emerald-700">
                         ✓ Bill printed — print again only if needed
@@ -1104,49 +1111,63 @@ export function QuickOrderPage() {
                     <div className="grid grid-cols-2 gap-2">
                       <Button
                         ref={saveRef}
-                        className="h-12"
+                        size="sm"
+                        className="h-10 bg-emerald-600 text-white hover:bg-emerald-700"
                         disabled={!cart.length}
                         isLoading={saving}
                         onClick={() => void save('cod')}
-                        leftIcon={<Banknote className="size-5" />}
+                        leftIcon={<Banknote className="size-4" />}
                       >
                         Cash <Kbd>F9</Kbd>
                       </Button>
                       <Button
-                        className="h-12"
+                        size="sm"
+                        className="h-10 bg-violet-600 text-white hover:bg-violet-700"
                         disabled={!cart.length}
                         isLoading={saving}
                         onClick={() => void save('upi')}
-                        leftIcon={<Smartphone className="size-5" />}
+                        leftIcon={<Smartphone className="size-4" />}
                       >
                         UPI <Kbd>F10</Kbd>
                       </Button>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-9 border-sky-200 bg-sky-50 px-2 text-sky-700 hover:bg-sky-100"
                         disabled={!cart.length || saving}
                         onClick={() => setPayOpen(true)}
                         leftIcon={<Split className="size-4" />}
                       >
-                        Card / split <Kbd muted>F8</Kbd>
+                        Card / split
                       </Button>
                       <Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
+                        className="h-9 border-amber-200 bg-amber-50 px-2 text-amber-700 hover:bg-amber-100"
                         disabled={!cart.length || saving}
                         onClick={() => void save(null)}
                       >
-                        Pay later <Kbd muted>F7</Kbd>
+                        Pay later
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 border-red-200 bg-red-50 px-2 text-red-600 hover:bg-red-100"
+                        disabled={!cart.length || saving}
+                        onClick={() => {
+                          resetBill()
+                          toast.info('Order cancelled')
+                        }}
+                        leftIcon={<XCircle className="size-4" />}
+                      >
+                        Cancel
                       </Button>
                     </div>
                   </div>
                 )}
               </div>
-            </div>
-            <div className="hidden shrink-0 lg:block">
-              <KeysHint dineIn={isDineIn || addingToRunning} />
             </div>
           </aside>
 
@@ -1194,6 +1215,10 @@ export function QuickOrderPage() {
           onCollect={(o) => {
             setChoosing(null)
             setCollecting(o)
+          }}
+          onCancel={(o) => {
+            setChoosing(null)
+            setCancelling(o)
           }}
         />
       )}
@@ -1255,6 +1280,29 @@ export function QuickOrderPage() {
           )
         }}
       />
+      {cancelling && (
+        <CancelOrderDialog
+          order={cancelling}
+          open
+          busy={setStatus.isPending}
+          onClose={() => setCancelling(null)}
+          onConfirm={(reason) => {
+            const o = cancelling
+            setStatus.mutate(
+              { id: o.id, status: 'cancelled', reason },
+              {
+                onSuccess: () => {
+                  toast.success(`${o.tableLabel ? `Table ${o.tableLabel}` : `#${o.token}`} cancelled`)
+                  setCancelling(null)
+                  if (target?.addTo?.id === o.id) resetBill()
+                  void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+                },
+                onError: fail,
+              },
+            )
+          }}
+        />
+      )}
       <OptionsDialog
         product={picking?.product ?? null}
         quantity={picking?.quantity}
@@ -2023,6 +2071,7 @@ function BusyTableChoice({
   onAddTo,
   onNew,
   onCollect,
+  onCancel,
 }: {
   table: LiveTable
   orders: Order[]
@@ -2030,6 +2079,7 @@ function BusyTableChoice({
   onAddTo: (b: TableBill) => void
   onNew: () => void
   onCollect: (o: Order) => void
+  onCancel: (o: Order) => void
 }) {
   const bills = table.live.bills ?? []
   const next = `${table.label}-${table.live.nextBill ?? 'B'}`
@@ -2108,6 +2158,17 @@ function BusyTableChoice({
                   ) : (
                     <FinalBillButton order={o} />
                   ))}
+                {o && (
+                  <button
+                    type="button"
+                    onClick={() => onCancel(o)}
+                    title="Cancel this bill"
+                    aria-label={`Cancel ${label}`}
+                    className="grid size-8 place-items-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                  >
+                    <XCircle className="size-4" />
+                  </button>
+                )}
               </div>
             )
           })}
@@ -2741,35 +2802,3 @@ function Kbd({ children, muted }: { children: ReactNode; muted?: boolean }) {
   )
 }
 
-function KeysHint({ dineIn }: { dineIn: boolean }) {
-  const keys: [string, string][] = [
-    ['F2', 'Dish box'],
-    ['F4', 'Mobile'],
-    ['F6', 'Dine-in / pickup'],
-    ['F9', dineIn ? 'Send to kitchen' : 'Cash'],
-    ...(!dineIn
-      ? ([
-          ['F10', 'UPI'],
-          ['F8', 'Card / split'],
-          ['F7', 'Pay later'],
-        ] as [string, string][])
-      : []),
-  ]
-  return (
-    <div className="hidden rounded-2xl bg-surface-muted/70 p-3 lg:block">
-      <p className="mb-1.5 flex items-center gap-1.5 text-small font-bold text-text-secondary">
-        <Keyboard className="size-3.5" aria-hidden /> Keys
-      </p>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-small">
-        {keys.map(([k, what]) => (
-          <span key={k} className="flex items-center gap-1.5 text-text-secondary">
-            <kbd className="rounded bg-surface px-1.5 py-px font-sans text-[0.65rem] font-bold text-foreground shadow-sm">
-              {k}
-            </kbd>
-            {what}
-          </span>
-        ))}
-      </div>
-    </div>
-  )
-}

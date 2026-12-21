@@ -283,6 +283,14 @@ export function ReportsPage({ hidden = false }: { hidden?: boolean } = {}) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!hidden && (
+            <Link
+              to={ROUTES.owner.cash}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-caption font-semibold text-text-secondary hover:bg-surface-muted"
+            >
+              <Wallet className="size-4" aria-hidden /> Cash in / out
+            </Link>
+          )}
           {h.full && !hidden && (
             <Link
               to={ROUTES.owner.hiddenTransactions}

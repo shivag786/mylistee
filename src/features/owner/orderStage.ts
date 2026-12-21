@@ -17,11 +17,21 @@ export interface Stage {
 export function orderStage(order: Order): Stage {
   if (order.status === 'cancelled') return { label: 'Cancelled', tone: 'cancelled', icon: CircleX }
   if (order.status === 'placed') return { label: 'New · accept', tone: 'new', icon: BellRing }
+  // Paid and closed: a table bill closes its ticket on payment, and a paid
+  // walk-in still cooking hours later is history, not a live order.
+  if (order.status === 'completed' && (order.kitchenStatus === 'ready' || !order.kitchenStatus || paidLongAgo(order)))
+    return { label: 'Paid', tone: 'paid', icon: CircleCheckBig }
   if (order.kitchenStatus === 'queued') return { label: 'In kitchen', tone: 'kitchen', icon: ChefHat }
   if (order.kitchenStatus === 'preparing') return { label: 'Cooking', tone: 'cooking', icon: Flame }
   if (order.status === 'paid' || order.status === 'completed') return { label: 'Paid', tone: 'paid', icon: CircleCheckBig }
   if (order.kitchenStatus === 'ready') return { label: 'Ready', tone: 'ready', icon: HandPlatter }
   return { label: 'Serving', tone: 'serving', icon: Clock3 }
+}
+
+/** Paid more than 12 hours ago (the kitchen screen's own limit). */
+function paidLongAgo(order: Order, now = Date.now()): boolean {
+  const at = order.paidAt ?? order.completedAt
+  return Boolean(at) && now - new Date(at!).getTime() > 12 * 3_600_000
 }
 
 /** Still to pay: an accepted bill nobody has settled. */

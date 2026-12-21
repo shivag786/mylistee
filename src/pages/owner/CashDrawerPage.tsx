@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownLeft, ArrowUpRight, Lock, ReceiptText, Trash2, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, FileBarChart, Lock, ReceiptText, Trash2, Wallet } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -129,6 +129,12 @@ export function CashDrawerPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            to={ROUTES.owner.reports}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-caption font-semibold text-text-secondary hover:bg-surface-muted"
+          >
+            <FileBarChart className="size-4" aria-hidden /> Reports & history
+          </Link>
           {!past && (
             <>
               <Button variant="outline" size="sm" leftIcon={<ArrowDownLeft className="size-4" />} onClick={() => setEntry('in')} disabled={Boolean(closed)}>

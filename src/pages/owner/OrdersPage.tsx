@@ -9,6 +9,7 @@ import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { OrderCard } from '@/features/owner/components/OrderCard'
+import { OrderListHeader, OrderListRow } from '@/features/owner/components/OrderListRow'
 import { useOwnerOrders, useOrderStatus } from '@/features/owner/hooks/useOrders'
 import { ownerOrderService, type OrderFilters } from '@/features/owner/services/orderService'
 import { useOrderSound, setOrderSound } from '@/features/owner/orderSound'
@@ -377,8 +378,24 @@ export function OrdersPage() {
                 : 'Pick another date above to look further back.'
           }
         />
+      ) : !isLive ? (
+        // Past orders: one line each, tap for the full order.
+        <div className={cn('overflow-hidden rounded-2xl border border-border bg-surface', history.isPlaceholderData && 'opacity-60')}>
+          <OrderListHeader />
+          {shown.map((order) => (
+            <OrderListRow
+              key={order.id}
+              order={order}
+              onAction={handleAction}
+              busy={status.isPending}
+              prepDefault={prepDefault}
+              lateRing={lateRing}
+              shopTimer={shopTimer}
+            />
+          ))}
+        </div>
       ) : (
-        <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3', history.isPlaceholderData && 'opacity-60')}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-3">
           {shown.map((order) => (
             <OrderCard
               key={order.id}

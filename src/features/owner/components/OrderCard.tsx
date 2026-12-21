@@ -18,6 +18,7 @@ import {
   Wallet,
   MoreHorizontal,
   Clock,
+  ChevronDown,
 } from 'lucide-react'
 import { EditOrderDialog } from './EditOrderDialog'
 import { CancelOrderDialog } from './CancelOrderDialog'
@@ -25,7 +26,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { MergeBillDialog, SplitBillDialog } from './MergeSplitDialogs'
@@ -33,14 +33,13 @@ import { PaymentDialog } from '@/features/pos/PaymentDialog'
 import { directionsUrl } from '@/features/orders/delivery/addressLookup'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import {
   type Order,
   type OrderStatusKey,
   type PaymentInput,
   type PaymentMethodKey,
 } from '../orderTypes'
-import { SERVICE_META, SERVICE_TONE } from '@/features/orders/serviceTypes'
+import { SERVICE_META } from '@/features/orders/serviceTypes'
 import { PaymentBreakdown } from '@/features/orders/PaymentBreakdown'
 import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
@@ -49,7 +48,6 @@ import { FinalBillButton } from './FinalBillButton'
 import { AcceptWithTimer, AddedItems, TimerPanel } from './OrderTimer'
 import {
   STAGE_CLASS,
-  UNPAID_STAGE,
   isUnpaid,
   orderStage,
   since,
@@ -77,10 +75,24 @@ interface OrderCardProps {
   lateRing?: boolean
   /** Show the making-time timer (Settings → Tables & service). Off: short cards. */
   shopTimer?: boolean
+  /** Start with every line and the bill breakdown open. */
+  defaultOpen?: boolean
+  /** Inside a list row: no card shadow. */
+  flat?: boolean
 }
 
 /** Owner order card (Phase 7.5) — token, items, totals, and the next action(s). */
-export function OrderCard({ order, onAction, busy, openBills = [], prepDefault = 15, lateRing = true, shopTimer = false }: OrderCardProps) {
+export function OrderCard({
+  order,
+  onAction,
+  busy,
+  openBills = [],
+  prepDefault = 15,
+  lateRing = true,
+  shopTimer = false,
+  defaultOpen = false,
+  flat = false,
+}: OrderCardProps) {
   // Only an advance leaves a specific sum to collect; a cash order has no
   // online share, so its due is just the total and the old labels still fit.
   const hasOnlineShare = (order.onlineAmount ?? 0) > 0
@@ -91,6 +103,7 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
   const [merging, setMerging] = useState(false)
   const [splitting, setSplitting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const editable = order.status === 'placed' || order.status === 'confirmed'
   const dueNow = order.amountDue ?? order.total
   const lineCount = order.items.reduce((s, i) => s + i.quantity, 0)
@@ -107,123 +120,86 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
   const cancelled = order.cancelledItems ?? []
   const grouped = kots.length > 1 || cancelled.length > 0
 
+  const Icon = SERVICE_META[order.serviceType]?.icon ?? Utensils
+  const discount = (order.billDiscount ?? 0) + (order.couponDiscount ?? 0) + (order.coinDiscount ?? 0)
+  // Few lines on the card; the rest, KOT groups and the money breakdown open on tap.
+  const PREVIEW = 3
+  const showAll = open || order.items.length <= PREVIEW + 1
+  const items = showAll ? order.items : order.items.slice(0, PREVIEW)
+
   return (
-    <Card className="flex h-full flex-col gap-2.5" padding="md">
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <p className="flex min-w-0 items-baseline gap-2">
-            <span className="font-mono text-xl font-bold tracking-wider text-foreground">
-              #{order.token}
+    <Card className={cn('flex h-full flex-col gap-2', flat && 'shadow-none ring-0')} padding="none">
+      <div className="space-y-1 px-3.5 pt-3">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-lg font-bold tracking-wide text-foreground">#{order.token}</span>
+          {order.serial ? (
+            <span className="rounded bg-secondary px-1.5 text-small font-bold text-secondary-foreground" title="Order number today">
+              No. {order.serial}
             </span>
-            {order.serial ? (
-              <span
-                className="rounded-md bg-secondary px-1.5 py-0.5 text-small font-bold text-secondary-foreground"
-                title="Order number today"
-              >
-                No. {order.serial}
-              </span>
-            ) : null}
-          </p>
-          <StageTag stage={stage} />
+          ) : null}
+          {order.tableLabel && (
+            <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 text-small font-extrabold text-primary">
+              <Armchair className="size-3" aria-hidden /> {order.tableLabel}
+              {order.tableTag && <span className="font-semibold text-text-secondary">· {order.tableTag}</span>}
+            </span>
+          )}
+          <span className="ml-auto">
+            <StageTag stage={stage} small />
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(() => {
-            const Icon = SERVICE_META[order.serviceType]?.icon ?? Utensils
-            return (
-              <Badge
-                tone={SERVICE_TONE[order.serviceType] ?? 'neutral'}
-                size="sm"
-                className="gap-1"
-              >
-                <Icon className="size-3" aria-hidden /> {order.serviceLabel}
-              </Badge>
-            )
-          })()}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small text-text-secondary">
+          <span className="inline-flex items-center gap-1">
+            <Icon className="size-3" aria-hidden /> {order.serviceLabel}
+          </span>
           {order.paymentLabel ? (
-            <Badge
-              tone={order.paymentMethod === 'online' ? 'info' : 'success'}
-              size="sm"
-              className="gap-1"
-            >
-              {order.paymentMethod === 'online' ? (
-                <Smartphone className="size-3" aria-hidden />
-              ) : (
-                <Banknote className="size-3" aria-hidden />
-              )}
+            <span className="inline-flex items-center gap-1 font-semibold text-success">
+              {order.paymentMethod === 'online' ? <Smartphone className="size-3" aria-hidden /> : <Banknote className="size-3" aria-hidden />}
               {order.paymentLabel}
-            </Badge>
+            </span>
           ) : (
-            stage.tone !== 'new' &&
-            stage.tone !== 'paid' &&
-            isUnpaid(order) && <StageTag stage={UNPAID_STAGE} small />
+            stage.tone !== 'new' && stage.tone !== 'paid' && isUnpaid(order) && <span className="font-semibold text-warning">Unpaid</span>
           )}
           {placedAt && (
-            <span
-              className="ml-auto inline-flex items-center gap-1 text-small font-medium text-text-secondary"
-              title="Order time (IST)"
-            >
-              <Clock className="size-3" aria-hidden /> {timeIST(placedAt)} · {since(placedAt)}
+            <span className="inline-flex items-center gap-1" title="Order time (IST)">
+              <Clock className="size-3" aria-hidden /> {timeIST(placedAt)}
+              {order.status !== 'completed' && order.status !== 'cancelled' && ` · ${since(placedAt)}`}
             </span>
           )}
-        </div>
-        <p className="flex flex-wrap items-center gap-x-2 text-caption text-text-secondary">
-          <span className="font-semibold text-foreground">{order.customerName ?? 'Customer'}</span>
-          {/* Who took it: the waiter or cashier (owner and managers see everyone's). */}
-          {order.createdBy && (
-            <span className="inline-flex items-center gap-1 text-small">
-              <UserRound className="size-3" aria-hidden /> by {order.createdBy}
-            </span>
-          )}
+          {(order.kotCount ?? 1) > 1 && <span>{order.kotCount} KOTs</span>}
+          {billPrinted && order.status === 'confirmed' && <span className="font-bold text-emerald-700">✓ Bill printed</span>}
         </p>
+        {(order.customerName || order.createdBy) && (
+          <p className="flex flex-wrap items-center gap-x-2 text-small text-text-muted">
+            {order.customerName && <span className="font-semibold text-text-secondary">{order.customerName}</span>}
+            {order.createdBy && (
+              <span className="inline-flex items-center gap-1">
+                <UserRound className="size-3" aria-hidden /> {order.createdBy}
+              </span>
+            )}
+          </p>
+        )}
       </div>
-      {order.status === 'cancelled' && order.cancelReason && (
-        <p className="rounded-lg bg-surface-muted px-2 py-1 text-caption text-text-secondary">
-          {order.cancelReason}
-        </p>
-      )}
 
-      {order.tableLabel && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-primary/10 px-3 py-1.5 text-primary">
-          <Armchair className="size-4" aria-hidden />
-          <span className="text-caption font-extrabold">Table {order.tableLabel}</span>
-          {order.tableTag && (
-            <span className="rounded bg-surface px-1.5 text-small font-bold text-text-secondary">{order.tableTag}</span>
-          )}
-          {(order.kotCount ?? 1) > 1 && (
-            <span className="text-small font-bold text-text-secondary">{order.kotCount} KOTs</span>
-          )}
-          {billPrinted && order.status === 'confirmed' && (
-            <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-small font-extrabold text-emerald-700">
-              ✓ Bill printed
-            </span>
-          )}
-        </div>
+      {order.status === 'cancelled' && order.cancelReason && (
+        <p className="mx-3.5 rounded-md bg-destructive-soft px-2 py-1 text-small text-destructive">{order.cancelReason}</p>
       )}
 
       {order.serviceAddress && (
-        <div className="space-y-2 rounded-lg bg-surface-muted p-2">
-          <p className="flex items-start gap-1.5 text-caption text-text-secondary">
+        <div className="mx-3.5 space-y-1.5 rounded-lg bg-surface-muted p-2">
+          <p className="flex items-start gap-1.5 text-small text-text-secondary">
             <MapPin className="mt-0.5 size-3.5 shrink-0 text-text-muted" aria-hidden />
             <span>{order.serviceAddress}</span>
           </p>
           {(order.deliveryPhone || order.deliveryLocation) && (
             <div className="flex flex-wrap gap-2">
               {order.deliveryPhone && (
-                <a
-                  href={`tel:+91${order.deliveryPhone}`}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-small font-semibold text-foreground shadow-soft"
-                >
-                  <Phone className="size-3.5 text-success" aria-hidden /> {order.deliveryPhone}
+                <a href={`tel:+91${order.deliveryPhone}`} className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-small font-semibold text-foreground shadow-soft">
+                  <Phone className="size-3 text-success" aria-hidden /> {order.deliveryPhone}
                 </a>
               )}
               {order.deliveryLocation && (
-                <a
-                  href={directionsUrl(order.deliveryLocation)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-small font-semibold text-primary-foreground shadow-soft"
-                >
-                  <Navigation className="size-3.5" aria-hidden /> Directions
+                <a href={directionsUrl(order.deliveryLocation)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-small font-semibold text-primary-foreground shadow-soft">
+                  <Navigation className="size-3" aria-hidden /> Directions
                 </a>
               )}
             </div>
@@ -231,97 +207,100 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
         </div>
       )}
 
-      <ul className="space-y-1 border-y border-border py-2">
-        {order.items.map((item, i) => (
-          <li key={i} className="space-y-1">
-          {grouped && (i === 0 || (order.items[i - 1].kotNo ?? 1) !== (item.kotNo ?? 1)) && (
-            <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-text-muted first:pt-0">
-              KOT {item.kotNo ?? 1}
-            </p>
-          )}
-          <div className="flex items-center justify-between gap-2 text-caption">
-            <span className="flex min-w-0 items-center gap-1.5 text-foreground">
-              <Utensils className="size-3 shrink-0 text-text-muted" aria-hidden />
-              <span className="min-w-0">
-                <span className="block break-words">
-                  {item.quantity}× {item.name}
-                </span>
-                {/* The kitchen needs the extras on the ticket. */}
+      <ul className="mx-3.5 space-y-0.5 border-t border-dashed border-border pt-2">
+        {items.map((item, i) => (
+          <li key={i}>
+            {grouped && showAll && (i === 0 || (order.items[i - 1].kotNo ?? 1) !== (item.kotNo ?? 1)) && (
+              <p className="pt-1 text-[10px] font-bold uppercase tracking-wide text-text-muted first:pt-0">KOT {item.kotNo ?? 1}</p>
+            )}
+            <div className="flex items-start justify-between gap-2 text-caption">
+              <span className="min-w-0 text-foreground">
+                <span className="font-semibold">{item.quantity}×</span> {item.name}
                 {item.addons && item.addons.length > 0 && (
-                  <span className="block truncate text-small font-medium text-primary">
-                    + {item.addons.join(', ')}
-                  </span>
+                  <span className="block truncate text-small text-primary">+ {item.addons.join(', ')}</span>
                 )}
                 {item.note && (
-                  <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-warning-soft px-1.5 text-small font-semibold text-warning">
+                  <span className="ml-1 inline-flex items-center gap-1 rounded bg-warning-soft px-1 text-small font-semibold text-warning">
                     <MessageSquareText className="size-3" aria-hidden /> {item.note}
                   </span>
                 )}
               </span>
-            </span>
-            <span className="shrink-0 text-text-secondary">₹{item.lineTotal}</span>
-          </div>
+              <span className="shrink-0 tabular-nums text-text-secondary">₹{item.lineTotal}</span>
+            </div>
           </li>
         ))}
-        {cancelled.map((c, n) => (
-          <li key={`x${n}`} className="flex items-center justify-between gap-2 text-caption text-red-600" title={c.reason ?? undefined}>
-            <span className="min-w-0 break-words line-through">
-              {c.quantity}× {c.name}
-            </span>
-            <span className="shrink-0 text-small font-semibold">cancelled · KOT {c.kotNo}</span>
+        {showAll &&
+          cancelled.map((c, n) => (
+            <li key={`x${n}`} className="flex items-center justify-between gap-2 text-caption text-red-600" title={c.reason ?? undefined}>
+              <span className="min-w-0 line-through">
+                {c.quantity}× {c.name}
+              </span>
+              <span className="shrink-0 text-small font-semibold">cancelled</span>
+            </li>
+          ))}
+        {(!showAll || (cancelled.length > 0 && !open)) && (
+          <li>
+            <button type="button" onClick={() => setOpen(true)} className="text-small font-semibold text-primary hover:underline">
+              {!showAll ? `+${order.items.length - PREVIEW} more` : ''}
+              {cancelled.length > 0 && !open ? `${!showAll ? ' · ' : ''}${cancelled.length} cancelled` : ''}
+            </button>
           </li>
-        ))}
+        )}
       </ul>
 
-      <div className="space-y-0.5 text-caption">
-        <Row label="Subtotal" value={`₹${order.subtotal}`} />
-        {(order.billDiscount ?? 0) > 0 && (
-          <Row label="Bill discount" value={`−₹${order.billDiscount}`} muted />
-        )}
-        {(order.couponDiscount ?? 0) > 0 && (
-          <Row
-            label={`Coupon ${order.couponCode ?? ''}`.trim()}
-            value={`−₹${order.couponDiscount}`}
-            muted
-          />
-        )}
-        {order.coinsUsed > 0 && (
-          <Row label={`Coins used (${order.coinsUsed})`} value={`−₹${order.coinDiscount}`} muted />
-        )}
-        {order.deliveryFee > 0 && <Row label="Delivery fee" value={`₹${order.deliveryFee}`} />}
-        <div className="flex items-center justify-between font-semibold text-foreground">
-          <span>Total</span>
-          <span>₹{order.total}</span>
-        </div>
-        {/* What the shop keeps once fees are out — never shown to customers. Only the
-            gateway's fee on new orders (subscription); older ones may carry a Listee fee. */}
-        {order.vendorEarning != null && (
-          <p className="flex items-center justify-between text-small text-text-muted">
-            <span>
-              {(order.platformFee ?? 0) > 0 && `Listee fee ₹${order.platformFee} · `}
-              {(order.gatewayFee ?? 0) > 0 ? `Payment fee ₹${order.gatewayFee}` : 'No fee'}
-            </span>
-            <span className="font-semibold text-success">You get ₹{order.vendorEarning}</span>
-          </p>
-        )}
-        {order.coinsEarned > 0 && (
-          <p className="inline-flex items-center gap-1 text-premium-foreground">
-            <Coins className="size-3" aria-hidden /> +{order.coinsEarned} coins on payment
-          </p>
+      <div className="mx-3.5 border-t border-border pt-1.5 text-caption">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full items-center justify-between gap-2 text-left"
+          aria-expanded={open}
+          title="Show bill details"
+        >
+          <span className="text-small text-text-muted">
+            {lineCount} {lineCount === 1 ? 'item' : 'items'}
+            {discount > 0 && ` · −₹${Math.round(discount * 100) / 100} off`}
+            {order.deliveryFee > 0 && ` · +₹${order.deliveryFee} delivery`}
+          </span>
+          <span className="flex items-center gap-1 text-base font-extrabold text-foreground">
+            ₹{order.total}
+            <ChevronDown className={cn('size-3.5 text-text-muted transition-transform', open && 'rotate-180')} aria-hidden />
+          </span>
+        </button>
+        {open && (
+          <div className="mt-1 space-y-0.5 rounded-lg bg-surface-muted/60 p-2">
+            <Row label="Subtotal" value={`₹${order.subtotal}`} />
+            {(order.billDiscount ?? 0) > 0 && <Row label="Bill discount" value={`−₹${order.billDiscount}`} muted />}
+            {(order.couponDiscount ?? 0) > 0 && (
+              <Row label={`Coupon ${order.couponCode ?? ''}`.trim()} value={`−₹${order.couponDiscount}`} muted />
+            )}
+            {order.coinsUsed > 0 && <Row label={`Coins used (${order.coinsUsed})`} value={`−₹${order.coinDiscount}`} muted />}
+            {order.deliveryFee > 0 && <Row label="Delivery fee" value={`₹${order.deliveryFee}`} />}
+            {order.vendorEarning != null && ((order.gatewayFee ?? 0) > 0 || (order.platformFee ?? 0) > 0) && (
+              <p className="flex items-center justify-between text-small text-text-muted">
+                <span>
+                  {(order.platformFee ?? 0) > 0 && `Listee fee ₹${order.platformFee} · `}
+                  Payment fee ₹{order.gatewayFee ?? 0}
+                </span>
+                <span className="font-semibold text-success">You get ₹{order.vendorEarning}</span>
+              </p>
+            )}
+            {order.coinsEarned > 0 && (
+              <p className="inline-flex items-center gap-1 text-small text-premium-foreground">
+                <Coins className="size-3" aria-hidden /> +{order.coinsEarned} coins on payment
+              </p>
+            )}
+            <PaymentBreakdown order={order} />
+          </div>
         )}
       </div>
 
-      <PaymentBreakdown order={order} />
+      {order.note && <p className="mx-3.5 rounded-md bg-surface-muted px-2 py-1 text-small text-text-secondary">“{order.note}”</p>}
 
-      {order.note && (
-        <p className="rounded-lg bg-surface-muted p-2 text-caption text-text-secondary">
-          “{order.note}”
-        </p>
-      )}
+      <div className="px-3.5">
+        <AddedItems order={order} />
+      </div>
 
-      <AddedItems order={order} />
-
-      <div className="mt-auto space-y-2 pt-1">
+      <div className="mt-auto space-y-2 px-3.5 pb-3">
         {/* The one thing to do next, full width. */}
         {order.status === 'placed' && (
           <AcceptWithTimer
@@ -337,7 +316,7 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
         {order.status === 'confirmed' && fullyPrepaid && (
           // Nothing to collect: the money already landed online.
           <Button
-            size="md"
+            size="sm"
             fullWidth
             variant="success"
             leftIcon={<CheckCheck className="size-4" />}
@@ -353,9 +332,9 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
           // whenever the customer pays. Cash, UPI, card, khata or split all
           // live in the payment box.
           <div className="flex gap-2">
-            {billFirst && <FinalBillButton order={order} size="md" main={!billPrinted} className="flex-1" />}
+            {billFirst && <FinalBillButton order={order} main={!billPrinted} className="h-9 flex-1" />}
             <Button
-              size="md"
+              size="sm"
               variant={billFirst && !billPrinted ? 'outline' : 'success'}
               className={cn('flex-1 font-extrabold', billFirst && !billPrinted && 'border-success/50 text-success')}
               leftIcon={<Wallet className="size-4" />}
@@ -368,7 +347,7 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
         )}
         {order.status === 'paid' && (
           <Button
-            size="md"
+            size="sm"
             fullWidth
             leftIcon={<CheckCheck className="size-4" />}
             onClick={() => onAction(order.id, 'completed')}
@@ -400,16 +379,28 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
               <PrintOrderButton order={order} variant="outline" className="w-full" />
             )}
             {order.status !== 'placed' && <SendPayMessageButton order={order} className="w-full" />}
+            {cancellable && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                leftIcon={<X className="size-4" />}
+                onClick={() => setCancelling(true)}
+                disabled={busy}
+              >
+                Cancel
+              </Button>
+            )}
           </div>
-          {(mergeable || splittable || cancellable) && (
+          {(mergeable || splittable) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   size="sm"
                   variant="outline"
                   className="w-10 shrink-0 px-0"
-                  aria-label="More: merge, split, cancel"
-                  title="Merge, split or cancel"
+                  aria-label="More: merge, split"
+                  title="Merge or split"
                   disabled={busy}
                 >
                   <MoreHorizontal className="size-4" />
@@ -426,19 +417,13 @@ export function OrderCard({ order, onAction, busy, openBills = [], prepDefault =
                     <Split className="size-4" /> Split bill
                   </DropdownMenuItem>
                 )}
-                {cancellable && (mergeable || splittable) && <DropdownMenuSeparator />}
-                {cancellable && (
-                  <DropdownMenuItem variant="destructive" onSelect={() => later(() => setCancelling(true))}>
-                    <X className="size-4" /> Cancel order
-                  </DropdownMenuItem>
-                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </div>
       </div>
       {order.whatsapp && (
-        <p className="-mt-1 flex flex-wrap items-center gap-1.5 text-small text-text-muted">
+        <p className="-mt-1 flex px-3.5 pb-2 flex-wrap items-center gap-1.5 text-small text-text-muted">
           <WhatsAppStatusChip whatsapp={order.whatsapp} />
           {order.whatsapp.status === 'failed' && order.whatsapp.error && (
             <span className="text-destructive">{order.whatsapp.error}</span>
