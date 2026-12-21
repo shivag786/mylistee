@@ -65,7 +65,8 @@ export function savePrinter(settings: PrinterSettings): void {
 
 type Line =
   // `dim`: printed lighter — there for reference, not what the eye should catch.
-  | { kind: 'center'; text: string; big?: boolean; bold?: boolean; dim?: boolean }
+  // `mid`: a little larger than normal (full width kept), between normal and `big`.
+  | { kind: 'center'; text: string; big?: boolean; mid?: boolean; bold?: boolean; dim?: boolean }
   | { kind: 'row'; left: string; right: string; bold?: boolean; dim?: boolean }
   | { kind: 'text'; text: string; bold?: boolean; big?: boolean; dim?: boolean }
   | { kind: 'rule'; solid?: boolean }
@@ -104,7 +105,7 @@ function clock(iso: string): string {
  */
 export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] {
   const seller = order.seller
-  const lines: Line[] = [{ kind: 'center', text: (seller?.name ?? shop.name).toUpperCase(), big: true, bold: true }]
+  const lines: Line[] = [{ kind: 'center', text: (seller?.name ?? shop.name).toUpperCase(), mid: true, bold: true }]
   if (seller?.legalName && seller.legalName !== seller.name) lines.push({ kind: 'center', text: seller.legalName })
   const address = seller?.address ?? shop.address
   const phone = seller?.phone ?? shop.phone
@@ -222,8 +223,8 @@ export function kotLines(order: Order): Line[] {
   const count = order.items.reduce((s, i) => s + i.quantity, 0)
   const lines: Line[] = [
     { kind: 'center', text: 'KOT 1', bold: true },
-    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, big: true, bold: true },
-    { kind: 'center', text: where, big: true, bold: true },
+    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, mid: true, bold: true },
+    { kind: 'center', text: where, mid: true, bold: true },
   ]
   if (order.tableLabel) lines.push({ kind: 'center', text: order.serviceLabel, dim: true })
   if (order.readyBy) {
@@ -237,13 +238,13 @@ export function kotLines(order: Order): Line[] {
   if (order.customerName) lines.push({ kind: 'center', text: `For ${order.customerName}`, dim: true })
   lines.push({ kind: 'rule' })
   for (const item of order.items) {
-    lines.push({ kind: 'text', text: `${item.quantity} x ${item.name}`, bold: true, big: true })
+    lines.push({ kind: 'text', text: `${item.quantity} x ${item.name}`, bold: true })
     if (item.addons?.length) lines.push({ kind: 'text', text: `   + ${item.addons.join(', ')}`, bold: true })
     // The dish's own note, loud: "less spicy", "Jain".
     if (item.note) lines.push({ kind: 'text', text: `   >> ${item.note.toUpperCase()}`, bold: true })
   }
   lines.push({ kind: 'rule' }, { kind: 'row', left: `${count} ${count === 1 ? 'item' : 'items'}`, right: order.paymentLabel ? 'Paid' : '', dim: true })
-  if (order.note) lines.push({ kind: 'rule' }, { kind: 'text', text: `NOTE: ${order.note}`, bold: true, big: true })
+  if (order.note) lines.push({ kind: 'rule' }, { kind: 'text', text: `NOTE: ${order.note}`, bold: true })
   lines.push({ kind: 'gap' })
   return lines
 }
@@ -263,13 +264,13 @@ export function kotAddedLines(order: Order): Line[] {
   const at = fresh[0]?.addedAt ?? order.kitchenUpdatedAt ?? null
   const lines: Line[] = [
     { kind: 'center', text: kot > 1 ? `KOT ${kot} · ADDED` : 'KOT · ADDED', bold: true },
-    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, big: true, bold: true },
-    { kind: 'center', text: where, big: true, bold: true },
+    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, mid: true, bold: true },
+    { kind: 'center', text: where, mid: true, bold: true },
     { kind: 'center', text: when({ ...order, placedAt: at, createdAt: null }), bold: true },
     { kind: 'rule' },
   ]
   for (const c of added) {
-    lines.push({ kind: 'text', text: c.quantity > 0 ? `+ ${c.quantity} x ${c.name}` : `REMOVE ${-c.quantity} x ${c.name}`, bold: true, big: true })
+    lines.push({ kind: 'text', text: c.quantity > 0 ? `+ ${c.quantity} x ${c.name}` : `REMOVE ${-c.quantity} x ${c.name}`, bold: true })
     if (c.addons?.length) lines.push({ kind: 'text', text: `   + ${c.addons.join(', ')}`, bold: true })
     if (c.note) lines.push({ kind: 'text', text: `   >> ${c.note.toUpperCase()}`, bold: true })
   }
@@ -287,14 +288,14 @@ export function kotCancelLines(order: Order): Line[] {
   const last = all.reduce((m, c) => (c.at > m ? c.at : m), '')
   const batch = all.filter((c) => c.at === last)
   const lines: Line[] = [
-    { kind: 'center', text: '*** CANCEL KOT ***', bold: true, big: true },
-    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, big: true, bold: true },
-    { kind: 'center', text: where, big: true, bold: true },
+    { kind: 'center', text: '*** CANCEL KOT ***', bold: true, mid: true },
+    { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, mid: true, bold: true },
+    { kind: 'center', text: where, mid: true, bold: true },
     { kind: 'center', text: when({ ...order, placedAt: last || null, createdAt: null }), bold: true },
     { kind: 'rule' },
   ]
   for (const c of batch) {
-    lines.push({ kind: 'text', text: `X ${c.quantity} x ${c.name}`, bold: true, big: true })
+    lines.push({ kind: 'text', text: `X ${c.quantity} x ${c.name}`, bold: true })
     lines.push({ kind: 'text', text: `   from KOT ${c.kotNo}${c.reason ? ` · ${c.reason}` : ''}`, bold: true })
   }
   if (batch[0]?.by) lines.push({ kind: 'center', text: `Cancelled by ${batch[0].by}`, dim: true })
@@ -317,7 +318,7 @@ export function receiptHtml(pages: Line[][], paper: PaperWidth): string {
           .map((l) => {
             switch (l.kind) {
               case 'center':
-                return `<p class="c${l.big ? ' big' : ''}${l.bold ? ' b' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
+                return `<p class="c${l.big ? ' big' : l.mid ? ' mid' : ''}${l.bold ? ' b' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
               case 'row':
                 return `<p class="row${l.bold ? ' b tot' : ''}${l.dim ? ' dim' : ''}"><span>${esc(l.left)}</span><span>${esc(l.right)}</span></p>`
               case 'text':
@@ -354,7 +355,7 @@ body { font: 11px/1.4 ui-monospace, Menlo, Consolas, 'Courier New', monospace; c
 section { width: ${paper}mm; padding: 3mm ${side}mm 4mm; break-after: page; overflow: hidden }
 section:last-child { break-after: auto }
 p { margin: 0; overflow-wrap: anywhere }
-.c { text-align: center } .b { font-weight: 700 } .big { font-size: 14px; line-height: 1.3 } .dim { color: #444; font-size: 10px }
+.c { text-align: center } .b { font-weight: 700 } .big { font-size: 14px; line-height: 1.3 } .mid { font-size: 12.5px; line-height: 1.3 } .dim { color: #444; font-size: 10px }
 .row { display: flex; justify-content: space-between; gap: 2mm } .row span:first-child { min-width: 0 } .row span:last-child { white-space: nowrap; text-align: right }
 .tot { font-size: 13px }
 .it { display: grid; grid-template-columns: ${cols}; column-gap: 1.5mm; align-items: start }
@@ -431,7 +432,8 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
       switch (l.kind) {
         case 'center':
           cmd(0x1b, 0x61, 1)
-          cmd(0x1d, 0x21, l.big ? 0x11 : 0x00)
+          // big: double width + height; mid: double height only (full width).
+          cmd(0x1d, 0x21, l.big ? 0x11 : l.mid ? 0x01 : 0x00)
           for (const part of wrap(l.text, l.big ? cols / 2 : cols)) write(part)
           cmd(0x1d, 0x21, 0x00)
           cmd(0x1b, 0x61, 0)

@@ -70,6 +70,8 @@ export const ROUTES = {
     pos: '/business/pos',
     /** Quick order: table boxes → dish → qty → mobile → name, keyboard first. */
     quickOrder: '/business/quick-order',
+    /** Receipt printer settings (Bluetooth name, connect, paper). */
+    printer: '/business/printer',
     products: '/business/products',
     rawStock: '/business/raw-stock',
     /** Staff and what each may do. */

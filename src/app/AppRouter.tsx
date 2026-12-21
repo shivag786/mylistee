@@ -46,6 +46,7 @@ const AiAdvisorPage = lazyPage(() => import('@/pages/owner/AiAdvisorPage'), 'AiA
 const OrdersPage = lazyPage(() => import('@/pages/owner/OrdersPage'), 'OrdersPage')
 const PosPage = lazyPage(() => import('@/pages/owner/PosPage'), 'PosPage')
 const QuickOrderPage = lazyPage(() => import('@/pages/owner/QuickOrderPage'), 'QuickOrderPage')
+const PrinterPage = lazyPage(() => import('@/pages/owner/PrinterPage'), 'PrinterPage')
 const OffersPage = lazyPage(() => import('@/pages/owner/OffersPage'), 'OffersPage')
 const LoyaltyPage = lazyPage(() => import('@/pages/owner/LoyaltyPage'), 'LoyaltyPage')
 const RewardsPage = lazyPage(() => import('@/pages/owner/RewardsPage'), 'RewardsPage')
@@ -349,6 +350,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.orders} element={<OwnerModuleGuard module="orders"><OrdersPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.pos} element={<OwnerModuleGuard module="orders"><PosPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.quickOrder} element={<OwnerModuleGuard module="orders"><QuickOrderPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.printer} element={<OwnerModuleGuard module="orders"><PrinterPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.products} element={<OwnerModuleGuard module="products"><ProductsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.tables} element={<OwnerModuleGuard module="tables"><TablesPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.rawStock} element={<OwnerModuleGuard module="inventory"><RawStockPage /></OwnerModuleGuard>} />

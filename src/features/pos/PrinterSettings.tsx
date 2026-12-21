@@ -74,6 +74,31 @@ export function PrinterSettingsDialog({
   onClose: () => void
   extra?: ReactNode
 }) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        className="max-h-[90vh] max-w-md overflow-y-auto"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Printer settings</DialogTitle>
+          <DialogDescription>Saved on this computer or phone only.</DialogDescription>
+        </DialogHeader>
+        <PrinterSettingsPanel extra={extra} />
+        <DialogFooter>
+          <Button onClick={onClose} leftIcon={<X className="size-4" />}>
+            Done
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/* ------------------------------------------------------------- the panel -- */
+
+/** The printer settings themselves: in the dialog and on the Printer page. */
+export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
   const settings = usePrinterSettings()
   const live = useConnectedPrinter()
   const print = usePrintOrder()
@@ -111,208 +136,188 @@ export function PrinterSettingsDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        className="max-h-[90vh] max-w-md overflow-y-auto"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>Printer settings</DialogTitle>
-          <DialogDescription>Saved on this computer or phone only.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ['browser', 'Browser print', 'USB, Wi-Fi or a printer added to this computer'],
-                ['bluetooth', 'Bluetooth', 'Thermal printer, connected straight from Chrome'],
-              ] as const
-            ).map(([m, title, hint]) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => change({ mode: m })}
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2">
+        {(
+          [
+            ['browser', 'Browser print', 'USB, Wi-Fi or a printer added to this computer'],
+            ['bluetooth', 'Bluetooth', 'Thermal printer, connected straight from Chrome'],
+          ] as const
+        ).map(([m, title, hint]) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => change({ mode: m })}
+            className={cn(
+              'rounded-xl border p-3 text-left transition-colors',
+              settings.mode === m
+                ? 'border-primary bg-primary-soft'
+                : 'border-border hover:bg-surface-muted',
+            )}
+          >
+            <span className="flex items-center gap-1.5 text-caption font-bold">
+              {m === 'bluetooth' ? (
+                <Bluetooth className="size-4 text-info" aria-hidden />
+              ) : (
+                <Printer className="size-4 text-text-secondary" aria-hidden />
+              )}
+              {title}
+            </span>
+            <span className="mt-0.5 block text-small text-text-secondary">{hint}</span>
+          </button>
+        ))}
+      </div>
+
+      {settings.mode === 'bluetooth' &&
+        (!supported ? (
+          <p className="rounded-xl bg-warning-soft p-3 text-small text-foreground">
+            This browser can’t reach Bluetooth. Open Listee in <b>Chrome</b> (computer or Android
+            phone), or use Browser print. On iPhone use the Listee Business app.
+          </p>
+        ) : (
+          <div className="space-y-3 rounded-xl border border-border p-3">
+            <div className="flex items-center gap-3">
+              <span
                 className={cn(
-                  'rounded-xl border p-3 text-left transition-colors',
-                  settings.mode === m
-                    ? 'border-primary bg-primary-soft'
-                    : 'border-border hover:bg-surface-muted',
+                  'grid size-10 shrink-0 place-items-center rounded-full',
+                  live ? 'bg-success-soft text-success' : 'bg-surface-muted text-text-muted',
                 )}
               >
-                <span className="flex items-center gap-1.5 text-caption font-bold">
-                  {m === 'bluetooth' ? (
-                    <Bluetooth className="size-4 text-info" aria-hidden />
-                  ) : (
-                    <Printer className="size-4 text-text-secondary" aria-hidden />
-                  )}
-                  {title}
-                </span>
-                <span className="mt-0.5 block text-small text-text-secondary">{hint}</span>
-              </button>
-            ))}
-          </div>
-
-          {settings.mode === 'bluetooth' &&
-            (!supported ? (
-              <p className="rounded-xl bg-warning-soft p-3 text-small text-foreground">
-                This browser can’t reach Bluetooth. Open Listee in <b>Chrome</b> (computer or
-                Android phone), or use Browser print. On iPhone use the Listee Business app.
-              </p>
-            ) : (
-              <div className="space-y-3 rounded-xl border border-border p-3">
-                <div className="flex items-center gap-3">
-                  <span
-                    className={cn(
-                      'grid size-10 shrink-0 place-items-center rounded-full',
-                      live ? 'bg-success-soft text-success' : 'bg-surface-muted text-text-muted',
-                    )}
-                  >
-                    {live ? (
-                      <Bluetooth className="size-5" aria-hidden />
-                    ) : (
-                      <BluetoothOff className="size-5" aria-hidden />
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-body font-bold text-foreground">
-                      {live ?? settings.btName ?? 'No printer yet'}
-                    </p>
-                    <p
-                      className={cn(
-                        'flex items-center gap-1.5 text-small font-semibold',
-                        live ? 'text-success' : 'text-text-muted',
-                      )}
-                    >
-                      <span
-                        className={cn('size-2 rounded-full', live ? 'bg-success' : 'bg-text-muted')}
-                        aria-hidden
-                      />
-                      {live
-                        ? 'Connected'
-                        : settings.btName
-                          ? 'Not connected'
-                          : 'Turn the printer on, then find it'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {settings.btId && !live && (
-                    <Button
-                      size="sm"
-                      leftIcon={<RefreshCw className="size-4" />}
-                      isLoading={busy === 'again'}
-                      disabled={busy !== null}
-                      onClick={() => void again()}
-                    >
-                      Connect
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant={settings.btId && !live ? 'outline' : 'primary'}
-                    leftIcon={<Search className="size-4" />}
-                    isLoading={busy === 'find'}
-                    disabled={busy !== null}
-                    onClick={() => void find()}
-                  >
-                    {settings.btName ? 'Change printer' : 'Find printers'}
-                  </Button>
-                  {settings.btName && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-danger"
-                      disabled={busy !== null}
-                      onClick={forget}
-                    >
-                      Forget
-                    </Button>
-                  )}
-                </div>
-                <p className="text-small text-text-secondary">
-                  “Find printers” / “Change printer” shows nearby Bluetooth devices by name — pick
-                  your printer and it connects. Next time it connects on its own. Printer not in the
-                  list? Some printers use old (classic) Bluetooth: pair it in the computer’s
-                  Bluetooth settings and use <b>Browser print</b>.
-                </p>
-              </div>
-            ))}
-
-          {settings.mode === 'browser' && (
-            <p className="rounded-xl bg-surface-muted p-3 text-small text-text-secondary">
-              Add the receipt printer to this computer once (Settings → Printers &amp; Bluetooth;
-              Wi-Fi printers by their IP). In the print window pick it, set margins to “None”, and
-              tick “Always use” so the next bills print faster.
-              <span className="mt-1.5 block font-semibold text-foreground">
-                No print window every time: make the receipt printer the computer’s default printer,
-                then on the Chrome shortcut (right-click → Properties → Target) add{' '}
-                <code className="rounded bg-surface px-1">--kiosk-printing</code> at the end and
-                open Listee from that shortcut.
+                {live ? (
+                  <Bluetooth className="size-5" aria-hidden />
+                ) : (
+                  <BluetoothOff className="size-5" aria-hidden />
+                )}
               </span>
-            </p>
-          )}
-
-          <div className="space-y-1.5">
-            <Label>Paper width</Label>
-            <div className="flex gap-2">
-              {([58, 80] as const).map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  onClick={() => change({ paper: w })}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-body font-bold text-foreground">
+                  {live ?? settings.btName ?? 'No printer yet'}
+                </p>
+                <p
                   className={cn(
-                    'flex-1 rounded-lg border py-2 text-caption font-bold',
-                    settings.paper === w
-                      ? 'border-primary bg-primary-soft text-primary'
-                      : 'border-border',
+                    'flex items-center gap-1.5 text-small font-semibold',
+                    live ? 'text-success' : 'text-text-muted',
                   )}
                 >
-                  {w} mm
-                </button>
-              ))}
+                  <span
+                    className={cn('size-2 rounded-full', live ? 'bg-success' : 'bg-text-muted')}
+                    aria-hidden
+                  />
+                  {live
+                    ? 'Connected'
+                    : settings.btName
+                      ? 'Not connected'
+                      : 'Turn the printer on, then find it'}
+                </p>
+              </div>
             </div>
+            <div className="flex flex-wrap gap-2">
+              {settings.btId && !live && (
+                <Button
+                  size="sm"
+                  leftIcon={<RefreshCw className="size-4" />}
+                  isLoading={busy === 'again'}
+                  disabled={busy !== null}
+                  onClick={() => void again()}
+                >
+                  Connect
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant={settings.btId && !live ? 'outline' : 'primary'}
+                leftIcon={<Search className="size-4" />}
+                isLoading={busy === 'find'}
+                disabled={busy !== null}
+                onClick={() => void find()}
+              >
+                {settings.btName ? 'Change printer' : 'Find printers'}
+              </Button>
+              {settings.btName && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-danger"
+                  disabled={busy !== null}
+                  onClick={forget}
+                >
+                  Forget
+                </Button>
+              )}
+            </div>
+            <p className="text-small text-text-secondary">
+              “Find printers” / “Change printer” shows nearby Bluetooth devices by name — pick your
+              printer and it connects. Next time it connects on its own. Printer not in the list?
+              Some printers use old (classic) Bluetooth: pair it in the computer’s Bluetooth
+              settings and use <b>Browser print</b>.
+            </p>
           </div>
+        ))}
 
-          <label className="flex items-center justify-between gap-3">
-            <span className="text-caption font-semibold">
-              Print the bill every time an order is saved
-            </span>
-            <Switch
-              checked={settings.autoPrint}
-              onCheckedChange={(v) => change({ autoPrint: v })}
-            />
-          </label>
-          <label className="flex items-center justify-between gap-3">
-            <span className="text-caption font-semibold">Also print a kitchen ticket (KOT)</span>
-            <Switch checked={settings.kot} onCheckedChange={(v) => change({ kot: v })} />
-          </label>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-footer">Message at the bottom of the bill</Label>
-            <Input
-              id="pr-footer"
-              value={settings.footer}
-              maxLength={80}
-              onChange={(e) => change({ footer: e.target.value })}
-            />
-          </div>
-          {extra}
+      {settings.mode === 'browser' && (
+        <p className="rounded-xl bg-surface-muted p-3 text-small text-text-secondary">
+          Add the receipt printer to this computer once (Settings → Printers &amp; Bluetooth; Wi-Fi
+          printers by their IP). In the print window pick it, set margins to “None”, and tick
+          “Always use” so the next bills print faster.
+          <span className="mt-1.5 block font-semibold text-foreground">
+            No print window every time: make the receipt printer the computer’s default printer,
+            then on the Chrome shortcut (right-click → Properties → Target) add{' '}
+            <code className="rounded bg-surface px-1">--kiosk-printing</code> at the end and open
+            Listee from that shortcut.
+          </span>
+        </p>
+      )}
+
+      <div className="space-y-1.5">
+        <Label>Paper width</Label>
+        <div className="flex gap-2">
+          {([58, 80] as const).map((w) => (
+            <button
+              key={w}
+              type="button"
+              onClick={() => change({ paper: w })}
+              className={cn(
+                'flex-1 rounded-lg border py-2 text-caption font-bold',
+                settings.paper === w
+                  ? 'border-primary bg-primary-soft text-primary'
+                  : 'border-border',
+              )}
+            >
+              {w} mm
+            </button>
+          ))}
         </div>
-        <DialogFooter className="gap-2">
-          <Button
-            variant="outline"
-            leftIcon={<Printer className="size-4" />}
-            onClick={() =>
-              void print({ ...TEST_ORDER, placedAt: new Date().toISOString() }, 'both')
-            }
-          >
-            Test print
-          </Button>
-          <Button onClick={onClose} leftIcon={<X className="size-4" />}>
-            Done
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-caption font-semibold">
+          Print the bill every time an order is saved
+        </span>
+        <Switch checked={settings.autoPrint} onCheckedChange={(v) => change({ autoPrint: v })} />
+      </label>
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-caption font-semibold">Also print a kitchen ticket (KOT)</span>
+        <Switch checked={settings.kot} onCheckedChange={(v) => change({ kot: v })} />
+      </label>
+      <div className="space-y-1.5">
+        <Label htmlFor="pr-footer">Message at the bottom of the bill</Label>
+        <Input
+          id="pr-footer"
+          value={settings.footer}
+          maxLength={80}
+          onChange={(e) => change({ footer: e.target.value })}
+        />
+      </div>
+      {extra}
+      <Button
+        variant="outline"
+        className="w-full"
+        leftIcon={<Printer className="size-4" />}
+        onClick={() => void print({ ...TEST_ORDER, placedAt: new Date().toISOString() }, 'both')}
+      >
+        Test print
+      </Button>
+    </div>
   )
 }
 

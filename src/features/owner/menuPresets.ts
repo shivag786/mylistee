@@ -17,21 +17,21 @@ const R = ROUTES.owner
 
 const PRESETS: Record<Exclude<MenuPreset, 'all'>, { title: string; items: string[] }[]> = {
   restaurant: [
-    { title: '', items: [R.dashboard, R.quickOrder, R.orders, R.bookings, R.cash, R.khata] },
+    { title: '', items: [R.dashboard, R.quickOrder, R.orders, R.printer, R.bookings, R.cash, R.khata] },
     { title: 'Menu', items: [R.products, R.combos, R.rawStock] },
     { title: 'Customers', items: [R.customers, R.rewards, R.whatsapp] },
     { title: 'Reports', items: [R.reports] },
     { title: 'Account', items: [R.tables, R.staff, R.profile, R.settings] },
   ],
   cafe: [
-    { title: '', items: [R.dashboard, R.pos, R.orders, R.cash] },
+    { title: '', items: [R.dashboard, R.pos, R.orders, R.printer, R.cash] },
     { title: 'Menu', items: [R.products, R.combos] },
     { title: 'Customers', items: [R.customers, R.rewards, R.loyalty, R.offers] },
     { title: 'Reports', items: [R.reports] },
     { title: 'Account', items: [R.tables, R.staff, R.profile, R.settings] },
   ],
   bakery: [
-    { title: '', items: [R.dashboard, R.cakes, R.pos, R.orders, R.cash] },
+    { title: '', items: [R.dashboard, R.cakes, R.pos, R.orders, R.printer, R.cash] },
     { title: 'Menu', items: [R.products, R.rawStock] },
     { title: 'Customers', items: [R.khata, R.customers, R.rewards, R.whatsapp] },
     { title: 'Reports', items: [R.reports] },
