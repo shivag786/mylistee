@@ -65,31 +65,38 @@ export function GrowSalesPage() {
         </p>
       </header>
 
-      <div className="-mx-1 overflow-x-auto px-1 pb-1">
-        <SegmentedControl<Tab>
-          ariaLabel="Grow sections"
-          options={TABS.map((t) => {
-            const Icon = TAB_LABEL[t].icon
-            const n = t === 'whatsapp' ? 0 : running[t]
-            return {
-              value: t,
-              label: (
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                  <Icon className="size-4" aria-hidden />
-                  {TAB_LABEL[t].label}
+      {/* Four equal tabs that always fit: icon over label on phones, side by side from sm. */}
+      <SegmentedControl<Tab>
+        ariaLabel="Grow sections"
+        className="grid w-full grid-cols-4 rounded-card sm:inline-grid sm:w-auto [&>button]:rounded-button [&>button]:px-1 [&>button]:py-2 sm:[&>button]:px-4 [&>button>span:first-child]:rounded-button"
+        options={TABS.map((t) => {
+          const Icon = TAB_LABEL[t].icon
+          const n = t === 'whatsapp' ? 0 : running[t]
+          return {
+            value: t,
+            label: (
+              <span className="flex flex-col items-center gap-0.5 whitespace-nowrap text-small sm:flex-row sm:gap-1.5 sm:text-caption">
+                <span className="relative">
+                  <Icon className="size-5 sm:size-4" aria-hidden />
                   {n > 0 && (
-                    <span className="rounded-full bg-success px-1.5 text-small font-bold text-success-foreground">
+                    <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-success px-1 text-center text-small font-bold leading-4 text-success-foreground sm:hidden">
                       {n}
                     </span>
                   )}
                 </span>
-              ),
-            }
-          })}
-          value={tab}
-          onChange={go}
-        />
-      </div>
+                {TAB_LABEL[t].label}
+                {n > 0 && (
+                  <span className="hidden rounded-full bg-success px-1.5 text-small font-bold text-success-foreground sm:inline">
+                    {n}
+                  </span>
+                )}
+              </span>
+            ),
+          }
+        })}
+        value={tab}
+        onChange={go}
+      />
 
       <motion.div
         key={tab}

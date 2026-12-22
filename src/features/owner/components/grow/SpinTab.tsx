@@ -107,13 +107,13 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
         )}
       </motion.div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {[
           ['Spins', spin.spins],
           ['Today', spin.spinsToday],
           ['Players', spin.players],
         ].map(([label, n]) => (
-          <Card key={label} padding="md" className="text-center">
+          <Card key={label} padding="sm" className="text-center sm:p-5">
             <p className="text-title font-extrabold text-foreground">{n}</p>
             <p className="text-caption text-text-secondary">{label}</p>
           </Card>
@@ -136,18 +136,19 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
 
       <section className="space-y-3">
         <h2 className="text-body-lg font-bold text-foreground">Add a prize</h2>
-        <Card padding="md" className="space-y-3">
-          <div className="flex flex-wrap gap-2">
+        <Card padding="sm" className="space-y-3 sm:p-5">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             {ideas.map((i) => (
               <Button
                 key={i.title}
                 variant="outline"
-                size="md"
+                size="sm"
+                className="h-auto min-h-9 min-w-0 justify-start whitespace-normal px-3 py-1.5 text-left leading-tight sm:max-w-full sm:px-4"
                 leftIcon={<Plus className="size-4" />}
                 disabled={add.isPending}
                 onClick={() => add.mutate(i)}
               >
-                {i.title}
+                <span className="line-clamp-2">{i.title}</span>
               </Button>
             ))}
           </div>
@@ -167,10 +168,11 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
               value={custom}
               onChange={(e) => setCustom(e.target.value)}
               maxLength={80}
-              placeholder="Your own prize, e.g. Free Chocolava Cake"
+              className="min-w-0 flex-1"
+              placeholder="Your own prize"
               aria-label="Your own prize"
             />
-            <Button type="submit" disabled={!custom.trim() || add.isPending}>
+            <Button type="submit" className="shrink-0" disabled={!custom.trim() || add.isPending}>
               Add
             </Button>
           </form>
