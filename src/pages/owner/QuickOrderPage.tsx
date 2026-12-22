@@ -1006,7 +1006,8 @@ export function QuickOrderPage() {
               }}
               style={actionsH && !typing ? ({ '--qo-actions': `${actionsH}px` } as React.CSSProperties) : undefined}
             >
-              <div className="scroll-grab space-y-2 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+              {/* Scrolls inside only on a laptop; on a phone the page itself scrolls from here. */}
+              <div className="scroll-grab space-y-2 p-3 max-lg:overflow-visible! max-lg:overscroll-auto! lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                 {/* Coupons: closed by default, never applied on their own. */}
                 {!addingToRunning && coupons.length > 0 && (
                   <div className="rounded-xl border border-border">
