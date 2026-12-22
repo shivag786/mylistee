@@ -189,11 +189,11 @@ export function MainAction({
   if (making)
     return (
       <>
-        <div className="flex gap-2">
+        <div className={cn('flex gap-2', panel && 'justify-end')}>
           {kotButton}
           <Button
             size="sm"
-            className={cn('h-10 flex-1 bg-info font-extrabold text-white hover:bg-info/90', panel && 'h-12 bg-primary text-body hover:bg-primary-hover')}
+            className={cn('h-10 flex-1 bg-info font-extrabold text-white hover:bg-info/90', panel && 'h-9 flex-none bg-primary px-4 hover:bg-primary-hover')}
             leftIcon={<BellRing className="size-4" />}
             disabled={kitchen.isPending}
             onClick={() =>
@@ -206,7 +206,7 @@ export function MainAction({
               )
             }
           >
-            {panel ? 'Mark ready · tell customer' : 'Ready'}
+            {panel ? 'Mark ready' : 'Ready'}
           </Button>
         </div>
       </>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Navigate, useLocation, useOutlet } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { ChevronDown, Clock, Lock, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
@@ -167,7 +167,7 @@ export function OwnerLayout() {
           <PageTransition key={location.pathname}>
             {pageState === 'show' ? (
               <SuspenseOutlet>
-                <Outlet />
+                <FrozenOutlet />
               </SuspenseOutlet>
             ) : (
               <PageClosed locked={pageState === 'lock'} />
@@ -183,6 +183,17 @@ export function OwnerLayout() {
       <OwnerNav />
     </div>
   )
+}
+
+/**
+ * The page this transition opened with. While a page fades out it must not
+ * render the next page too: that second copy would read and clear the next
+ * page's link (Orders → Pickup's ?mode=pickup) before the real one opens.
+ */
+function FrozenOutlet() {
+  const outlet = useOutlet()
+  const [page] = useState(outlet)
+  return page
 }
 
 /**

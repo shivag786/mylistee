@@ -31,6 +31,8 @@ interface PickupBoardProps {
   prepDefault?: number
   shopTimer?: boolean
   lateRing?: boolean
+  /** Edit on an order: open it on the billing screen to add items. */
+  onEdit?: (order: Order) => void
 }
 
 /** From this width the order opens in a panel beside the tiles; narrower, in a sheet. */
@@ -62,7 +64,7 @@ function late(o: Order): boolean {
  * tile, grouped New → Preparing → Ready (oldest first), with no buttons on the
  * tiles. Tap one: its panel shows the whole order and only the next step.
  */
-export function PickupBoard({ orders, onAction, busy, prepDefault, shopTimer, lateRing }: PickupBoardProps) {
+export function PickupBoard({ orders, onAction, busy, prepDefault, shopTimer, lateRing, onEdit }: PickupBoardProps) {
   const { ref, width } = useWidth()
   const inline = width >= PANEL_FROM
   const lanes = useMemo(() => {
@@ -98,6 +100,7 @@ export function PickupBoard({ orders, onAction, busy, prepDefault, shopTimer, la
       prepDefault={prepDefault}
       shopTimer={shopTimer}
       lateRing={lateRing}
+      onEdit={onEdit}
       onClose={() => setPicked(null)}
     />
   )

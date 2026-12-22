@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Plus, ReceiptText, Search, Settings2, Utensils } from 'lucide-react'
+import { ListOrdered, Plus, ReceiptText, Search, Settings2, Utensils } from 'lucide-react'
 import { PrinterButton } from '@/features/pos/PrinterSettings'
 import { SERVICE_META } from '@/features/orders/serviceTypes'
 import type { ServiceType } from '@/features/orders/serviceTypes'
@@ -19,6 +19,10 @@ export interface PosTopBarProps {
   onMode?: (mode: string) => void
   /** Start a bill in place (Quick order); otherwise the button links to Quick order. */
   onNewOrder?: () => void
+  /** Dine-in: the tables are the way in, so no "New order" button. */
+  newOrder?: 'shown' | 'hidden'
+  /** On a pickup bill: in place of "New order", back to that service's open orders (with their count). */
+  backToOrders?: { label: string; count: number; onClick: () => void }
 }
 
 /**
@@ -26,7 +30,7 @@ export interface PosTopBarProps {
  * the service tabs, a bill / token search, the printer, order settings and
  * "New order". Fixed under the panel's top bar on a computer.
  */
-export function PosTopBar({ modes, active, counts, onMode, onNewOrder }: PosTopBarProps) {
+export function PosTopBar({ modes, active, counts, onMode, onNewOrder, newOrder = 'shown', backToOrders }: PosTopBarProps) {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const tabs = [...modes].sort((a, b) => Number(b === 'dine_in') - Number(a === 'dine_in'))
@@ -110,7 +114,16 @@ export function PosTopBar({ modes, active, counts, onMode, onNewOrder }: PosTopB
         >
           <Settings2 className="size-4" aria-hidden />
         </Link>
-        {onNewOrder ? (
+        {backToOrders ? (
+          <button
+            type="button"
+            onClick={backToOrders.onClick}
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-4 text-caption font-bold text-primary-foreground shadow-soft transition hover:bg-primary-hover"
+          >
+            <ListOrdered className="size-4" aria-hidden /> {backToOrders.label}
+            <span className="rounded-full bg-primary-foreground/20 px-1.5 text-[11px] font-black tabular-nums">{backToOrders.count}</span>
+          </button>
+        ) : newOrder === 'hidden' ? null : onNewOrder ? (
           <button
             type="button"
             onClick={onNewOrder}

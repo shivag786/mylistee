@@ -23,6 +23,8 @@ export interface OrderPanelProps {
   prepDefault?: number
   shopTimer?: boolean
   lateRing?: boolean
+  /** Edit: open the order on the billing screen (add items, KOT goes out); else the old edit box. */
+  onEdit?: (order: Order) => void
   onClose: () => void
 }
 
@@ -31,7 +33,7 @@ export interface OrderPanelProps {
  * money, and only the next step as one big button. KOT again, print, edit and
  * cancel stay as small links.
  */
-export function OrderPanel({ order, onAction, busy, prepDefault, shopTimer, lateRing, onClose }: OrderPanelProps) {
+export function OrderPanel({ order, onAction, busy, prepDefault, shopTimer, lateRing, onEdit, onClose }: OrderPanelProps) {
   const print = usePrintOrder()
   const [editing, setEditing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -149,7 +151,7 @@ export function OrderPanel({ order, onAction, busy, prepDefault, shopTimer, late
             <ReceiptText className="size-3.5" aria-hidden /> Print bill
           </button>
           {(order.status === 'placed' || order.status === 'confirmed') && (
-            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1.5 text-primary hover:underline">
+            <button type="button" onClick={() => (onEdit ? onEdit(order) : setEditing(true))} className="inline-flex items-center gap-1.5 text-primary hover:underline">
               <Pencil className="size-3.5" aria-hidden /> Edit
             </button>
           )}

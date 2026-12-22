@@ -532,6 +532,18 @@ export function QuickOrderPage() {
     if (m !== 'dine_in') setView('board')
   }
 
+  /** "Edit" on a pickup order: it opens here; what is added joins it and goes to the kitchen. */
+  function addToOrder(o: Order) {
+    resetBill()
+    setView('bill')
+    setTarget({
+      tableId: null,
+      name: `#${o.token}`,
+      addTo: { id: o.id, token: o.token, bill: null, amount: o.total, since: o.placedAt ?? o.createdAt ?? null },
+    })
+    setTimeout(() => itemRef.current?.focus(), 0)
+  }
+
   /** "New order" (F2): a fresh bill of the service shown; on Dine-in, a bill without a table. */
   function newOrder() {
     setView('bill')
@@ -588,6 +600,8 @@ export function QuickOrderPage() {
         })
         toast.success(`Added to ${order.tableLabel ?? `#${order.token}`} · sent to the kitchen`)
         if (kotFor(order)) await print(order, 'kot-added')
+        // A pickup order opened from its tile: back to the pickup orders.
+        if (!isDineIn) setView('board')
       } else {
         order = await apiClient.post<Order>('business/orders', {
           items: cart.map(apiLine),
@@ -616,8 +630,13 @@ export function QuickOrderPage() {
         if (isDineIn && !paid && !payment) {
           if (kotFor(order)) await print(order, 'kot')
         } else if (printer.autoPrint) {
-          // Printing only when it is switched on (POS → Printer → print on its own).
+          // The bill prints by itself only when switched on (POS → Printer → print on its own);
+          // the KOT comes with it when the shop wants one for this order type.
           await print(order, 'both')
+        } else if (kotFor(order)) {
+          // No bill printing here, but the kitchen still gets its ticket
+          // (Settings → Order & KOT → KOT for pickup / delivery).
+          await print(order, 'kot')
         }
       }
       setPayOpen(false)
@@ -746,7 +765,20 @@ export function QuickOrderPage() {
         active={mode}
         counts={(m) => ({ open: countOf(m), fresh: newOf(m) })}
         onMode={openMode}
-        onNewOrder={newOrder}
+        onNewOrder={isDineIn ? undefined : newOrder}
+        newOrder={isDineIn ? 'hidden' : 'shown'}
+        backToOrders={
+          !isDineIn && !showBoard
+            ? {
+                label: `${SERVICE_LABELS[mode] ?? mode} orders`,
+                count: modeList.length,
+                onClick: () => {
+                  if (target?.addTo) resetBill()
+                  setView('board')
+                },
+              }
+            : undefined
+        }
       />
       {/* A table QR order waiting on the tables screen: accept it without hunting for the table. */}
       <AnimatePresence>
@@ -774,6 +806,7 @@ export function QuickOrderPage() {
           prepDefault={serviceSettings.data?.prepMinutes ?? 15}
           shopTimer={serviceSettings.data?.shopTimer ?? false}
           lateRing={serviceSettings.data?.lateRing ?? true}
+          onEdit={addToOrder}
         />
       ) : onBoard ? (
         <TableBoard
@@ -893,6 +926,36 @@ export function QuickOrderPage() {
                         .catch(fail)
                     }}
                   />
+                )}
+              </div>
+            )}
+
+            {!isDineIn && target?.addTo && (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetBill()
+                    setView('board')
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body font-bold text-red-600 transition hover:bg-red-100"
+                >
+                  <ArrowLeft className="size-4" aria-hidden /> Back to orders
+                </button>
+                <span className="rounded-xl bg-rose-100 px-3 py-1.5 text-body font-extrabold text-rose-700">
+                  {target.name}
+                </span>
+                <span className="text-caption text-text-secondary">
+                  Adding to order #{target.addTo.token} ({money(runningOrder?.total ?? target.addTo.amount)}) — new items go to the kitchen
+                </span>
+                {runningOrder && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(runningOrder)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-caption font-bold text-foreground transition hover:border-primary hover:text-primary sm:ml-auto"
+                  >
+                    <Pencil className="size-4" aria-hidden /> Change quantities
+                  </button>
                 )}
               </div>
             )}
@@ -1307,7 +1370,7 @@ export function QuickOrderPage() {
                         : 'KOT · send to kitchen'}{' '}
                       <Kbd>F9</Kbd>
                     </Button>
-                    {runningOrder && (
+                    {isDineIn && runningOrder && (
                       <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
                         {runningOrder.billPrintedAt ? (
                           <Button
@@ -1334,7 +1397,7 @@ export function QuickOrderPage() {
                         </Button>
                       </div>
                     )}
-                    {runningOrder?.billPrintedAt && (
+                    {isDineIn && runningOrder?.billPrintedAt && (
                       <p className="text-center text-small font-bold text-emerald-700">
                         ✓ Bill printed — print again only if needed
                       </p>
@@ -2028,9 +2091,9 @@ const DESIGNS: { id: BoardDesign; label: string; hint: string }[] = [
 ]
 function loadDesign(): BoardDesign {
   try {
-    return localStorage.getItem(DESIGN_KEY) === 'round' ? 'round' : 'tree'
+    return localStorage.getItem(DESIGN_KEY) === 'tree' ? 'tree' : 'round'
   } catch {
-    return 'tree'
+    return 'round'
   }
 }
 
