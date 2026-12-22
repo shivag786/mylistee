@@ -1,0 +1,56 @@
+/**
+ * Grow page: what is running (combos, menu offers, coupon codes, spin prizes),
+ * how many people used each, and a one-tap stop. Creating goes through the AI
+ * advisor (approve), the combo builder, promotions and offers as before.
+ */
+import { apiClient } from '@/services/apiClient'
+
+export interface GrowCombo {
+  id: string
+  name: string
+  price: number
+  endsAt: string | null
+  orders: number
+  sold: number
+  revenue: number
+}
+
+export interface GrowOffer {
+  kind: 'promotion' | 'coupon'
+  id: string
+  name: string
+  item: string | null
+  /** False while a scheduled / happy-hour offer waits for its time. */
+  live: boolean
+  endsAt: string | null
+  orders: number
+  sold: number
+}
+
+export interface GrowPrize {
+  id: string
+  title: string
+  endsAt: string | null
+  wins: number
+}
+
+export interface GrowSummary {
+  combos: GrowCombo[]
+  offers: GrowOffer[]
+  spin: {
+    minPrizes: number
+    running: boolean
+    prizes: GrowPrize[]
+    spins: number
+    spinsToday: number
+    players: number
+  }
+}
+
+export type GrowStopType = 'combo' | 'promotion' | 'coupon' | 'prize'
+
+export const growService = {
+  get: () => apiClient.get<GrowSummary>('business/grow'),
+  stop: (type: GrowStopType, id: string) =>
+    apiClient.post<GrowSummary>('business/grow/stop', { type, id }),
+}

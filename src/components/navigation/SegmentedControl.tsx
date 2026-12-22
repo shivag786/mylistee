@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { useId } from 'react'
 import { cn } from '@/utils/cn'
 
 export interface SegmentOption<T extends string> {
   value: T
-  label: string
+  /** Text, or text with an icon / count. */
+  label: ReactNode
 }
 
 interface SegmentedControlProps<T extends string> {

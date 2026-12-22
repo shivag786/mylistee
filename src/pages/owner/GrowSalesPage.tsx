@@ -1,133 +1,164 @@
 import { useState } from 'react'
-import { Plus, Megaphone, Pause, Play, Pencil, Package } from 'lucide-react'
-import { Card } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { IconButton } from '@/components/ui/icon-button'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { motion } from 'framer-motion'
+import { Disc3, MessageCircle, Package, Tag } from 'lucide-react'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
-import { EmptyState } from '@/components/feedback/EmptyState'
-import { Stagger, StaggerItem } from '@/components/motion/Stagger'
-import { PromotionForm } from '@/features/owner/components/PromotionForm'
+import { SegmentedControl } from '@/components/navigation/SegmentedControl'
 import { PlanUsageBanner } from '@/features/owner/components/PlanUsageBanner'
-import { usePromotions, usePromotionActions } from '@/features/owner/hooks/usePromotions'
+import { WhatsAppNextVisitPanel } from '@/features/owner/components/WhatsAppNextVisitPanel'
+import { IdeasTab } from '@/features/owner/components/grow/IdeasTab'
+import { RunningList } from '@/features/owner/components/grow/RunningList'
+import { SpinTab } from '@/features/owner/components/grow/SpinTab'
+import { AllPromotions } from '@/features/owner/components/grow/AllPromotions'
+import { rupees } from '@/features/owner/components/grow/growTime'
+import { useGrow } from '@/features/owner/hooks/useGrow'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { toast } from '@/utils/toast'
-import { ApiError } from '@/types/api'
-import { MESSAGES } from '@/constants/messages'
-import { PROMOTION_STATUS_TONE, promotionSummary, type Promotion } from '@/features/owner/promotionTypes'
+import { ROUTES } from '@/constants/routes'
 
+const TABS = ['combo', 'offer', 'spin', 'whatsapp'] as const
+type Tab = (typeof TABS)[number]
+
+const TAB_LABEL: Record<Tab, { label: string; icon: typeof Package }> = {
+  combo: { label: 'Combos', icon: Package },
+  offer: { label: 'Offers', icon: Tag },
+  spin: { label: 'Spin', icon: Disc3 },
+  whatsapp: { label: 'WhatsApp', icon: MessageCircle },
+}
+
+const times = (n: number) => `${n} ${n === 1 ? 'order' : 'orders'}`
+
+/**
+ * Grow: one place to bring customers in. Each tab shows what is running (with
+ * how many people used it and a Stop), then ready-made AI ideas of that sort,
+ * asked per tab so a slow or failed ask never blanks the others.
+ */
 export function GrowSalesPage() {
-  usePageTitle('Grow sales')
-  const { data, isLoading, isError, refetch } = usePromotions()
-  const { setStatus } = usePromotionActions()
+  usePageTitle('Grow')
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '')
+    ? (params.get('tab') as Tab)
+    : 'combo'
+  const { data, isLoading, isError, refetch } = useGrow()
+  const [promoFormOpen, setPromoFormOpen] = useState(false)
 
-  const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<Promotion | null>(null)
-
-  const promotions = data ?? []
-
-  function openCreate() {
-    setEditing(null)
-    setFormOpen(true)
+  function go(next: Tab) {
+    const p = new URLSearchParams(params)
+    if (next === 'combo') p.delete('tab')
+    else p.set('tab', next)
+    setParams(p, { replace: true })
   }
 
-  function toggleStatus(p: Promotion) {
-    const action = p.status === 'paused' ? 'resume' : 'pause'
-    setStatus.mutate(
-      { id: p.id, action },
-      { onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic) },
-    )
+  const running = {
+    combo: data?.combos.length ?? 0,
+    offer: data?.offers.length ?? 0,
+    spin: data?.spin.prizes.length ?? 0,
   }
-
-
-  if (isLoading) {
-    return (
-      <div className="flex min-h-[50dvh] items-center justify-center">
-        <Spinner size={32} label="Loading promotions" />
-      </div>
-    )
-  }
-  if (isError) return <ErrorState onRetry={() => void refetch()} />
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-title font-bold text-foreground">Grow sales</h1>
-          <p className="text-caption text-text-secondary">
-            Create a promotion once — it starts and stops on its own.
-          </p>
-        </div>
-        <Button leftIcon={<Plus className="size-5" />} onClick={openCreate}>
-          New promotion
-        </Button>
+      <header className="space-y-1">
+        <h1 className="text-title font-bold text-foreground">Grow</h1>
+        <p className="text-caption text-text-secondary">
+          Start a combo, offer or spin in one tap. It stops on its own at the end time.
+        </p>
       </header>
 
-      <PlanUsageBanner metric="activePromotions" />
-
-      {promotions.length === 0 ? (
-        <EmptyState
-          icon={<Megaphone className="size-7" />}
-          title="No promotions yet"
-          description="Run a discount, happy hour, or flash sale to bring customers in."
-          actionLabel="New promotion"
-          onAction={openCreate}
-        />
-      ) : (
-        <Stagger className="space-y-3">
-          {promotions.map((p) => (
-            <StaggerItem key={p.id}>
-              <Card className="flex flex-wrap items-center gap-4" padding="md">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-body font-semibold text-foreground">{p.name}</p>
-                    <Badge tone={PROMOTION_STATUS_TONE[p.status]}>{p.status}</Badge>
-                    {p.isActiveNow && <Badge tone="success">Live now</Badge>}
-                  </div>
-                  <p className="text-caption text-text-secondary">
-                    {p.typeLabel} · {promotionSummary(p)}
-                  </p>
-                  <p className="mt-0.5 inline-flex items-center gap-1 text-small text-text-muted">
-                    <Package className="size-3" aria-hidden />
-                    {p.productName ?? 'All products'}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  {p.status !== 'expired' && (
-                    <IconButton
-                      aria-label={p.status === 'paused' ? 'Resume' : 'Pause'}
-                      size="sm"
-                      onClick={() => toggleStatus(p)}
-                      disabled={setStatus.isPending}
-                    >
-                      {p.status === 'paused' ? (
-                        <Play className="size-4" aria-hidden />
-                      ) : (
-                        <Pause className="size-4" aria-hidden />
-                      )}
-                    </IconButton>
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <SegmentedControl<Tab>
+          ariaLabel="Grow sections"
+          options={TABS.map((t) => {
+            const Icon = TAB_LABEL[t].icon
+            const n = t === 'whatsapp' ? 0 : running[t]
+            return {
+              value: t,
+              label: (
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <Icon className="size-4" aria-hidden />
+                  {TAB_LABEL[t].label}
+                  {n > 0 && (
+                    <span className="rounded-full bg-success px-1.5 text-small font-bold text-success-foreground">
+                      {n}
+                    </span>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    leftIcon={<Pencil className="size-4" />}
-                    onClick={() => {
-                      setEditing(p)
-                      setFormOpen(true)
-                    }}
-                  >
-                    Edit
-                  </Button>
-                </div>
-              </Card>
-            </StaggerItem>
-          ))}
-        </Stagger>
-      )}
+                </span>
+              ),
+            }
+          })}
+          value={tab}
+          onChange={go}
+        />
+      </div>
 
-      <PromotionForm open={formOpen} onOpenChange={setFormOpen} promotion={editing} />
+      <motion.div
+        key={tab}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2 }}
+      >
+        {tab === 'whatsapp' ? (
+          <WhatsAppNextVisitPanel onRecharge={() => navigate(ROUTES.owner.whatsapp)} />
+        ) : isLoading ? (
+          <div className="flex min-h-[40dvh] items-center justify-center">
+            <Spinner size={32} label="Loading" />
+          </div>
+        ) : isError || !data ? (
+          <ErrorState onRetry={() => void refetch()} />
+        ) : tab === 'spin' ? (
+          <SpinTab spin={data.spin} />
+        ) : tab === 'combo' ? (
+          <IdeasTab
+            kind="combo"
+            onManual={() => navigate(ROUTES.owner.combos)}
+            running={
+              <RunningList
+                empty="No combo running. Start one from the ideas below."
+                rows={data.combos.map((c) => ({
+                  type: 'combo',
+                  id: c.id,
+                  name: c.name,
+                  sub: rupees(c.price),
+                  used:
+                    c.orders > 0 ? `${times(c.orders)} · ${rupees(c.revenue)}` : 'No orders yet',
+                  endsAt: c.endsAt,
+                }))}
+              />
+            }
+          />
+        ) : (
+          <div className="space-y-8">
+            <IdeasTab
+              kind="offer"
+              onManual={() => setPromoFormOpen(true)}
+              running={
+                <RunningList
+                  empty="No offer running. Start one from the ideas below."
+                  rows={data.offers.map((o) => ({
+                    type: o.kind,
+                    id: o.id,
+                    name: o.name,
+                    sub: o.item,
+                    used:
+                      o.kind === 'coupon'
+                        ? `Used ${o.orders} times`
+                        : o.orders > 0
+                          ? times(o.orders)
+                          : 'No orders yet',
+                    endsAt: o.endsAt,
+                    live: o.live,
+                  }))}
+                />
+              }
+            />
+            <section className="space-y-3 border-t border-border pt-6">
+              <h2 className="text-body-lg font-bold text-foreground">All menu offers</h2>
+              <PlanUsageBanner metric="activePromotions" />
+              <AllPromotions formOpen={promoFormOpen} setFormOpen={setPromoFormOpen} />
+            </section>
+          </div>
+        )}
+      </motion.div>
     </div>
   )
 }

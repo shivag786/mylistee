@@ -71,11 +71,11 @@ export interface OwnerNavItem {
   shortLabel: string
   icon: LucideIcon
   /**
-   * Shown in the horizontal bottom nav on mobile. Everything else lives in the
+   * Place (1-5) in the horizontal bottom nav on mobile. Everything else lives in the
    * side menu — the desktop sidebar, or the drawer behind the mobile menu
    * button — so every page stays reachable on a phone.
    */
-  bottomNav?: boolean
+  bottomNav?: number
   /** Admin-toggleable module id; absent ⇒ core item, always shown. */
   module?: OwnerModuleId
   /** The sidebar heading this item sits under. */
@@ -90,11 +90,11 @@ export type OwnerNavGroup = 'Home' | 'Orders' | 'Menu' | 'Grow' | 'Reach custome
  * the mobile bottom nav (document/phase/07). Every feature is listed here.
  */
 export const OWNER_NAV: OwnerNavItem[] = [
-  { to: ROUTES.owner.dashboard, label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard, bottomNav: true, group: 'Home' },
+  { to: ROUTES.owner.dashboard, label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard, bottomNav: 1, group: 'Home' },
   { to: ROUTES.owner.alerts, label: 'Alerts', shortLabel: 'Alerts', icon: TriangleAlert, group: 'Home' },
 
   // Every live order (tables, pickup board) and the counter bill, in one place.
-  { to: ROUTES.owner.quickOrder, label: 'Quick order', shortLabel: 'Orders', icon: Zap, bottomNav: true, module: 'orders', group: 'Orders' },
+  { to: ROUTES.owner.quickOrder, label: 'Quick order', shortLabel: 'Orders', icon: Zap, bottomNav: 2, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.pos, label: 'POS · New bill', shortLabel: 'POS', icon: Printer, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.khata, label: 'Khata (udhaar)', shortLabel: 'Khata', icon: NotebookPen, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.cash, label: 'Cash & day close', shortLabel: 'Cash', icon: Wallet, module: 'orders', group: 'Orders' },
@@ -106,15 +106,15 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.cakes, label: 'Custom cakes', shortLabel: 'Cakes', icon: CakeSlice, module: 'custom_cakes', group: 'Orders' },
   { to: ROUTES.owner.bookings, label: 'Table bookings', shortLabel: 'Bookings', icon: CalendarCheck, module: 'tables', group: 'Orders' },
 
-  { to: ROUTES.owner.products, label: 'Products', shortLabel: 'Product', icon: Package, bottomNav: true, module: 'products', group: 'Menu' },
-  { to: ROUTES.owner.combos, label: 'Combos', shortLabel: 'Combo', icon: Layers, bottomNav: true, module: 'combos', group: 'Menu' },
+  { to: ROUTES.owner.products, label: 'Products', shortLabel: 'Product', icon: Package, bottomNav: 4, module: 'products', group: 'Menu' },
+  { to: ROUTES.owner.combos, label: 'Combos', shortLabel: 'Combo', icon: Layers, module: 'combos', group: 'Menu' },
   { to: ROUTES.owner.rawStock, label: 'Raw stock & recipes', shortLabel: 'Stock', icon: Boxes, module: 'inventory', group: 'Menu' },
 
   { to: ROUTES.owner.aiAdvisor, label: 'AI growth advisor', shortLabel: 'AI ideas', icon: Sparkles, group: 'Grow' },
   { to: ROUTES.owner.rewards, label: 'Rewards & coupons', shortLabel: 'Rewards', icon: Gift, module: 'rewards', group: 'Grow' },
   { to: ROUTES.owner.loyalty, label: 'Loyalty coins', shortLabel: 'Coins', icon: Coins, module: 'loyalty', group: 'Grow' },
   { to: ROUTES.owner.offers, label: 'Spin rewards', shortLabel: 'Spin', icon: Tag, module: 'spin_rewards', group: 'Grow' },
-  { to: ROUTES.owner.growSales, label: 'Grow sales', shortLabel: 'Grow', icon: Megaphone, module: 'grow_sales', group: 'Grow' },
+  { to: ROUTES.owner.growSales, label: 'Grow', shortLabel: 'Grow', icon: Megaphone, bottomNav: 3, module: 'grow_sales', group: 'Grow' },
   { to: ROUTES.owner.redeem, label: 'Redeem', shortLabel: 'Redeem', icon: ScanLine, module: 'redeem', group: 'Grow' },
 
   { to: ROUTES.owner.notify, label: 'Notify customers', shortLabel: 'Notify', icon: BellRing, module: 'notifications', group: 'Reach customers' },
@@ -130,7 +130,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
 
   { to: ROUTES.owner.analytics, label: 'Analytics', shortLabel: 'Stats', icon: BarChart3, module: 'analytics', group: 'Insights' },
 
-  { to: ROUTES.owner.profile, label: 'Business profile', shortLabel: 'Profile', icon: Store, bottomNav: true, group: 'Account' },
+  { to: ROUTES.owner.profile, label: 'Business profile', shortLabel: 'Profile', icon: Store, bottomNav: 5, group: 'Account' },
   { to: ROUTES.owner.staff, label: 'Staff', shortLabel: 'Staff', icon: UserCog, group: 'Account' },
   { to: ROUTES.owner.settings, label: 'Settings', shortLabel: 'Settings', icon: Settings, group: 'Account' },
   { to: ROUTES.owner.subscription, label: 'Plan & billing', shortLabel: 'Plan', icon: CreditCard, group: 'Account' },
@@ -148,8 +148,8 @@ export function groupOwnerNav(items: OwnerNavItem[]): { group: OwnerNavGroup; it
   return groups
 }
 
-/** The five horizontal tabs: Home, Product, Combo, Order, Profile. */
-export const OWNER_MOBILE_NAV = OWNER_NAV.filter((item) => item.bottomNav)
+/** The five horizontal tabs: Home, Orders, Grow, Product, Profile. */
+export const OWNER_MOBILE_NAV = OWNER_NAV.filter((item) => item.bottomNav).sort((a, b) => (a.bottomNav ?? 0) - (b.bottomNav ?? 0))
 
 /** A module is on unless the admin explicitly disabled it (missing ⇒ on). */
 export function isOwnerModuleEnabled(modules: Record<string, boolean> | undefined, id?: OwnerModuleId): boolean {

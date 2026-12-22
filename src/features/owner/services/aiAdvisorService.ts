@@ -5,7 +5,8 @@
  */
 import { apiClient } from '@/services/apiClient'
 
-export type AdvisorKind = 'sales' | 'growth'
+/** sales + growth: the AI advisor page. combo + offer: the Grow page tabs (sales ideas of one sort). */
+export type AdvisorKind = 'sales' | 'growth' | 'combo' | 'offer'
 
 export interface AdvisorProduct {
   id: number
@@ -107,6 +108,8 @@ export type AdvisorEdits = Partial<{
   sendTime: string | null
   sendNow: boolean
   offer: { type: 'percent' | 'flat'; value: number; minOrder?: number | null; validityDays?: number } | null
+  /** Last day it runs, YYYY-MM-DD (Grow page: today = 24 h, tomorrow = 48 h). */
+  until: string
 }>
 
 export const aiAdvisorService = {
