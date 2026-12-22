@@ -443,6 +443,16 @@ export function QuickOrderPage() {
   const [flash, setFlash] = useState<{ key: string; n: number } | null>(null)
   const billBox = useRef<HTMLDivElement>(null)
   const actionsRef = useRef<HTMLDivElement>(null)
+  // Phone / tablet: the send bar is pinned above the bottom bar; the bill keeps
+  // room under it (its height changes with dine-in Collect / Final bill rows).
+  const [actionsH, setActionsH] = useState(0)
+  useEffect(() => {
+    const el = actionsRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setActionsH(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
   useEffect(() => {
     if (!flash) return
     const box = billBox.current
@@ -941,7 +951,7 @@ export function QuickOrderPage() {
               onFavourite={favourite}
               noSearch
               noAll
-              className="h-[28rem] lg:h-[calc(100dvh-15rem)] lg:min-h-[26rem]"
+              className="h-[28rem] lg:h-[calc(100dvh-19rem)] lg:min-h-[24rem]"
             />
             </>
             )}
@@ -964,9 +974,9 @@ export function QuickOrderPage() {
           </div>
 
           {/* ------------- right: total and send ------------- */}
-          {/* Desktop: fits the screen — the bill scrolls inside, KOT stays in sight. */}
+          {/* Desktop: fits the screen under the POS bar — the bill scrolls inside, KOT stays in sight. */}
           {(wide || step === 'review') && (
-          <aside className="space-y-3 lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-5.5rem)] lg:flex-col lg:gap-3 lg:space-y-0 lg:self-start">
+          <aside className="space-y-3 lg:sticky lg:top-[8.5rem] lg:flex lg:h-[calc(100dvh-10rem)] lg:min-h-[30rem] lg:flex-col lg:gap-3 lg:space-y-0 lg:self-start">
             <div
               ref={billBox}
               className="scroll-grab relative hidden min-h-[6rem] space-y-2 overflow-y-auto pr-1 lg:block lg:flex-1"
@@ -980,7 +990,10 @@ export function QuickOrderPage() {
                 newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null}
               />
             </div>
-            <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-soft lg:max-h-[46%] lg:shrink-0">
+            <div
+              className="flex flex-col rounded-2xl border border-border bg-surface shadow-soft max-lg:mb-[calc(var(--qo-actions,0px)-2rem)] lg:max-h-[46%] lg:shrink-0 lg:overflow-hidden"
+              style={actionsH ? ({ '--qo-actions': `${actionsH}px` } as React.CSSProperties) : undefined}
+            >
               <div className="scroll-grab space-y-2 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                 {/* Coupons: closed by default, never applied on their own. */}
                 {!addingToRunning && coupons.length > 0 && (
@@ -1244,8 +1257,12 @@ export function QuickOrderPage() {
                 </section>
               </div>
 
-              {/* Always in sight: the total and the send buttons. */}
-              <div ref={actionsRef} className="space-y-2 border-t border-border bg-surface px-3 py-2.5">
+              {/* Always in sight: the total and the send buttons. On a phone or tablet
+                  they are pinned above the bottom bar, so KOT / Cash / Collect never need a scroll. */}
+              <div
+                ref={actionsRef}
+                className="space-y-2 border-t border-border bg-surface px-3 py-2.5 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:rounded-t-2xl max-lg:shadow-[0_-10px_24px_-14px_rgb(0_0_0/0.35)] lg:rounded-b-2xl"
+              >
                 <div className="flex items-baseline justify-between">
                   <span className="text-caption font-bold text-text-secondary">
                     {count} {count === 1 ? 'item' : 'items'}
