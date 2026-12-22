@@ -18,6 +18,10 @@ export interface PayMessageSettings {
   mode: PayMessageMode
   /** Print the bill at the final bill. */
   billPrint: boolean
+  /** Print a kitchen ticket for dine-in bills (null: not chosen, each device decides). */
+  kotDineIn?: boolean | null
+  /** Print a kitchen ticket for pickup, takeaway and delivery bills (null: each device decides). */
+  kotPickup?: boolean | null
   /** The shop has a UPI ID, so Pay now works. */
   upiReady: boolean
   /** Listee has a bill template approved and switched on. */
@@ -59,6 +63,8 @@ export function useSavePayMessage() {
       billPrint?: boolean
       orderAlerts?: boolean
       customerUpdates?: boolean
+      kotDineIn?: boolean
+      kotPickup?: boolean
     }) => apiClient.put<PayMessageSettings>('business/payment-message', changes),
     onSuccess: (data) => {
       qc.setQueryData(PAY_MESSAGE_KEY, data)
@@ -67,6 +73,20 @@ export function useSavePayMessage() {
     },
     onError: (err) => toast.error(errorText(err)),
   })
+}
+
+/**
+ * Does a bill of this order type print a kitchen ticket? The shop's choice
+ * for dine-in or for pickup / takeaway / delivery; until the shop chooses,
+ * this device's own KOT switch.
+ */
+export function kotWanted(
+  settings: Pick<PayMessageSettings, 'kotDineIn' | 'kotPickup'> | null | undefined,
+  serviceType: string | null | undefined,
+  deviceKot: boolean,
+): boolean {
+  const shop = serviceType === 'dine_in' ? settings?.kotDineIn : settings?.kotPickup
+  return shop ?? deviceKot
 }
 
 export function errorText(err: unknown): string {

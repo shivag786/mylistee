@@ -16,6 +16,7 @@ import { useOrderSound, setOrderSound } from '@/features/owner/orderSound'
 import { istDate } from '@/features/owner/orderStage'
 import { SERVICE_META, SERVICE_TYPES } from '@/features/orders/serviceTypes'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
@@ -24,8 +25,7 @@ import { cn } from '@/utils/cn'
 import type { Order, OrderStatusKey, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
 import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
-import { usePrintOrder } from '@/features/pos/usePrintOrder'
-import { loadPrinter } from '@/features/pos/printing'
+import { useKotFor, usePrintOrder } from '@/features/pos/usePrintOrder'
 import { PrinterButton } from '@/features/pos/PrinterSettings'
 import { ROUTES } from '@/constants/routes'
 
@@ -116,6 +116,8 @@ function isLate(o: Order): boolean {
 
 export function OrdersPage() {
   usePageTitle('Orders')
+  // Phones get short cards (tap for details) so more orders fit on the screen.
+  const isMobile = useIsMobile()
   // Every filter lives in the address, so the dashboard links straight to
   // "cash today" (/business/orders?tab=completed&payment=cash) and a refresh
   // keeps what was picked.
@@ -196,6 +198,7 @@ export function OrdersPage() {
   const lateRing = serviceSettings.data?.lateRing ?? true
   const shopTimer = serviceSettings.data?.shopTimer ?? false
   const print = usePrintOrder()
+  const kotFor = useKotFor()
 
   function handleAction(
     id: string,
@@ -210,7 +213,7 @@ export function OrdersPage() {
       {
         // Accepted: the kitchen ticket (with its ready-by time) prints at once.
         onSuccess: (order) => {
-          if (next === 'confirmed' && loadPrinter().kot) void print(order, 'kot')
+          if (next === 'confirmed' && kotFor(order)) void print(order, 'kot')
         },
         onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
       },
@@ -232,7 +235,18 @@ export function OrdersPage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-title font-bold text-foreground">Orders</h1>
+          {service && (
+            // Opened from Quick order's "Pickup orders": one tap back to billing.
+            <Link
+              to={ROUTES.owner.quickOrder}
+              className="-ml-1 mb-1 inline-flex h-8 items-center gap-0.5 rounded-lg pr-2 text-caption font-bold text-text-secondary hover:text-primary"
+            >
+              <ChevronLeft className="size-5" aria-hidden /> Quick order
+            </Link>
+          )}
+          <h1 className="text-title font-bold text-foreground">
+            {service ? `${SERVICE_META[service as keyof typeof SERVICE_META]?.label ?? service} orders` : 'Orders'}
+          </h1>
           <p className="text-caption text-text-secondary">
             {isLive ? 'Live queue. New orders appear by themselves.' : 'Past orders, page by page.'}
           </p>
@@ -428,6 +442,7 @@ export function OrdersPage() {
               onAction={handleAction}
               busy={status.isPending}
               openBills={isLive ? (live.data ?? []).filter((o) => o.id !== order.id && o.status === 'confirmed' && !o.paidOnline) : []}
+              compact={isMobile}
               prepDefault={prepDefault}
               lateRing={lateRing}
               shopTimer={shopTimer}

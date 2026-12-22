@@ -14,8 +14,7 @@ import { MESSAGES } from '@/constants/messages'
 import { beep } from '@/utils/beep'
 import { getOrderSound } from '../orderSound'
 import { useAddTime, useKitchenStatus } from '../hooks/useOrders'
-import { usePrintOrder } from '@/features/pos/usePrintOrder'
-import { loadPrinter } from '@/features/pos/printing'
+import { useKotFor, usePrintOrder } from '@/features/pos/usePrintOrder'
 import type { Order } from '../orderTypes'
 import { cn } from '@/utils/cn'
 import { mmss, useNow } from '../timer'
@@ -216,6 +215,7 @@ function alreadyPrinted(key: string): boolean {
  */
 export function AddedItems({ order }: { order: Order }) {
   const print = usePrintOrder()
+  const kotFor = useKotFor()
   const qc = useQueryClient()
   const [noting, setNoting] = useState(false)
   const added = (order.kitchenChanges ?? []).filter((c) => c.quantity > 0)
@@ -225,8 +225,7 @@ export function AddedItems({ order }: { order: Order }) {
 
   useEffect(() => {
     if (added.length + removed.length === 0 || printedRef.current) return
-    const settings = loadPrinter()
-    if (alreadyPrinted(key) || !settings.kot) return
+    if (alreadyPrinted(key) || !kotFor(order)) return
     printedRef.current = true
     try {
       localStorage.setItem(key, '1')

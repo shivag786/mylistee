@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Coins,
   X,
@@ -48,6 +48,7 @@ import { FinalBillButton } from './FinalBillButton'
 import { AcceptWithTimer, AddedItems, TimerPanel } from './OrderTimer'
 import {
   STAGE_CLASS,
+  dayIST,
   isUnpaid,
   orderStage,
   since,
@@ -79,6 +80,12 @@ interface OrderCardProps {
   defaultOpen?: boolean
   /** Inside a list row: no card shadow. */
   flat?: boolean
+  /**
+   * Phone queue: a short card (token, mobile, table or pickup, time, a few
+   * items, total) with only the next step; tap it for everything, and the next
+   * step then stays at the bottom of the screen while the details scroll.
+   */
+  compact?: boolean
 }
 
 /** Owner order card (Phase 7.5) — token, items, totals, and the next action(s). */
@@ -92,12 +99,205 @@ export function OrderCard({
   shopTimer = false,
   defaultOpen = false,
   flat = false,
+  compact = false,
 }: OrderCardProps) {
+  const [expanded, setExpanded] = useState(false)
+  if (compact && !expanded) {
+    return (
+      <CompactOrderCard order={order} onOpen={() => setExpanded(true)}>
+        <MainAction order={order} onAction={onAction} busy={busy} prepDefault={prepDefault} shopTimer={shopTimer} lateRing={lateRing} />
+      </CompactOrderCard>
+    )
+  }
+  return (
+    <FullOrderCard
+      order={order}
+      onAction={onAction}
+      busy={busy}
+      openBills={openBills}
+      prepDefault={prepDefault}
+      lateRing={lateRing}
+      shopTimer={shopTimer}
+      defaultOpen={defaultOpen || compact}
+      flat={flat}
+      onCollapse={compact ? () => setExpanded(false) : undefined}
+    />
+  )
+}
+
+/** The amount left to collect and the main buttons' state, shared by both card sizes. */
+function moneyState(order: Order) {
   // Only an advance leaves a specific sum to collect; a cash order has no
   // online share, so its due is just the total and the old labels still fit.
   const hasOnlineShare = (order.onlineAmount ?? 0) > 0
-  const due = hasOnlineShare ? (order.amountDue ?? null) : null
-  const fullyPrepaid = hasOnlineShare && Boolean(order.paidOnline) && (order.amountDue ?? 1) <= 0
+  return {
+    due: hasOnlineShare ? (order.amountDue ?? null) : null,
+    fullyPrepaid: hasOnlineShare && Boolean(order.paidOnline) && (order.amountDue ?? 1) <= 0,
+    dueNow: order.amountDue ?? order.total,
+    billFirst: order.serviceType === 'dine_in',
+    billPrinted: Boolean(order.billPrintedAt),
+  }
+}
+
+/**
+ * The one thing to do next, full width: accept, final bill / collect,
+ * paid online, or complete. Collect opens the payment box itself.
+ */
+function MainAction({
+  order,
+  onAction,
+  busy,
+  prepDefault = 15,
+  shopTimer = false,
+  lateRing = true,
+}: Pick<OrderCardProps, 'order' | 'onAction' | 'busy' | 'prepDefault' | 'shopTimer' | 'lateRing'>) {
+  const { due, fullyPrepaid, dueNow, billFirst, billPrinted } = moneyState(order)
+  const print = usePrintOrder()
+  const [paying, setPaying] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  return (
+    <>
+      {order.status === 'placed' && (
+        <AcceptWithTimer
+          order={order}
+          defaultMinutes={prepDefault}
+          showMinutes={shopTimer}
+          busy={busy}
+          onAccept={(minutes) => onAction(order.id, 'confirmed', undefined, undefined, undefined, minutes)}
+          onReject={() => setCancelling(true)}
+        />
+      )}
+      <TimerPanel order={order} lateRing={lateRing} compact />
+      {order.status === 'confirmed' && fullyPrepaid && (
+        <Button size="sm" fullWidth variant="success" leftIcon={<CheckCheck className="size-4" />} onClick={() => onAction(order.id, 'paid', 'online')} disabled={busy}>
+          Paid online
+        </Button>
+      )}
+      {order.status === 'confirmed' && !fullyPrepaid && (
+        <div className="flex gap-2">
+          {billFirst && !billPrinted ? (
+            <FinalBillButton order={order} main className="h-10 flex-1" />
+          ) : (
+            <Button size="sm" variant="success" className="h-10 flex-1 font-extrabold" leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
+              Collect ₹{due ?? dueNow}
+            </Button>
+          )}
+        </div>
+      )}
+      {order.status === 'paid' && (
+        <Button size="sm" fullWidth leftIcon={<CheckCheck className="size-4" />} onClick={() => onAction(order.id, 'completed')} disabled={busy}>
+          Complete
+        </Button>
+      )}
+      <PaymentDialog
+        open={paying}
+        amount={dueNow}
+        busy={busy}
+        phone={order.deliveryPhone}
+        name={order.customerName}
+        billRef={order.invoiceNo ?? order.token}
+        printable
+        onClose={() => setPaying(false)}
+        onConfirm={(payment, andPrint) => {
+          onAction(order.id, 'paid', undefined, payment)
+          setPaying(false)
+          // "Save & print": the paid bill, without the pay-by-UPI QR.
+          if (andPrint)
+            void print({ ...order, status: 'paid', amountDue: 0, paidAt: new Date().toISOString() }, 'bill')
+        }}
+      />
+      <CancelOrderDialog
+        order={order}
+        open={cancelling}
+        busy={busy}
+        onClose={() => setCancelling(false)}
+        onConfirm={(reason) => {
+          onAction(order.id, 'cancelled', undefined, undefined, reason)
+          setCancelling(false)
+        }}
+      />
+    </>
+  )
+}
+
+/** "9876543210" → "••3210": enough to match the customer, short on a phone. */
+function lastDigits(phone?: string | null): string | null {
+  const d = (phone ?? '').replace(/\D/g, '')
+  return d.length >= 4 ? `••${d.slice(-4)}` : null
+}
+
+/** The short phone card: who, where, when, a taste of the items, the total, and the next step. */
+function CompactOrderCard({ order, onOpen, children }: { order: Order; onOpen: () => void; children: ReactNode }) {
+  const stage = orderStage(order)
+  const placedAt = order.placedAt ?? order.createdAt
+  const count = order.items.reduce((s, i) => s + i.quantity, 0)
+  const shown = order.items.slice(0, 2)
+  const rest = order.items.length - shown.length
+  const mobile = lastDigits(order.deliveryPhone)
+  const Icon = SERVICE_META[order.serviceType]?.icon ?? Utensils
+  return (
+    <Card className="flex flex-col gap-2 overflow-hidden" padding="none">
+      <button type="button" onClick={onOpen} className="space-y-1 px-3.5 pt-3 text-left" aria-label={`Order #${order.token}: show details`}>
+        <span className="flex items-center gap-2">
+          <span className="font-mono text-lg font-bold tracking-wide text-foreground">#{order.token}</span>
+          {order.tableLabel ? (
+            <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 text-small font-extrabold text-primary">
+              <Armchair className="size-3" aria-hidden /> {order.tableLabel}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 text-small font-extrabold uppercase text-secondary-foreground">
+              <Icon className="size-3" aria-hidden /> {order.serviceLabel}
+            </span>
+          )}
+          {mobile && (
+            <span className="inline-flex items-center gap-0.5 text-small font-semibold text-text-secondary">
+              <Phone className="size-3" aria-hidden /> {mobile}
+            </span>
+          )}
+          <span className="ml-auto">
+            <StageTag stage={stage} small />
+          </span>
+        </span>
+        {placedAt && (
+          <span className="flex items-center gap-1 text-small text-text-muted">
+            <Clock className="size-3" aria-hidden /> {dayIST(placedAt)}, {timeIST(placedAt)}
+            {order.status !== 'completed' && order.status !== 'cancelled' && <span className="font-semibold text-text-secondary">· {since(placedAt)} ago</span>}
+          </span>
+        )}
+        <span className="flex items-end justify-between gap-3 border-t border-dashed border-border pt-1.5">
+          <span className="min-w-0 text-caption text-foreground">
+            <span className="line-clamp-1">{shown.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
+            <span className="text-small font-semibold text-primary">
+              {rest > 0 ? `+${rest} more · ` : ''}
+              {count} {count === 1 ? 'item' : 'items'} · details
+              <ChevronDown className="ml-0.5 inline size-3" aria-hidden />
+            </span>
+          </span>
+          <span className="shrink-0 text-lg font-extrabold tabular-nums text-foreground">₹{order.total}</span>
+        </span>
+      </button>
+      <div className="px-3.5">
+        <AddedItems order={order} />
+      </div>
+      <div className="space-y-2 px-3.5 pb-3">{children}</div>
+    </Card>
+  )
+}
+
+/** The whole order: every line, the money, and every action. */
+function FullOrderCard({
+  order,
+  onAction,
+  busy,
+  openBills = [],
+  prepDefault = 15,
+  lateRing = true,
+  shopTimer = false,
+  defaultOpen = false,
+  flat = false,
+  onCollapse,
+}: Omit<OrderCardProps, 'compact'> & { onCollapse?: () => void }) {
+  const { due, fullyPrepaid, dueNow, billFirst, billPrinted } = moneyState(order)
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
   const [merging, setMerging] = useState(false)
@@ -105,7 +305,6 @@ export function OrderCard({
   const [cancelling, setCancelling] = useState(false)
   const [open, setOpen] = useState(defaultOpen)
   const editable = order.status === 'placed' || order.status === 'confirmed'
-  const dueNow = order.amountDue ?? order.total
   const lineCount = order.items.reduce((s, i) => s + i.quantity, 0)
   const stage = orderStage(order)
   const placedAt = order.placedAt ?? order.createdAt
@@ -113,8 +312,6 @@ export function OrderCard({
   const mergeable = order.status === 'confirmed' && !order.paidOnline && openBills.length > 0
   const splittable = order.status === 'confirmed' && !order.paidOnline && lineCount > 1
   const cancellable = order.status === 'confirmed'
-  const billFirst = order.serviceType === 'dine_in'
-  const billPrinted = Boolean(order.billPrintedAt)
   // Lines grouped by KOT (1, 2, 3…) once more food went in; cancelled food stays, struck out.
   const kots = [...new Set(order.items.map((i) => i.kotNo ?? 1))].sort((a, b) => a - b)
   const cancelled = order.cancelledItems ?? []
@@ -146,6 +343,16 @@ export function OrderCard({
           <span className="ml-auto">
             <StageTag stage={stage} small />
           </span>
+          {onCollapse && (
+            <button
+              type="button"
+              onClick={onCollapse}
+              aria-label="Show less"
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-text-muted hover:bg-surface-muted hover:text-foreground"
+            >
+              <ChevronDown className="size-4 rotate-180" aria-hidden />
+            </button>
+          )}
         </div>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small text-text-secondary">
           <span className="inline-flex items-center gap-1">
@@ -301,7 +508,8 @@ export function OrderCard({
       </div>
 
       <div className="mt-auto space-y-2 px-3.5 pb-3">
-        {/* The one thing to do next, full width. */}
+        {/* The one thing to do next, full width. On a phone with the card opened, it stays above the bottom bar while the details scroll. */}
+        <div className={cn('space-y-2', onCollapse && 'sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-3.5 border-t border-border bg-surface/95 px-3.5 py-2 shadow-[0_-8px_16px_-12px_rgba(16,24,40,0.3)] backdrop-blur')}>
         {order.status === 'placed' && (
           <AcceptWithTimer
             order={order}
@@ -356,6 +564,7 @@ export function OrderCard({
             Complete
           </Button>
         )}
+        </div>
 
         {/* Everything else, in even rows; rarely used ones under More. */}
         <div className="flex items-start gap-2">

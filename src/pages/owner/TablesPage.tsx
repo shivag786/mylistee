@@ -45,9 +45,10 @@ import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { UpsellSetupCard } from '@/features/owner/components/UpsellSetupCard'
+import { SettingsHeader } from '@/features/owner/components/SettingsHeader'
 
 export function TablesPage() {
-  usePageTitle('Order settings')
+  usePageTitle('Tables & service')
   const settings = useServiceSettings()
   const tables = useTables()
 
@@ -64,12 +65,11 @@ export function TablesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-title font-bold text-foreground">Order settings</h1>
-        <p className="text-caption text-text-secondary">
-          How customers order from you before they reach the shop, how long food takes, and how they pay.
-        </p>
-      </div>
+      <SettingsHeader
+        title="Tables & service"
+        hint="How customers order from you before they reach the shop, how long food takes, and how they pay."
+        icon={<Armchair className="size-5" aria-hidden />}
+      />
 
       <ShopTypeCard data={settings.data} />
 

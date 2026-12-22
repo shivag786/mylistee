@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -15,11 +16,14 @@ import {
   Banknote,
   ChefHat,
   ChevronDown,
+  ClipboardList,
   Link2,
+  Pencil,
   Minus,
   Plus,
   Printer,
   ReceiptText,
+  Settings2,
   Smartphone,
   Split,
   Ticket,
@@ -53,11 +57,12 @@ import { OptionsDialog } from '@/features/pos/OptionsDialog'
 import { MenuPicker, type PickedLine } from '@/features/pos/MenuPicker'
 import { score, splitQty } from '@/features/pos/menuSearch'
 import { loadPrinter } from '@/features/pos/printing'
-import { usePrintOrder } from '@/features/pos/usePrintOrder'
+import { useKotFor, usePrintOrder } from '@/features/pos/usePrintOrder'
 import { PrinterButton } from '@/features/pos/PrinterSettings'
 import { MobileMenu } from '@/features/pos/MobileMenu'
 import { FinalBillButton, FinalBillDialog } from '@/features/owner/components/FinalBillButton'
 import { CancelOrderDialog } from '@/features/owner/components/CancelOrderDialog'
+import { EditOrderDialog } from '@/features/owner/components/EditOrderDialog'
 import { apiClient } from '@/services/apiClient'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
@@ -249,6 +254,7 @@ export function QuickOrderPage() {
   const [clearAsk, setClearAsk] = useState(false)
   const qc = useQueryClient()
   const print = usePrintOrder()
+  const kotFor = useKotFor()
   const setStatus = useOrderStatus()
   const { data: products = [], isLoading } = useProducts()
   const { data: combos = [] } = useCombos()
@@ -311,6 +317,8 @@ export function QuickOrderPage() {
   const [cancelling, setCancelling] = useState<Order | null>(null)
   // The final bill opened from a table's 🖨 on the board.
   const [billFor, setBillFor] = useState<Order | null>(null)
+  // A bill open in the POS edit screen (items, table, customer, discount).
+  const [editing, setEditing] = useState<Order | null>(null)
   // The shop's own label for a new party at the table ("Seat 2"), optional.
   const [tableTag, setTableTag] = useState('')
   // "Join tables": more tables for this one party (uuids, for a bill not sent yet).
@@ -511,7 +519,7 @@ export function QuickOrderPage() {
           ...(name.trim() ? { customerName: name.trim() } : {}),
         })
         toast.success(`Added to ${order.tableLabel ?? `#${order.token}`} · sent to the kitchen`)
-        if (loadPrinter().kot) await print(order, 'kot-added')
+        if (kotFor(order)) await print(order, 'kot-added')
       } else {
         order = await apiClient.post<Order>('business/orders', {
           items: cart.map(apiLine),
@@ -538,10 +546,10 @@ export function QuickOrderPage() {
         )
         const printer = loadPrinter()
         if (isDineIn && !paid && !payment) {
-          if (printer.kot) await print(order, 'kot')
+          if (kotFor(order)) await print(order, 'kot')
         } else if (printer.autoPrint) {
           // Printing only when it is switched on (POS → Printer → print on its own).
-          await print(order, printer.kot ? 'both' : 'bill')
+          await print(order, 'both')
         }
       }
       setPayOpen(false)
@@ -586,6 +594,11 @@ export function QuickOrderPage() {
   const runningOrder = target?.addTo
     ? activeOrders?.find((o) => o.id === target.addTo?.id)
     : undefined
+  // The table of the bill open now, and the name its next party's bill gets (T5-B).
+  const targetTable = target?.tableId ? tables.find((t) => t.id === target.tableId) : undefined
+  const nextBillName = targetTable ? `${targetTable.label}-${targetTable.live.nextBill ?? 'B'}` : ''
+  // Open orders of the service shown (pickup, takeaway, delivery), for its Orders button.
+  const modeOrders = (activeOrders ?? []).filter((o) => o.serviceType === mode).length
 
   /* --------------------------- join tables --------------------------- */
   // The other tables this party sits at: from the board for a running bill.
@@ -660,6 +673,27 @@ export function QuickOrderPage() {
             </span>
           </div>
         )}
+        {!isDineIn && (
+          // Pickup / takeaway / delivery: this service's orders on their own page.
+          <Link
+            to={`${ROUTES.owner.orders}?service=${mode}`}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-foreground px-3.5 text-caption font-extrabold text-background shadow-soft transition hover:opacity-90"
+          >
+            <ClipboardList className="size-4" aria-hidden />
+            {SERVICE_LABELS[mode] ?? mode} orders
+            <span className="min-w-6 rounded-full bg-primary px-1.5 text-center text-[11px] font-black text-primary-foreground tabular-nums">
+              {modeOrders}
+            </span>
+          </Link>
+        )}
+        <Link
+          to={ROUTES.owner.settingsOrders}
+          title="Order & KOT settings"
+          aria-label="Order & KOT settings"
+          className="grid size-10 place-items-center rounded-xl border border-border bg-surface text-text-secondary transition hover:border-primary hover:text-primary"
+        >
+          <Settings2 className="size-4" aria-hidden />
+        </Link>
         <PrinterButton />
       </header>
 
@@ -689,6 +723,11 @@ export function QuickOrderPage() {
           onNewBill={(t) =>
             setTarget({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'B'}`, addTo: null })
           }
+          onEdit={(_t, b) => {
+            const order = activeOrders?.find((o) => o.id === b.id)
+            if (order) setEditing(order)
+            else toast.info('Loading the bill… try again in a second')
+          }}
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_360px] 2xl:grid-cols-[1fr_400px]">
@@ -723,6 +762,32 @@ export function QuickOrderPage() {
                       ? 'New bill on this table'
                       : 'Dine-in without a table'}
                 </span>
+                {target?.addTo && target.tableId && (
+                  <span className="flex flex-wrap gap-2 sm:ml-auto">
+                    {runningOrder && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(runningOrder)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-caption font-bold text-foreground transition hover:border-primary hover:text-primary"
+                      >
+                        <Pencil className="size-4" aria-hidden /> Edit bill
+                      </button>
+                    )}
+                    {targetTable && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCart([])
+                          setTarget({ tableId: targetTable.id, name: nextBillName, addTo: null })
+                        }}
+                        title="Another party at this table gets its own bill"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3 text-caption font-extrabold text-primary-foreground shadow-soft transition hover:bg-primary/90"
+                      >
+                        <Plus className="size-4" aria-hidden /> New bill on this table ({nextBillName})
+                      </button>
+                    )}
+                  </span>
+                )}
                 {target?.tableId && (
                   <JoinedChips
                     joined={joinedNow}
@@ -1335,6 +1400,15 @@ export function QuickOrderPage() {
           }}
         />
       )}
+      {editing && (
+        <EditOrderDialog
+          order={editing}
+          onClose={() => {
+            setEditing(null)
+            void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+          }}
+        />
+      )}
       <PaymentDialog
         open={payOpen}
         amount={total}
@@ -1486,6 +1560,7 @@ function TableBoard({
   onCollect,
   onOpenBill,
   onNewBill,
+  onEdit,
 }: {
   tables: LiveTable[]
   areas: { id: string; name: string }[]
@@ -1499,6 +1574,8 @@ function TableBoard({
   onOpenBill: (t: LiveTable, b: TableBill) => void
   /** A new party on this table (T5-B). */
   onNewBill: (t: LiveTable) => void
+  /** Edit one party's bill (the POS edit screen). */
+  onEdit: (t: LiveTable, b: TableBill) => void
 }) {
   const [typed, setTyped] = useState('')
   const [area, setArea] = useState<string>('all')
@@ -1639,6 +1716,7 @@ function TableBoard({
                     onOpen={() => onOpen(t)}
                     onOpenBill={(b) => onOpenBill(t, b)}
                     onNewBill={() => onNewBill(t)}
+                    onEdit={(b) => onEdit(t, b)}
                     onBillPrint={(b) => onBillPrint(t, b)}
                     onCollect={(b) => onCollect(t, b)}
                   />
@@ -1680,6 +1758,8 @@ function TableTree({
   onOpen: () => void
   onOpenBill: (b: TableBill) => void
   onNewBill: () => void
+  /** Design 2 only (one party's box). */
+  onEdit?: (b: TableBill) => void
   onBillPrint: (b: TableBill) => void
   onCollect: (b: TableBill) => void
 }) {
@@ -1855,6 +1935,7 @@ function TableRound(props: {
   onOpen: () => void
   onOpenBill: (b: TableBill) => void
   onNewBill: () => void
+  onEdit: (b: TableBill) => void
   onBillPrint: (b: TableBill) => void
   onCollect: (b: TableBill) => void
 }) {
@@ -1862,6 +1943,9 @@ function TableRound(props: {
   const bills = t.live.bills ?? []
   const now = useNow(bills.length > 0, 30_000)
   if (bills.length === 0) return <TableTree {...props} />
+  // One party: the table is one box. A second bill (T5-B) starts from the
+  // bill screen's "New bill on this table"; then the parties show as circles.
+  if (bills.length === 1) return <TableBox {...props} bill={bills[0]} now={now} />
   const look = lookOf(t)
   const total = bills.reduce((n, b) => n + b.amount, 0)
 
@@ -1960,6 +2044,100 @@ function TableRound(props: {
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * Design 2, one party at the table: a single box — table, who, how long, the
+ * amount — with Edit and Final bill (₹ Collect once the bill is out). Tapping
+ * the box opens the bill to add more food.
+ */
+function TableBox({
+  t,
+  bill: b,
+  now,
+  highlight,
+  onOpenBill,
+  onEdit,
+  onBillPrint,
+  onCollect,
+}: {
+  t: LiveTable
+  bill: TableBill
+  now: number
+  highlight: boolean
+  onOpenBill: (b: TableBill) => void
+  onEdit: (b: TableBill) => void
+  onBillPrint: (b: TableBill) => void
+  onCollect: (b: TableBill) => void
+}) {
+  const stage: TableStage = b.printed ? 'printed' : (b.stage ?? 'running')
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className={cn(
+        'flex w-44 flex-col overflow-hidden rounded-2xl border-2 shadow-soft sm:w-48',
+        CIRCLE[stage],
+        highlight && 'ring-4 ring-primary/40',
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => onOpenBill(b)}
+        title={`Open ${t.label} to add food`}
+        className="flex flex-1 flex-col gap-1 px-3 pb-2 pt-2.5 text-left transition hover:bg-white/40"
+      >
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-2xl font-black leading-none">{t.label}</span>
+          <span className="rounded-md bg-white/70 px-1.5 py-0.5 text-[10px] font-extrabold uppercase">
+            {stage === 'printed' ? '✓ Bill out' : NODE_NOTE[stage]}
+          </span>
+        </span>
+        <span className="truncate text-caption font-semibold opacity-80">
+          {b.name || 'Guest'}
+          {b.tag ? ` · ${b.tag}` : ''}
+        </span>
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="text-title font-black tabular-nums">{money(b.amount)}</span>
+          {b.since && (
+            <span className="text-[11px] font-bold opacity-70">{sinceShort(b.since, now)}</span>
+          )}
+        </span>
+        {!!b.joined?.length && (
+          <span className="inline-flex items-center gap-0.5 self-start rounded bg-primary/10 px-1 text-[10px] font-bold text-primary">
+            <Link2 className="size-3" aria-hidden /> {b.joined.join('+')}
+          </span>
+        )}
+      </button>
+      <div className="grid grid-cols-2 gap-1.5 border-t border-black/5 bg-white/60 p-1.5">
+        <button
+          type="button"
+          onClick={() => onEdit(b)}
+          className="flex h-8 items-center justify-center gap-1 rounded-lg border border-border bg-surface text-[12px] font-bold text-foreground hover:border-primary hover:text-primary"
+        >
+          <Pencil className="size-3.5" aria-hidden /> Edit
+        </button>
+        {stage === 'printed' ? (
+          <button
+            type="button"
+            onClick={() => onCollect(b)}
+            className="h-8 rounded-lg bg-emerald-600 text-[12px] font-extrabold text-white hover:bg-emerald-700"
+          >
+            ₹ Collect
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onBillPrint(b)}
+            className="flex h-8 items-center justify-center gap-1 rounded-lg bg-primary text-[12px] font-extrabold text-primary-foreground hover:bg-primary/90"
+          >
+            <Printer className="size-3.5" aria-hidden /> Final bill
+          </button>
+        )}
+      </div>
+    </motion.div>
   )
 }
 
@@ -2605,6 +2783,7 @@ const CANCEL_REASONS = [
 function RunningBill({ order }: { order: Order }) {
   const qc = useQueryClient()
   const print = usePrintOrder()
+  const kotFor = useKotFor()
   const [cancelling, setCancelling] = useState<{ id: number; name: string; max: number } | null>(
     null,
   )
@@ -2623,7 +2802,7 @@ function RunningBill({ order }: { order: Order }) {
         cancelReason: reason.trim() || undefined,
       })
       toast.success(`${qty} × ${cancelling.name} cancelled`)
-      if (loadPrinter().kot) await print(updated, 'kot-cancel')
+      if (kotFor(updated)) await print(updated, 'kot-cancel')
       setCancelling(null)
       void qc.invalidateQueries({ queryKey: ['owner'] })
       void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })

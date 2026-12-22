@@ -7,7 +7,6 @@ import { armBeep, tick } from '@/utils/beep'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
@@ -33,17 +32,15 @@ import { OptionsDialog } from '@/features/pos/OptionsDialog'
 import { apiClient } from '@/services/apiClient'
 import { SendPayMessageButton } from '@/features/owner/components/SendPayMessageButton'
 import { usePayMessage } from '@/features/owner/payMessage'
-import { orderPages, printPages } from '@/features/pos/printing'
+import { useKotFor, usePrintOrder } from '@/features/pos/usePrintOrder'
 import { PrinterButton } from '@/features/pos/PrinterSettings'
+import { UpiSettings } from '@/features/pos/UpiSettings'
 import { usePrinterSettings } from '@/features/pos/printerStore'
 import {
   getBillingSettings,
   qrSvg,
-  saveUpiSettings,
-  UPI_ID_PATTERN,
   upiPayee,
   upiPayLink,
-  type BillingSettings,
   type UpiPayee,
 } from '@/features/pos/upi'
 import { toast } from '@/utils/toast'
@@ -183,6 +180,8 @@ export function PosPage() {
   const [saving, setSaving] = useState(false)
   const [picking, setPicking] = useState<{ product: Product; quantity: number; variant?: string } | null>(null)
   const printer = usePrinterSettings()
+  const printOrder = usePrintOrder()
+  const kotFor = useKotFor()
   const { data: payMsg } = usePayMessage()
   const [cartOpen, setCartOpen] = useState(false)
   const [last, setLast] = useState<Order | null>(null)
@@ -337,28 +336,13 @@ export function PosPage() {
       void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
       // A table that pays at the end needs only the kitchen's ticket now;
       // its bill prints when it pays.
-      if (print === 'kot') await doPrint(order, 'kot')
-      else if (print || printer.autoPrint) await doPrint(order, 'both')
+      if (print === 'kot') {
+        if (kotFor(order)) await printOrder(order, 'kot')
+      } else if (print || printer.autoPrint) await printOrder(order, 'both')
     } catch (err) {
       fail(err)
     } finally {
       setSaving(false)
-    }
-  }
-
-  async function doPrint(order: Order, what: 'bill' | 'kot' | 'both') {
-    try {
-      await printPages(
-        orderPages(
-          order,
-          { name: shopName, address: business?.address, phone: business?.phone, upi: billing?.upiQrOnBill ? payee : null },
-          printer,
-          what,
-        ),
-        printer,
-      )
-    } catch (err) {
-      fail(err)
     }
   }
 
@@ -614,7 +598,7 @@ export function PosPage() {
           {waiting > 0 ? `${waiting} new ${waiting === 1 ? 'order' : 'orders'}` : `Orders${activeOrders?.length ? ` · ${activeOrders.length} open` : ''}`}
         </Link>
         {last && (
-          <Button variant="outline" size="sm" leftIcon={<Printer className="size-4" />} onClick={() => void doPrint(last, 'bill')}>
+          <Button variant="outline" size="sm" leftIcon={<Printer className="size-4" />} onClick={() => void printOrder(last, 'bill')}>
             Reprint #{last.token}
           </Button>
         )}
@@ -641,7 +625,7 @@ export function PosPage() {
           POS sound {posSoundOn ? 'on' : 'off'}
         </Button>
         <PrinterButton
-          extra={<UpiSettings billing={billing ?? null} shopName={shopName} onSaved={(b) => qc.setQueryData(['pos-billing'], b)} />}
+          extra={<UpiSettings billing={billing ?? null} shopName={shopName} />}
         />
         <Button variant="outline" size="sm" className="hidden lg:inline-flex" leftIcon={<Keyboard className="size-4" />} onClick={() => setKeysOpen(true)}>
           Shortcuts
@@ -816,79 +800,6 @@ function UpiQrDialog({ open, onClose, order, amount, payee }: { open: boolean; o
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** The shop's UPI ID and the pay-by-UPI QR switch — saved on the server, for every device. */
-function UpiSettings({ billing, shopName, onSaved }: { billing: BillingSettings | null; shopName: string; onSaved: (b: BillingSettings) => void }) {
-  const [upiId, setUpiId] = useState(billing?.upiId ?? '')
-  const [upiName, setUpiName] = useState(billing?.upiName ?? '')
-  const [onBill, setOnBill] = useState(billing?.upiQrOnBill ?? false)
-  const [withAmount, setWithAmount] = useState(billing?.upiQrWithAmount ?? true)
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    setUpiId(billing?.upiId ?? '')
-    setUpiName(billing?.upiName ?? '')
-    setOnBill(billing?.upiQrOnBill ?? false)
-    setWithAmount(billing?.upiQrWithAmount ?? true)
-  }, [billing])
-
-  const id = upiId.trim().toLowerCase()
-  const error = id && !UPI_ID_PATTERN.test(id) ? 'Enter a UPI ID like shopname@okaxis' : onBill && !id ? 'Add your UPI ID to print the QR' : null
-  const changed =
-    id !== (billing?.upiId ?? '') ||
-    upiName.trim() !== (billing?.upiName ?? '') ||
-    onBill !== (billing?.upiQrOnBill ?? false) ||
-    withAmount !== (billing?.upiQrWithAmount ?? true)
-
-  async function save() {
-    setSaving(true)
-    try {
-      onSaved(await saveUpiSettings({ upiId: id || null, upiName: upiName.trim() || null, upiQrOnBill: onBill, upiQrWithAmount: withAmount }))
-      toast.success('UPI settings saved')
-    } catch (err) {
-      fail(err)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="space-y-3 rounded-xl border border-border p-3">
-      <label className="flex items-center justify-between gap-3">
-        <span>
-          <span className="block text-caption font-semibold">Print UPI QR on unpaid bills</span>
-          <span className="block text-small text-text-secondary">Customer scans and pays you directly. No fee.</span>
-        </span>
-        <Switch checked={onBill} onCheckedChange={setOnBill} />
-      </label>
-      <div className="space-y-1.5">
-        <Label htmlFor="pr-upi">Your UPI ID</Label>
-        <Input
-          id="pr-upi"
-          value={upiId}
-          autoComplete="off"
-          placeholder="e.g. shopname@okaxis"
-          aria-invalid={Boolean(error)}
-          onChange={(e) => setUpiId(e.target.value.replace(/\s/g, ''))}
-        />
-        <p className={cn('text-small', error ? 'text-destructive' : 'text-text-secondary')}>
-          {error ?? 'Written under your PhonePe / Paytm / GPay QR sticker.'}
-        </p>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="pr-upi-name">Name the customer sees</Label>
-        <Input id="pr-upi-name" value={upiName} maxLength={60} placeholder={`Optional, e.g. ${shopName}`} onChange={(e) => setUpiName(e.target.value)} />
-      </div>
-      <label className="flex items-center justify-between gap-3">
-        <span className="text-caption font-semibold">Fill the bill amount in the QR</span>
-        <Switch checked={withAmount} onCheckedChange={setWithAmount} />
-      </label>
-      <Button size="sm" className="w-full" disabled={!changed || Boolean(error)} isLoading={saving} onClick={() => void save()}>
-        Save UPI settings
-      </Button>
-    </div>
   )
 }
 

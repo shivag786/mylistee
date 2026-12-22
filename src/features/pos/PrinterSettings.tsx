@@ -13,6 +13,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { Order } from '@/features/owner/orderTypes'
+import { usePayMessage } from '@/features/owner/payMessage'
+import { Link } from 'react-router-dom'
+import { ROUTES } from '@/constants/routes'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
 import {
@@ -102,6 +105,8 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
   const settings = usePrinterSettings()
   const live = useConnectedPrinter()
   const print = usePrintOrder()
+  const shop = usePayMessage().data
+  const shopKot = shop != null && (shop.kotDineIn != null || shop.kotPickup != null)
   const [busy, setBusy] = useState<'find' | 'again' | null>(null)
   const supported = bluetoothSupported()
   const change = (patch: Partial<PrinterSettings>) => setPrinterSettings({ ...settings, ...patch })
@@ -295,10 +300,21 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
         </span>
         <Switch checked={settings.autoPrint} onCheckedChange={(v) => change({ autoPrint: v })} />
       </label>
-      <label className="flex items-center justify-between gap-3">
-        <span className="text-caption font-semibold">Also print a kitchen ticket (KOT)</span>
-        <Switch checked={settings.kot} onCheckedChange={(v) => change({ kot: v })} />
-      </label>
+      {shopKot ? (
+        // The shop chose KOT per order type: that wins over this device's switch.
+        <Link
+          to={ROUTES.owner.settingsOrders}
+          className="flex items-center justify-between gap-3 rounded-lg bg-surface-muted px-3 py-2 text-caption font-semibold text-text-secondary hover:text-primary"
+        >
+          <span>Kitchen ticket (KOT): set for dine-in and pickup in Order &amp; KOT</span>
+          <span aria-hidden>→</span>
+        </Link>
+      ) : (
+        <label className="flex items-center justify-between gap-3">
+          <span className="text-caption font-semibold">Also print a kitchen ticket (KOT)</span>
+          <Switch checked={settings.kot} onCheckedChange={(v) => change({ kot: v })} />
+        </label>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="pr-footer">Message at the bottom of the bill</Label>
         <Input

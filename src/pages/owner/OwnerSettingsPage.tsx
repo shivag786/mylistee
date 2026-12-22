@@ -1,16 +1,23 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  Armchair,
+  Bell,
   BellRing,
   Bike,
+  ChefHat,
   ChevronRight,
   Clock,
   Link2,
   MessageCircle,
   PauseCircle,
   Printer,
+  QrCode,
   ReceiptText,
+  Settings2,
+  ShoppingBag,
   Store,
+  UtensilsCrossed,
   Volume2,
 } from 'lucide-react'
 import { apiClient } from '@/services/apiClient'
@@ -22,6 +29,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
+import { Stagger, StaggerItem } from '@/components/motion/Stagger'
 import {
   Dialog,
   DialogContent,
@@ -32,6 +40,8 @@ import {
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
 import { ROUTES } from '@/constants/routes'
+import { usePageTitle } from '@/hooks/usePageTitle'
+import { useAppConfig } from '@/hooks/useAppConfig'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { PushToggle } from '@/features/notifications/components/PushToggle'
 import { setOrderSound, useOrderSound } from '@/features/owner/orderSound'
@@ -46,16 +56,272 @@ import {
   useServiceSettings,
   useUpdateServiceSettings,
 } from '@/features/owner/hooks/useServiceSettings'
-import { SERVICE_TYPES } from '@/features/orders/serviceTypes'
+import { SERVICE_META, SERVICE_TYPES } from '@/features/orders/serviceTypes'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
-import { usePayMessage, useSavePayMessage, type PayMessageMode } from '@/features/owner/payMessage'
-import { PrinterButton } from '@/features/pos/PrinterSettings'
+import { isOwnerModuleEnabled, type OwnerModuleId } from '@/features/owner/ownerNav'
+import {
+  kotWanted,
+  usePayMessage,
+  useSavePayMessage,
+  type PayMessageMode,
+} from '@/features/owner/payMessage'
+import { SettingsHeader } from '@/features/owner/components/SettingsHeader'
 import { useConnectedPrinter, usePrinterSettings } from '@/features/pos/printerStore'
+import { UpiSettings } from '@/features/pos/UpiSettings'
+import { usePosBilling } from '@/features/pos/upi'
 
-/** Owner settings — switches an owner reaches for day to day. */
+/* ---------------------------------------------------------- settings home -- */
+
+interface Box {
+  to: string
+  icon: ReactNode
+  title: string
+  /** What is on now, in one line, so most visits need no tap. */
+  summary: string
+  module?: OwnerModuleId
+  tone?: 'warning' | 'danger'
+}
+
+/**
+ * Settings home: one box per group with what is on right now. A box opens its
+ * own page (with ‹ Settings to come back), so the vendor sees only a few
+ * boxes here and the switches stay one tap away.
+ */
 export function OwnerSettingsPage() {
+  usePageTitle('Settings')
   const { data: business, isLoading, isError, refetch } = useOwnerBusiness()
+  const { data: config } = useAppConfig()
+  const pay = usePayMessage()
+  const billing = usePosBilling()
+  const service = useServiceSettings()
+  const printer = usePrinterSettings()
+  const live = useConnectedPrinter()
   const sound = useOrderSound()
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[50dvh] items-center justify-center">
+        <Spinner size={32} label="Loading settings" />
+      </div>
+    )
+  }
+  if (isError || !business) return <ErrorState onRetry={() => void refetch()} />
+
+  const onOff = (v: boolean) => (v ? 'on' : 'off')
+  const kotDine = kotWanted(pay.data, 'dine_in', printer.kot)
+  const kotPick = kotWanted(pay.data, 'pickup', printer.kot)
+  const orderSummary = pay.data
+    ? [
+        `KOT: Dine-in ${onOff(kotDine)} · Pickup ${onOff(kotPick)}`,
+        `Bill print ${onOff(pay.data.billPrint)}`,
+        `UPI QR ${onOff(Boolean(billing.data?.upiQrOnBill))}`,
+      ].join(' · ')
+    : 'KOT, final bill print and UPI QR on bills'
+  const printerSummary =
+    printer.mode === 'bluetooth'
+      ? live
+        ? `Bluetooth · ${live} · connected`
+        : printer.btName
+          ? `Bluetooth · ${printer.btName} · not connected`
+          : 'Bluetooth · no printer yet'
+      : `Browser print · ${printer.paper} mm`
+  const closedUntil = business.closedUntil ?? null
+  const shopSummary = closedUntil
+    ? `Closed until ${formatClosedUntil(closedUntil)}`
+    : business.ordersPaused
+      ? 'Menu only — new orders paused'
+      : 'Open · taking orders'
+  const modes = service.data?.modes.map((m) => SERVICE_META[m]?.label ?? m).join(', ')
+
+  const boxes: Box[] = [
+    { to: ROUTES.owner.settingsOrders, icon: <ChefHat className="size-5" />, title: 'Order & KOT', summary: orderSummary, module: 'orders' },
+    { to: ROUTES.owner.printer, icon: <Printer className="size-5" />, title: 'Printer', summary: `${printerSummary} · this device`, module: 'orders' },
+    {
+      to: ROUTES.owner.tables,
+      icon: <Armchair className="size-5" />,
+      title: 'Tables & service',
+      summary: modes ? `${modes} · tables, timer, online payment` : 'Dine-in, pickup, delivery, tables, timer',
+      module: 'tables',
+    },
+    {
+      to: ROUTES.owner.settingsShop,
+      icon: <Store className="size-5" />,
+      title: 'Shop open / closed',
+      summary: shopSummary,
+      tone: closedUntil ? 'danger' : business.ordersPaused ? 'warning' : undefined,
+    },
+    { to: ROUTES.owner.settingsAlerts, icon: <Bell className="size-5" />, title: 'Notifications', summary: `Order alerts · sound ${onOff(sound)}` },
+  ]
+  const shown = boxes.filter((b) => !b.module || !config || isOwnerModuleEnabled(config.ownerModules, b.module))
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <header>
+        <h1 className="text-title font-bold text-foreground">Settings</h1>
+        <p className="text-caption text-text-secondary">Tap a box to change it.</p>
+      </header>
+
+      <Stagger className="grid gap-3 sm:grid-cols-2">
+        {shown.map((b) => (
+          <StaggerItem key={b.to}>
+            <Link
+              to={b.to}
+              className={cn(
+                'group flex h-full items-center gap-3 rounded-2xl border bg-surface p-4 shadow-soft transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md',
+                b.tone === 'danger' ? 'border-destructive/40' : b.tone === 'warning' ? 'border-warning/50' : 'border-border',
+              )}
+            >
+              <span
+                className={cn(
+                  'grid size-11 shrink-0 place-items-center rounded-xl',
+                  b.tone === 'danger'
+                    ? 'bg-danger text-danger-foreground'
+                    : b.tone === 'warning'
+                      ? 'bg-warning text-warning-foreground'
+                      : 'bg-primary-soft text-primary',
+                )}
+              >
+                {b.icon}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-foreground">{b.title}</span>
+                <span className="block text-small text-text-secondary">{b.summary}</span>
+              </span>
+              <ChevronRight className="size-5 shrink-0 text-text-muted transition group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden />
+            </Link>
+          </StaggerItem>
+        ))}
+      </Stagger>
+
+      <Section title="More">
+        <LinkRow to={ROUTES.owner.personalLink} icon={<Link2 className="size-5" />} title="Personal link" />
+        <LinkRow to={ROUTES.owner.profile} icon={<Clock className="size-5" />} title="Shop hours & details" />
+      </Section>
+
+      <DeleteAccountCard owner />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------ order & KOT -- */
+
+/**
+ * Order & KOT: which bills send a kitchen ticket (dine-in, pickup), whether
+ * the final bill prints, the UPI QR on unpaid bills, and the WhatsApp bill.
+ * Saved for the shop, so every phone and computer works the same way.
+ */
+export function OrderKotSettingsPage() {
+  usePageTitle('Order & KOT')
+  const { data, isLoading, isError, refetch } = usePayMessage()
+  const save = useSavePayMessage()
+  const device = usePrinterSettings()
+  const billing = usePosBilling()
+  const { data: business } = useOwnerBusiness()
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <SettingsHeader
+        title="Order & KOT"
+        hint="Kitchen ticket, final bill print and the UPI QR — the same on every device of your shop."
+        icon={<Settings2 className="size-5" />}
+      />
+
+      {isLoading ? (
+        <div className="flex min-h-[30dvh] items-center justify-center">
+          <Spinner size={28} label="Loading" />
+        </div>
+      ) : isError || !data ? (
+        <ErrorState onRetry={() => void refetch()} />
+      ) : (
+        <>
+          <Section title="Kitchen ticket (KOT)">
+            <Row
+              icon={<UtensilsCrossed className="size-5" />}
+              title="Dine-in"
+              hint="Print a KOT when a table's order goes to the kitchen, and for food added or cancelled later."
+            >
+              <Switch
+                checked={kotWanted(data, 'dine_in', device.kot)}
+                disabled={save.isPending}
+                onCheckedChange={(v) => save.mutate({ kotDineIn: v })}
+                aria-label="Print KOT for dine-in"
+              />
+            </Row>
+            <Row
+              icon={<ShoppingBag className="size-5" />}
+              title="Pickup, takeaway & delivery"
+              hint="Print a KOT with the bill of a pickup, takeaway or delivery order."
+            >
+              <Switch
+                checked={kotWanted(data, 'pickup', device.kot)}
+                disabled={save.isPending}
+                onCheckedChange={(v) => save.mutate({ kotPickup: v })}
+                aria-label="Print KOT for pickup, takeaway and delivery"
+              />
+            </Row>
+          </Section>
+
+          <Section title="Final bill">
+            <PayMessageRow />
+          </Section>
+
+          <section className="space-y-2">
+            <h2 className="flex items-center gap-1.5 px-1 text-caption font-semibold uppercase tracking-wide text-text-muted">
+              <QrCode className="size-4" aria-hidden /> UPI QR on the bill
+            </h2>
+            <Card padding="md" elevation="soft">
+              {billing.isLoading ? (
+                <Spinner size={24} label="Loading UPI settings" />
+              ) : (
+                <UpiSettings billing={billing.data ?? null} shopName={business?.name ?? 'your shop'} />
+              )}
+            </Card>
+          </section>
+
+          <Section title="Printer">
+            <LinkRow to={ROUTES.owner.printer} icon={<Printer className="size-5" />} title="Printer, paper size and print on its own" />
+          </Section>
+        </>
+      )}
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------- notifications -- */
+
+export function NotificationSettingsPage() {
+  usePageTitle('Notifications')
+  const sound = useOrderSound()
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <SettingsHeader title="Notifications" hint="New order alerts and the order sound." icon={<Bell className="size-5" />} />
+      <Section title="Notifications">
+        <PushToggle
+          className="px-4 py-3.5"
+          title="Order notifications"
+          hint="Get a notification on this phone for every new order, even when the app is closed."
+        />
+        <TestAlertRow />
+        <Row icon={<Volume2 className="size-5" />} title="New order sound" hint="Ring while the app is open. Applies to this device.">
+          <Switch
+            checked={sound}
+            onCheckedChange={(v) => {
+              setOrderSound(v)
+              if (v) beep()
+            }}
+            aria-label="New order sound"
+          />
+        </Row>
+      </Section>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------- shop open/closed -- */
+
+export function ShopAvailabilityPage() {
+  usePageTitle('Shop open / closed')
+  const { data: business, isLoading, isError, refetch } = useOwnerBusiness()
   const pause = usePauseOrders()
   const reopen = useReopenShop()
   const [closing, setClosing] = useState(false)
@@ -68,39 +334,11 @@ export function OwnerSettingsPage() {
     )
   }
   if (isError || !business) return <ErrorState onRetry={() => void refetch()} />
-
   const closedUntil = business.closedUntil ?? null
 
   return (
-    <div className="space-y-5">
-      <header>
-        <h1 className="text-title font-bold text-foreground">Settings</h1>
-        <p className="text-caption text-text-secondary">Notifications and shop availability</p>
-      </header>
-
-      <Section title="Notifications">
-        <PushToggle
-          className="px-4 py-3.5"
-          title="Order notifications"
-          hint="Get a notification on this phone for every new order, even when the app is closed."
-        />
-        <TestAlertRow />
-        <Row
-          icon={<Volume2 className="size-5" />}
-          title="New order sound"
-          hint="Ring while the app is open. Applies to this device."
-        >
-          <Switch
-            checked={sound}
-            onCheckedChange={(v) => {
-              setOrderSound(v)
-              if (v) beep()
-            }}
-            aria-label="New order sound"
-          />
-        </Row>
-      </Section>
-
+    <div className="mx-auto max-w-2xl space-y-5">
+      <SettingsHeader title="Shop open / closed" hint="Close for a holiday, pause orders, or switch delivery." icon={<Store className="size-5" />} />
       <Section title="Shop availability">
         <Row
           icon={<Store className="size-5" />}
@@ -150,31 +388,11 @@ export function OwnerSettingsPage() {
         </Row>
         <DeliveryRow />
       </Section>
-
-      <Section title="Orders & payment">
-        <PrinterRow />
-        <PayMessageRow />
-      </Section>
-
-      <Section title="More">
-        <LinkRow
-          to={ROUTES.owner.personalLink}
-          icon={<Link2 className="size-5" />}
-          title="Personal link"
-        />
-        <LinkRow
-          to={ROUTES.owner.profile}
-          icon={<Clock className="size-5" />}
-          title="Shop hours & details"
-        />
-      </Section>
-
-      <DeleteAccountCard owner />
-
       <CloseShopDialog open={closing} onClose={() => setClosing(false)} />
     </div>
   )
 }
+
 
 const DURATIONS: { label: string; hours: number; pick?: number[]; unit?: string }[] = [
   { label: 'Few hours', hours: 2, pick: [1, 2, 3, 4, 6], unit: 'hours' },
@@ -305,34 +523,6 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
         </div>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** The receipt printer on this device: Bluetooth by name, or browser print. */
-function PrinterRow() {
-  const settings = usePrinterSettings()
-  const live = useConnectedPrinter()
-  const status =
-    settings.mode === 'bluetooth'
-      ? live
-        ? `Bluetooth · ${live} · connected`
-        : settings.btName
-          ? `Bluetooth · ${settings.btName} · not connected`
-          : 'Bluetooth · no printer connected yet'
-      : 'Browser print (USB, Wi-Fi or a printer added to this computer)'
-  return (
-    <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
-      <span className="text-foreground">
-        <Printer className="size-5" aria-hidden />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-body font-semibold text-foreground">Receipt printer</p>
-        <p className="text-caption text-text-secondary">
-          {status} · {settings.paper} mm. Saved on this device.
-        </p>
-      </div>
-      <PrinterButton />
-    </div>
   )
 }
 

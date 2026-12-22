@@ -1,19 +1,12 @@
 import { useState, type ComponentProps } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { OrderCard } from './OrderCard'
-import { STAGE_CLASS, orderStage, timeIST } from '../orderStage'
+import { STAGE_CLASS, dayIST, orderStage, timeIST } from '../orderStage'
 import { cn } from '@/utils/cn'
 
 /** Column sizes shared by the header and the rows (wide screens). */
 export const ORDER_ROW_COLS =
   'md:grid-cols-[6.5rem_6.5rem_7rem_minmax(0,1fr)_minmax(0,1.5fr)_6.5rem_5.5rem_6rem_1.5rem]'
-
-const day = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'Asia/Kolkata',
-  })
 
 export function OrderListHeader() {
   return (
@@ -67,7 +60,7 @@ export function OrderListRow({ order, ...card }: ComponentProps<typeof OrderCard
         <span className="text-right text-small text-text-secondary md:text-left">
           {at ? (
             <>
-              {timeIST(at)} <span className="text-text-muted">· {day(at)}</span>
+              {timeIST(at)} <span className="text-text-muted">· {dayIST(at)}</span>
             </>
           ) : (
             '—'

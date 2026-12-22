@@ -112,7 +112,14 @@ export const ROUTES = {
     personalLink: '/business/personal-link',
     /** The shop's bank account for direct payouts (Razorpay Route). */
     payouts: '/business/payouts',
+    /** Settings home: one box per group, each opens its own page. */
     settings: '/business/settings',
+    /** KOT per order type, final bill print, UPI QR on bills, WhatsApp bill. */
+    settingsOrders: '/business/settings/orders',
+    /** Order alerts and sound. */
+    settingsAlerts: '/business/settings/notifications',
+    /** Shop closed, pause orders, delivery on/off. */
+    settingsShop: '/business/settings/shop',
   },
 
   // Admin (Super Admin panel — Milestone 14)

@@ -5,6 +5,7 @@
  */
 import QRCode from 'qrcode'
 import { apiClient } from '@/services/apiClient'
+import { useQuery } from '@tanstack/react-query'
 
 export interface UpiPayee {
   /** name@bank */
@@ -27,6 +28,11 @@ export const UPI_ID_PATTERN = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,64
 
 export function getBillingSettings(): Promise<BillingSettings> {
   return apiClient.get<BillingSettings>('business/billing')
+}
+
+/** The shop's billing settings (UPI ID, QR on bill), shared by the POS and Settings. */
+export function usePosBilling() {
+  return useQuery({ queryKey: ['pos-billing'], queryFn: () => getBillingSettings().catch(() => null), staleTime: 60_000 })
 }
 
 export function saveUpiSettings(values: Partial<BillingSettings>): Promise<BillingSettings> {

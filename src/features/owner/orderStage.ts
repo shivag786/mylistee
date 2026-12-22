@@ -61,6 +61,14 @@ export function timeIST(iso: string | null | undefined): string {
   return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: IST })
 }
 
+/** "22 Dec", in Indian time. */
+export function dayIST(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: IST })
+}
+
 /** "8 min", "1 h 5 min" since the order came in. */
 export function since(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return ''
