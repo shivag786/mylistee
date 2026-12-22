@@ -51,3 +51,14 @@ export function useKotFor(): (order: Pick<Order, 'serviceType'>) => boolean {
   const device = usePrinterSettings()
   return (order) => kotWanted(data, order.serviceType, device.kot)
 }
+
+/**
+ * Print the KOT by itself when this order is accepted? Only when the shop
+ * switched it on (Settings → Order & KOT → "KOT on accept") and this order
+ * type prints a KOT; otherwise the KOT goes when someone taps "KOT".
+ */
+export function useKotOnAccept(): (order: Pick<Order, 'serviceType'>) => boolean {
+  const { data } = usePayMessage()
+  const kotFor = useKotFor()
+  return (order) => Boolean(data?.kotOnAccept) && kotFor(order)
+}

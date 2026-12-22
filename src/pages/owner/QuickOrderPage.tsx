@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
   ArrowRight,
@@ -51,13 +51,16 @@ import {
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOrderStatus, useOwnerOrders } from '@/features/owner/hooks/useOrders'
 import type { Product } from '@/features/owner/productTypes'
-import type { Order, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
+import type { Order, OrderChannel, OrderStatusKey, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
+import { CHANNEL_META } from '@/features/owner/orderStage'
 import { PaymentDialog } from '@/features/pos/PaymentDialog'
 import { OptionsDialog } from '@/features/pos/OptionsDialog'
 import { MenuPicker, type PickedLine } from '@/features/pos/MenuPicker'
 import { score, splitQty } from '@/features/pos/menuSearch'
 import { loadPrinter } from '@/features/pos/printing'
-import { useKotFor, usePrintOrder } from '@/features/pos/usePrintOrder'
+import { useKotFor, useKotOnAccept, usePrintOrder } from '@/features/pos/usePrintOrder'
+import { PickupBoard } from '@/features/owner/components/PickupBoard'
+import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
 import { PrinterButton } from '@/features/pos/PrinterSettings'
 import { MobileMenu } from '@/features/pos/MobileMenu'
 import { FinalBillButton, FinalBillDialog } from '@/features/owner/components/FinalBillButton'
@@ -113,6 +116,10 @@ interface TableBill {
   printed?: boolean
   /** Other tables this party also sits at ("T4"). */
   joined?: string[]
+  /** placed: ordered from the table's QR, still to accept. */
+  status?: string
+  /** Where it came from: counter · waiter · table_qr · app. */
+  channel?: OrderChannel
 }
 
 /** A table joined to a party's bill on another table: tapping it opens that bill. */
@@ -285,6 +292,33 @@ export function QuickOrderPage() {
 
   const [mode, setMode] = useState<string>('pickup')
   const modeChosen = useRef(false)
+  // Pickup / takeaway / delivery: the counter bill, or the board of open orders.
+  const [view, setView] = useState<'bill' | 'board'>('bill')
+  // From the Orders pill: ?board=1 opens the pickup board, ?mode=dine_in the tables.
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const wantBoard = params.get('board') === '1'
+    const wantMode = params.get('mode')
+    if ((!wantBoard && !wantMode) || !service) return
+    if (wantMode && modes.includes(wantMode)) {
+      modeChosen.current = true
+      setMode(wantMode)
+      setTarget(null)
+      if (wantMode !== 'dine_in') setView('board')
+    } else if (wantBoard) {
+      // The service with a new order waiting, else the first that is not dine-in.
+      const others = modes.filter((m) => m !== 'dine_in')
+      const waiting = others.find((m) => activeOrders?.some((o) => o.status === 'placed' && o.serviceType === m))
+      const pick = waiting ?? others[0]
+      if (pick) {
+        modeChosen.current = true
+        setMode(pick)
+        setTarget(null)
+        setView('board')
+      }
+    }
+    setParams({}, { replace: true })
+  }, [params, service, modes, activeOrders, setParams])
   useEffect(() => {
     if (modeChosen.current && modes.includes(mode)) return
     // Shops with tables start on the table board; others on their default.
@@ -598,7 +632,36 @@ export function QuickOrderPage() {
   const targetTable = target?.tableId ? tables.find((t) => t.id === target.tableId) : undefined
   const nextBillName = targetTable ? `${targetTable.label}-${targetTable.live.nextBill ?? 'B'}` : ''
   // Open orders of the service shown (pickup, takeaway, delivery), for its Orders button.
-  const modeOrders = (activeOrders ?? []).filter((o) => o.serviceType === mode).length
+  const modeList = useMemo(() => (activeOrders ?? []).filter((o) => o.serviceType === mode), [activeOrders, mode])
+  const modeNew = modeList.filter((o) => o.status === 'placed').length
+  // Open orders per service, for the counts on the Dine-in / Pickup tabs.
+  const countOf = (m: string) => (activeOrders ?? []).filter((o) => o.serviceType === m).length
+  const newOf = (m: string) => (activeOrders ?? []).filter((o) => o.serviceType === m && o.status === 'placed').length
+
+  /* ------------------------- pickup board ------------------------- */
+  const serviceSettings = useServiceSettings()
+  const kotOnAccept = useKotOnAccept()
+  function boardAction(
+    id: string,
+    next: Exclude<OrderStatusKey, 'placed'>,
+    paymentMethod?: PaymentMethodKey,
+    payment?: PaymentInput,
+    reason?: string,
+    prepMinutes?: number,
+  ) {
+    setStatus.mutate(
+      { id, status: next, paymentMethod, payment, reason, prepMinutes },
+      {
+        // The KOT prints on accept only when the shop asked for it; else the card's KOT button.
+        onSuccess: (order) => {
+          if (next === 'confirmed' && kotOnAccept(order)) void print(order, 'kot')
+          void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+        },
+        onError: fail,
+      },
+    )
+  }
+  const showBoard = !isDineIn && view === 'board'
 
   /* --------------------------- join tables --------------------------- */
   // The other tables this party sits at: from the board for a running bill.
@@ -636,13 +699,25 @@ export function QuickOrderPage() {
   /* ------------------------------ view ------------------------------ */
   return (
     <div className="space-y-4 pb-24 lg:pb-4">
-      <header className="flex flex-wrap items-center gap-3">
-        <div className="min-w-[12rem] flex-1">
+      {/* Fixed on a computer: tables / pickup, the board, printers and settings stay in reach. */}
+      <header className="flex flex-wrap items-center gap-3 lg:sticky lg:top-12 lg:z-20 lg:-mx-2 lg:-mt-2 lg:rounded-b-2xl lg:border-b lg:border-border lg:bg-background/95 lg:px-2 lg:py-2.5 lg:backdrop-blur">
+        {isDineIn && hasTables && target !== null ? (
+          <button
+            type="button"
+            onClick={() => setTarget(null)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 text-body font-bold text-red-600 transition hover:bg-red-100"
+          >
+            <ArrowLeft className="size-4" aria-hidden /> Back to tables
+          </button>
+        ) : null}
+        <div className="min-w-[10rem] flex-1">
           <h1 className="text-title font-bold text-foreground">Quick order</h1>
-          <p className="hidden text-caption text-text-secondary lg:block">
-            {onBoard
-              ? 'Pick a table — type its number and press Enter, or tap it.'
-              : 'Type the dish → Enter → quantity → Enter. Empty Enter goes to the mobile.'}
+          <p className="hidden text-caption text-text-secondary xl:block">
+            {showBoard
+              ? 'New → Making → Ready. Tap a card for the whole order.'
+              : onBoard
+                ? 'Pick a table — type its number and press Enter, or tap it.'
+                : 'Type the dish → Enter → quantity → Enter. Empty Enter goes to the mobile.'}
           </p>
         </div>
         {modes.length > 1 && (
@@ -666,6 +741,15 @@ export function QuickOrderPage() {
                 )}
               >
                 {SERVICE_LABELS[m] ?? m}
+                {newOf(m) > 0 ? (
+                  <span className="ml-1.5 rounded-full bg-warning px-1.5 text-[11px] font-black text-warning-foreground tabular-nums">
+                    {newOf(m)} new
+                  </span>
+                ) : countOf(m) > 0 ? (
+                  <span className="ml-1.5 rounded-full bg-surface-muted px-1.5 text-[11px] font-black text-text-secondary tabular-nums">
+                    {countOf(m)}
+                  </span>
+                ) : null}
               </button>
             ))}
             <span className="hidden items-center px-2 text-[11px] font-bold text-text-muted lg:inline-flex">
@@ -674,17 +758,42 @@ export function QuickOrderPage() {
           </div>
         )}
         {!isDineIn && (
-          // Pickup / takeaway / delivery: this service's orders on their own page.
-          <Link
-            to={`${ROUTES.owner.orders}?service=${mode}`}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-foreground px-3.5 text-caption font-extrabold text-background shadow-soft transition hover:opacity-90"
-          >
-            <ClipboardList className="size-4" aria-hidden />
-            {SERVICE_LABELS[mode] ?? mode} orders
-            <span className="min-w-6 rounded-full bg-primary px-1.5 text-center text-[11px] font-black text-primary-foreground tabular-nums">
-              {modeOrders}
-            </span>
-          </Link>
+          // Pickup / takeaway / delivery: the counter bill, or the board of this service's orders.
+          <div role="tablist" aria-label="Bill or orders" className="inline-flex rounded-2xl bg-surface-muted p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'bill'}
+              onClick={() => setView('bill')}
+              className={cn(
+                'inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-caption font-bold transition',
+                view === 'bill' ? 'bg-surface text-primary shadow-sm' : 'text-text-secondary hover:text-foreground',
+              )}
+            >
+              <Plus className="size-4" aria-hidden /> New bill
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'board'}
+              onClick={() => setView('board')}
+              className={cn(
+                'inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-caption font-bold transition',
+                view === 'board' ? 'bg-surface text-primary shadow-sm' : 'text-text-secondary hover:text-foreground',
+                view !== 'board' && modeNew > 0 && 'animate-pulse text-primary',
+              )}
+            >
+              <ClipboardList className="size-4" aria-hidden /> {SERVICE_LABELS[mode] ?? mode} orders
+              <span
+                className={cn(
+                  'min-w-6 rounded-full px-1.5 text-center text-[11px] font-black tabular-nums',
+                  modeNew > 0 ? 'bg-primary text-primary-foreground' : 'bg-surface text-text-secondary',
+                )}
+              >
+                {modeList.length}
+              </span>
+            </button>
+          </div>
         )}
         <Link
           to={ROUTES.owner.settingsOrders}
@@ -701,6 +810,16 @@ export function QuickOrderPage() {
         <div className="flex justify-center py-16">
           <Spinner size={28} label="Loading the menu" />
         </div>
+      ) : showBoard ? (
+        <PickupBoard
+          orders={modeList}
+          onAction={boardAction}
+          busy={setStatus.isPending}
+          prepDefault={serviceSettings.data?.prepMinutes ?? 15}
+          shopTimer={serviceSettings.data?.shopTimer ?? false}
+          lateRing={serviceSettings.data?.lateRing ?? true}
+          onNewBill={() => setView('bill')}
+        />
       ) : onBoard ? (
         <TableBoard
           tables={tables}
@@ -728,6 +847,12 @@ export function QuickOrderPage() {
             if (order) setEditing(order)
             else toast.info('Loading the bill… try again in a second')
           }}
+          onAccept={(_t, b) => boardAction(b.id, 'confirmed', undefined, undefined, undefined, serviceSettings.data?.prepMinutes)}
+          onReject={(_t, b) => {
+            const order = activeOrders?.find((o) => o.id === b.id)
+            if (order) setCancelling(order)
+            else toast.info('Loading the bill… try again in a second')
+          }}
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_360px] 2xl:grid-cols-[1fr_400px]">
@@ -738,7 +863,7 @@ export function QuickOrderPage() {
                 <button
                   type="button"
                   onClick={() => setTarget(null)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body font-bold text-red-600 transition hover:bg-red-100"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body font-bold text-red-600 transition hover:bg-red-100 lg:hidden"
                 >
                   <ArrowLeft className="size-4" aria-hidden /> Back to tables
                 </button>
@@ -1561,6 +1686,8 @@ function TableBoard({
   onOpenBill,
   onNewBill,
   onEdit,
+  onAccept,
+  onReject,
 }: {
   tables: LiveTable[]
   areas: { id: string; name: string }[]
@@ -1576,6 +1703,9 @@ function TableBoard({
   onNewBill: (t: LiveTable) => void
   /** Edit one party's bill (the POS edit screen). */
   onEdit: (t: LiveTable, b: TableBill) => void
+  /** A table-QR order: accept it (the kitchen starts) or turn it down. */
+  onAccept: (t: LiveTable, b: TableBill) => void
+  onReject: (t: LiveTable, b: TableBill) => void
 }) {
   const [typed, setTyped] = useState('')
   const [area, setArea] = useState<string>('all')
@@ -1717,6 +1847,8 @@ function TableBoard({
                     onOpenBill={(b) => onOpenBill(t, b)}
                     onNewBill={() => onNewBill(t)}
                     onEdit={(b) => onEdit(t, b)}
+                    onAccept={(b) => onAccept(t, b)}
+                    onReject={(b) => onReject(t, b)}
                     onBillPrint={(b) => onBillPrint(t, b)}
                     onCollect={(b) => onCollect(t, b)}
                   />
@@ -1760,6 +1892,8 @@ function TableTree({
   onNewBill: () => void
   /** Design 2 only (one party's box). */
   onEdit?: (b: TableBill) => void
+  onAccept?: (b: TableBill) => void
+  onReject?: (b: TableBill) => void
   onBillPrint: (b: TableBill) => void
   onCollect: (b: TableBill) => void
 }) {
@@ -1936,10 +2070,12 @@ function TableRound(props: {
   onOpenBill: (b: TableBill) => void
   onNewBill: () => void
   onEdit: (b: TableBill) => void
+  onAccept: (b: TableBill) => void
+  onReject: (b: TableBill) => void
   onBillPrint: (b: TableBill) => void
   onCollect: (b: TableBill) => void
 }) {
-  const { t, highlight, onOpen, onOpenBill, onNewBill, onBillPrint, onCollect } = props
+  const { t, highlight, onOpen, onOpenBill, onNewBill, onBillPrint, onCollect, onAccept } = props
   const bills = t.live.bills ?? []
   const now = useNow(bills.length > 0, 30_000)
   if (bills.length === 0) return <TableTree {...props} />
@@ -1991,7 +2127,8 @@ function TableRound(props: {
                   {b.name || 'Guest'}
                 </span>
                 <span className="text-[10px] font-bold uppercase opacity-70">
-                  {stage === 'printed' ? '✓ Printed' : NODE_NOTE[stage]}
+                  {b.status === 'placed' ? 'New' : stage === 'printed' ? '✓ Printed' : NODE_NOTE[stage]}
+                  {b.channel && b.channel !== 'counter' ? ` · ${CHANNEL_META[b.channel].label}` : ''}
                 </span>
               </button>
               <span className="flex max-w-full flex-wrap justify-center gap-1 text-[10px] font-bold">
@@ -2011,7 +2148,15 @@ function TableRound(props: {
                   </span>
                 )}
               </span>
-              {stage === 'printed' ? (
+              {b.status === 'placed' ? (
+                <button
+                  type="button"
+                  onClick={() => onAccept(b)}
+                  className="w-full rounded-lg bg-emerald-600 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-700"
+                >
+                  Accept
+                </button>
+              ) : stage === 'printed' ? (
                 <button
                   type="button"
                   onClick={() => onCollect(b)}
@@ -2059,6 +2204,8 @@ function TableBox({
   highlight,
   onOpenBill,
   onEdit,
+  onAccept,
+  onReject,
   onBillPrint,
   onCollect,
 }: {
@@ -2068,10 +2215,14 @@ function TableBox({
   highlight: boolean
   onOpenBill: (b: TableBill) => void
   onEdit: (b: TableBill) => void
+  onAccept: (b: TableBill) => void
+  onReject: (b: TableBill) => void
   onBillPrint: (b: TableBill) => void
   onCollect: (b: TableBill) => void
 }) {
   const stage: TableStage = b.printed ? 'printed' : (b.stage ?? 'running')
+  // Ordered from the table's QR: nothing goes to the kitchen until it is accepted.
+  const isNew = b.status === 'placed'
   return (
     <motion.div
       layout
@@ -2079,7 +2230,7 @@ function TableBox({
       animate={{ opacity: 1, scale: 1 }}
       className={cn(
         'flex w-44 flex-col overflow-hidden rounded-2xl border-2 shadow-soft sm:w-48',
-        CIRCLE[stage],
+        isNew ? 'border-amber-400 bg-amber-50 text-amber-950' : CIRCLE[stage],
         highlight && 'ring-4 ring-primary/40',
       )}
     >
@@ -2091,10 +2242,15 @@ function TableBox({
       >
         <span className="flex items-center justify-between gap-2">
           <span className="text-2xl font-black leading-none">{t.label}</span>
-          <span className="rounded-md bg-white/70 px-1.5 py-0.5 text-[10px] font-extrabold uppercase">
-            {stage === 'printed' ? '✓ Bill out' : NODE_NOTE[stage]}
+          <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase', isNew ? 'animate-pulse bg-amber-400 text-amber-950' : 'bg-white/70')}>
+            {isNew ? 'New · accept' : stage === 'printed' ? '✓ Bill out' : NODE_NOTE[stage]}
           </span>
         </span>
+        {b.channel && (
+          <span className={cn('self-start rounded-full px-1.5 py-px text-[10px] font-extrabold uppercase tracking-wide', CHANNEL_META[b.channel].className)}>
+            {CHANNEL_META[b.channel].label}
+          </span>
+        )}
         <span className="truncate text-caption font-semibold opacity-80">
           {b.name || 'Guest'}
           {b.tag ? ` · ${b.tag}` : ''}
@@ -2111,6 +2267,24 @@ function TableBox({
           </span>
         )}
       </button>
+      {isNew ? (
+        <div className="grid grid-cols-2 gap-1.5 border-t border-black/5 bg-white/60 p-1.5">
+          <button
+            type="button"
+            onClick={() => onReject(b)}
+            className="h-8 rounded-lg border border-red-200 bg-surface text-[12px] font-bold text-red-700 hover:bg-red-50"
+          >
+            Reject
+          </button>
+          <button
+            type="button"
+            onClick={() => onAccept(b)}
+            className="h-8 rounded-lg bg-emerald-600 text-[12px] font-extrabold text-white hover:bg-emerald-700"
+          >
+            Accept
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-2 gap-1.5 border-t border-black/5 bg-white/60 p-1.5">
         <button
           type="button"
@@ -2137,6 +2311,7 @@ function TableBox({
           </button>
         )}
       </div>
+      )}
     </motion.div>
   )
 }

@@ -19,7 +19,11 @@ import {
   MoreHorizontal,
   Clock,
   ChevronDown,
+  Printer,
+  BellRing,
 } from 'lucide-react'
+import { useKitchenStatus } from '../hooks/useOrders'
+import { toast } from '@/utils/toast'
 import { EditOrderDialog } from './EditOrderDialog'
 import { CancelOrderDialog } from './CancelOrderDialog'
 import {
@@ -47,8 +51,10 @@ import { SendPayMessageButton, WhatsAppStatusChip } from './SendPayMessageButton
 import { FinalBillButton } from './FinalBillButton'
 import { AcceptWithTimer, AddedItems, TimerPanel } from './OrderTimer'
 import {
+  CHANNEL_META,
   STAGE_CLASS,
   dayIST,
+  pickupLane,
   isUnpaid,
   orderStage,
   since,
@@ -86,6 +92,11 @@ interface OrderCardProps {
    * step then stays at the bottom of the screen while the details scroll.
    */
   compact?: boolean
+  /**
+   * The pickup board: a "Ready" step while the food is made, a "KOT" button
+   * (the ticket prints only when tapped) and "Handed over" to finish.
+   */
+  flow?: 'pickup'
 }
 
 /** Owner order card (Phase 7.5) — token, items, totals, and the next action(s). */
@@ -100,12 +111,13 @@ export function OrderCard({
   defaultOpen = false,
   flat = false,
   compact = false,
+  flow,
 }: OrderCardProps) {
   const [expanded, setExpanded] = useState(false)
   if (compact && !expanded) {
     return (
-      <CompactOrderCard order={order} onOpen={() => setExpanded(true)}>
-        <MainAction order={order} onAction={onAction} busy={busy} prepDefault={prepDefault} shopTimer={shopTimer} lateRing={lateRing} />
+      <CompactOrderCard order={order} onOpen={() => setExpanded(true)} hideService={flow === 'pickup'}>
+        <MainAction order={order} onAction={onAction} busy={busy} prepDefault={prepDefault} shopTimer={shopTimer} lateRing={lateRing} flow={flow} />
       </CompactOrderCard>
     )
   }
@@ -150,11 +162,53 @@ function MainAction({
   prepDefault = 15,
   shopTimer = false,
   lateRing = true,
-}: Pick<OrderCardProps, 'order' | 'onAction' | 'busy' | 'prepDefault' | 'shopTimer' | 'lateRing'>) {
+  flow,
+}: Pick<OrderCardProps, 'order' | 'onAction' | 'busy' | 'prepDefault' | 'shopTimer' | 'lateRing' | 'flow'>) {
   const { due, fullyPrepaid, dueNow, billFirst, billPrinted } = moneyState(order)
   const print = usePrintOrder()
+  const kitchen = useKitchenStatus()
   const [paying, setPaying] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const pickup = flow === 'pickup'
+  // Pickup board: while the food is made, the next step is "Ready" (the customer is told).
+  const making = pickup && pickupLane(order) === 'making' && (order.status === 'confirmed' || order.status === 'paid')
+  const kotButton = pickup && (order.status === 'confirmed' || order.status === 'paid') && (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-10 shrink-0 px-3 font-bold"
+      leftIcon={<Printer className="size-4" />}
+      onClick={() => void print(order, 'kot')}
+      title="Print the kitchen ticket"
+    >
+      KOT
+    </Button>
+  )
+  if (making)
+    return (
+      <>
+        <div className="flex gap-2">
+          {kotButton}
+          <Button
+            size="sm"
+            className="h-10 flex-1 bg-info font-extrabold text-white hover:bg-info/90"
+            leftIcon={<BellRing className="size-4" />}
+            disabled={kitchen.isPending}
+            onClick={() =>
+              kitchen.mutate(
+                { id: order.id, status: 'ready' },
+                {
+                  onSuccess: () => toast.success(`#${order.token} is ready. The customer has been told.`),
+                  onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not mark it ready.'),
+                },
+              )
+            }
+          >
+            Ready
+          </Button>
+        </div>
+      </>
+    )
   return (
     <>
       {order.status === 'placed' && (
@@ -175,6 +229,7 @@ function MainAction({
       )}
       {order.status === 'confirmed' && !fullyPrepaid && (
         <div className="flex gap-2">
+          {kotButton}
           {billFirst && !billPrinted ? (
             <FinalBillButton order={order} main className="h-10 flex-1" />
           ) : (
@@ -186,7 +241,7 @@ function MainAction({
       )}
       {order.status === 'paid' && (
         <Button size="sm" fullWidth leftIcon={<CheckCheck className="size-4" />} onClick={() => onAction(order.id, 'completed')} disabled={busy}>
-          Complete
+          {pickup ? 'Handed over' : 'Complete'}
         </Button>
       )}
       <PaymentDialog
@@ -227,7 +282,18 @@ function lastDigits(phone?: string | null): string | null {
 }
 
 /** The short phone card: who, where, when, a taste of the items, the total, and the next step. */
-function CompactOrderCard({ order, onOpen, children }: { order: Order; onOpen: () => void; children: ReactNode }) {
+function CompactOrderCard({
+  order,
+  onOpen,
+  hideService = false,
+  children,
+}: {
+  order: Order
+  onOpen: () => void
+  /** On a board of one service (the pickup board) its tag says nothing new. */
+  hideService?: boolean
+  children: ReactNode
+}) {
   const stage = orderStage(order)
   const placedAt = order.placedAt ?? order.createdAt
   const count = order.items.reduce((s, i) => s + i.quantity, 0)
@@ -238,9 +304,9 @@ function CompactOrderCard({ order, onOpen, children }: { order: Order; onOpen: (
   return (
     <Card className="flex flex-col gap-2 overflow-hidden" padding="none">
       <button type="button" onClick={onOpen} className="space-y-1 px-3.5 pt-3 text-left" aria-label={`Order #${order.token}: show details`}>
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-mono text-lg font-bold tracking-wide text-foreground">#{order.token}</span>
-          {order.tableLabel ? (
+          {hideService && !order.tableLabel ? null : order.tableLabel ? (
             <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 text-small font-extrabold text-primary">
               <Armchair className="size-3" aria-hidden /> {order.tableLabel}
             </span>
@@ -249,6 +315,7 @@ function CompactOrderCard({ order, onOpen, children }: { order: Order; onOpen: (
               <Icon className="size-3" aria-hidden /> {order.serviceLabel}
             </span>
           )}
+          <ChannelTag order={order} />
           {mobile && (
             <span className="inline-flex items-center gap-0.5 text-small font-semibold text-text-secondary">
               <Phone className="size-3" aria-hidden /> {mobile}
@@ -340,6 +407,7 @@ function FullOrderCard({
               {order.tableTag && <span className="font-semibold text-text-secondary">· {order.tableTag}</span>}
             </span>
           )}
+          <ChannelTag order={order} />
           <span className="ml-auto">
             <StageTag stage={stage} small />
           </span>
@@ -682,6 +750,18 @@ function FullOrderCard({
 const later = (fn: () => void) => setTimeout(fn, 0)
 
 /** The order's stage as a solid tag: New, In kitchen, Cooking, Ready, Paid. */
+/** Counter · Waiter · Table QR · App: where the order came from. */
+export function ChannelTag({ order }: { order: Pick<Order, 'channel' | 'createdBy'> }) {
+  if (!order.channel) return null
+  const meta = CHANNEL_META[order.channel]
+  return (
+    <span className={cn('inline-flex shrink-0 items-center rounded-full px-1.5 py-px text-[10px] font-extrabold uppercase tracking-wide', meta.className)}>
+      {meta.label}
+      {order.channel === 'waiter' && order.createdBy ? ` · ${order.createdBy.split(' ')[0]}` : ''}
+    </span>
+  )
+}
+
 function StageTag({ stage, small }: { stage: Stage; small?: boolean }) {
   const Icon = stage.icon
   return (

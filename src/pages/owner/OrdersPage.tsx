@@ -25,7 +25,7 @@ import { cn } from '@/utils/cn'
 import type { Order, OrderStatusKey, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
 import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
-import { useKotFor, usePrintOrder } from '@/features/pos/usePrintOrder'
+import { useKotOnAccept, usePrintOrder } from '@/features/pos/usePrintOrder'
 import { PrinterButton } from '@/features/pos/PrinterSettings'
 import { ROUTES } from '@/constants/routes'
 
@@ -115,7 +115,7 @@ function isLate(o: Order): boolean {
 }
 
 export function OrdersPage() {
-  usePageTitle('Orders')
+  usePageTitle('Order history')
   // Phones get short cards (tap for details) so more orders fit on the screen.
   const isMobile = useIsMobile()
   // Every filter lives in the address, so the dashboard links straight to
@@ -198,7 +198,7 @@ export function OrdersPage() {
   const lateRing = serviceSettings.data?.lateRing ?? true
   const shopTimer = serviceSettings.data?.shopTimer ?? false
   const print = usePrintOrder()
-  const kotFor = useKotFor()
+  const kotOnAccept = useKotOnAccept()
 
   function handleAction(
     id: string,
@@ -211,9 +211,9 @@ export function OrdersPage() {
     status.mutate(
       { id, status: next, paymentMethod, payment, reason, prepMinutes },
       {
-        // Accepted: the kitchen ticket (with its ready-by time) prints at once.
+        // Accepted: the kitchen ticket prints by itself only if the shop asked for it.
         onSuccess: (order) => {
-          if (next === 'confirmed' && kotFor(order)) void print(order, 'kot')
+          if (next === 'confirmed' && kotOnAccept(order)) void print(order, 'kot')
         },
         onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
       },
@@ -245,7 +245,7 @@ export function OrdersPage() {
             </Link>
           )}
           <h1 className="text-title font-bold text-foreground">
-            {service ? `${SERVICE_META[service as keyof typeof SERVICE_META]?.label ?? service} orders` : 'Orders'}
+            {service ? `${SERVICE_META[service as keyof typeof SERVICE_META]?.label ?? service} orders` : 'Order history'}
           </h1>
           <p className="text-caption text-text-secondary">
             {isLive ? 'Live queue. New orders appear by themselves.' : 'Past orders, page by page.'}

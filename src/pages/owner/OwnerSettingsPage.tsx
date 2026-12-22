@@ -259,6 +259,18 @@ export function OrderKotSettingsPage() {
                 aria-label="Print KOT for pickup, takeaway and delivery"
               />
             </Row>
+            <Row
+              icon={<BellRing className="size-5" />}
+              title="KOT as soon as an order is accepted"
+              hint="Off: an app or table-QR order's KOT prints when someone taps KOT on its card, so nothing prints by surprise."
+            >
+              <Switch
+                checked={Boolean(data?.kotOnAccept)}
+                disabled={save.isPending}
+                onCheckedChange={(v) => save.mutate({ kotOnAccept: v })}
+                aria-label="Print the KOT when an order is accepted"
+              />
+            </Row>
           </Section>
 
           <Section title="Final bill">

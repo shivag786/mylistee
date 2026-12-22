@@ -1,5 +1,5 @@
 import { BellRing, ChefHat, CircleCheckBig, CircleX, Clock3, Flame, HandPlatter, Wallet, type LucideIcon } from 'lucide-react'
-import type { Order } from './orderTypes'
+import type { Order, OrderChannel } from './orderTypes'
 
 export type StageTone = 'new' | 'kitchen' | 'cooking' | 'ready' | 'serving' | 'paid' | 'cancelled'
 
@@ -83,4 +83,27 @@ export function since(iso: string | null | undefined, now = Date.now()): string 
 /** YYYY-MM-DD of a moment in Indian time (for the API's from/to). */
 export function istDate(d: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: IST, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+}
+
+/** The tag on a card that says where the order came from. */
+export const CHANNEL_META: Record<OrderChannel, { label: string; className: string }> = {
+  counter: { label: 'Counter', className: 'bg-surface-muted text-text-secondary ring-1 ring-border' },
+  waiter: { label: 'Waiter', className: 'bg-info-soft text-info ring-1 ring-info/30' },
+  table_qr: { label: 'Table QR', className: 'bg-violet-100 text-violet-800 ring-1 ring-violet-300' },
+  app: { label: 'App', className: 'bg-teal-100 text-teal-800 ring-1 ring-teal-300' },
+}
+
+export type PickupLane = 'new' | 'making' | 'ready'
+
+/**
+ * The pickup board's column: New (to accept) → Making → Ready (to hand over).
+ * Null for an order that has left the board (handed over or cancelled).
+ */
+export function pickupLane(order: Order): PickupLane | null {
+  if (order.status === 'cancelled' || order.status === 'completed') return null
+  if (order.status === 'placed') return 'new'
+  if (order.kitchenStatus === 'ready') return 'ready'
+  if (order.kitchenStatus === 'queued' || order.kitchenStatus === 'preparing') return 'making'
+  // No kitchen step (a shop without a kitchen): paid is ready to hand over.
+  return order.status === 'paid' ? 'ready' : 'making'
 }

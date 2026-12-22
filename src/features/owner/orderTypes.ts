@@ -79,6 +79,9 @@ export interface OrderSeller {
   isTaxInvoice: boolean
 }
 
+/** Counter (owner / cashier at the POS), a waiter, a table's QR, or the customer's app. */
+export type OrderChannel = 'counter' | 'waiter' | 'table_qr' | 'app'
+
 export interface Order {
   id: string
   token: string
@@ -151,6 +154,8 @@ export interface Order {
   /** A bill merged into another: that bill's token. */
   mergedInto?: string | null
   source?: 'app' | 'counter'
+  /** Where it came from, for the tag on the shop's card (shop side only). */
+  channel?: OrderChannel
   kitchenStatus?: 'queued' | 'preparing' | 'ready' | null
   readyAt?: string | null
   /** Items added after the kitchen had the order (by the shop or the customer). */

@@ -31,11 +31,16 @@ export function OrdersPill({ className }: { className?: string }) {
   const fresh =
     data?.filter((o) => o.status === 'placed' && new Date(o.placedAt ?? o.createdAt ?? 0).toDateString() === today).length ?? 0
   const open = data?.length ?? 0
-  const here = location.pathname.startsWith(ROUTES.owner.orders)
+  const here = location.pathname.startsWith(ROUTES.owner.quickOrder)
+  // Live orders are worked in Quick order: a new table order on the table
+  // board, anything else on the pickup board.
+  const freshTable = data?.some((o) => o.status === 'placed' && o.serviceType === 'dine_in') ?? false
+  const freshOther = data?.some((o) => o.status === 'placed' && o.serviceType !== 'dine_in') ?? false
+  const to = `${ROUTES.owner.quickOrder}?${freshTable && !freshOther ? 'mode=dine_in' : 'board=1'}`
 
   return (
     <Link
-      to={ROUTES.owner.orders}
+      to={to}
       aria-label={fresh ? `${fresh} new ${fresh === 1 ? 'order' : 'orders'}` : `Orders — ${open} open`}
       aria-current={here ? 'page' : undefined}
       className={cn(

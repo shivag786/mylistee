@@ -93,12 +93,14 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.dashboard, label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard, bottomNav: true, group: 'Home' },
   { to: ROUTES.owner.alerts, label: 'Alerts', shortLabel: 'Alerts', icon: TriangleAlert, group: 'Home' },
 
-  { to: ROUTES.owner.orders, label: 'Orders', shortLabel: 'Order', icon: ClipboardList, bottomNav: true, module: 'orders', group: 'Orders' },
+  // Every live order (tables, pickup board) and the counter bill, in one place.
+  { to: ROUTES.owner.quickOrder, label: 'Quick order', shortLabel: 'Orders', icon: Zap, bottomNav: true, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.pos, label: 'POS · New bill', shortLabel: 'POS', icon: Printer, module: 'orders', group: 'Orders' },
-  { to: ROUTES.owner.quickOrder, label: 'Quick order', shortLabel: 'Quick', icon: Zap, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.khata, label: 'Khata (udhaar)', shortLabel: 'Khata', icon: NotebookPen, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.cash, label: 'Cash & day close', shortLabel: 'Cash', icon: Wallet, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.reports, label: 'Reports & history', shortLabel: 'Reports', icon: FileBarChart, module: 'orders', group: 'Orders' },
+  // Past orders: search, date, paid / cancelled, reprint.
+  { to: ROUTES.owner.orders, label: 'Order history', shortLabel: 'History', icon: ClipboardList, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.hiddenTransactions, label: 'Hidden transactions', shortLabel: 'Hidden', icon: EyeOff, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.listeePay, label: 'Listee Pay', shortLabel: 'Listee Pay', icon: BadgeIndianRupee, module: 'orders', group: 'Orders' },
   { to: ROUTES.owner.cakes, label: 'Custom cakes', shortLabel: 'Cakes', icon: CakeSlice, module: 'custom_cakes', group: 'Orders' },

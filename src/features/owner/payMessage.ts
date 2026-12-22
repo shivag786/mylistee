@@ -22,6 +22,8 @@ export interface PayMessageSettings {
   kotDineIn?: boolean | null
   /** Print a kitchen ticket for pickup, takeaway and delivery bills (null: each device decides). */
   kotPickup?: boolean | null
+  /** Print the KOT by itself when an order is accepted (off: only when someone taps KOT). */
+  kotOnAccept?: boolean
   /** The shop has a UPI ID, so Pay now works. */
   upiReady: boolean
   /** Listee has a bill template approved and switched on. */
@@ -65,6 +67,7 @@ export function useSavePayMessage() {
       customerUpdates?: boolean
       kotDineIn?: boolean
       kotPickup?: boolean
+      kotOnAccept?: boolean
     }) => apiClient.put<PayMessageSettings>('business/payment-message', changes),
     onSuccess: (data) => {
       qc.setQueryData(PAY_MESSAGE_KEY, data)
