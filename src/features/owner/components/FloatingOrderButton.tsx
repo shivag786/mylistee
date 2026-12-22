@@ -48,7 +48,7 @@ export function FloatingOrderButton() {
           }
         >
           <Link
-            to={ROUTES.owner.orders}
+            to={`${ROUTES.owner.quickOrder}?board=1`}
             aria-label={fresh ? `${activeCount} new ${activeCount === 1 ? 'order' : 'orders'} — view queue` : `Orders — ${openCount} open`}
             className={`relative flex items-center gap-2 rounded-full shadow-floating transition-transform hover:scale-105 active:scale-95 ${
               fresh ? 'h-14 bg-primary pl-4 pr-5 text-primary-foreground' : 'h-12 bg-foreground pl-3.5 pr-4 text-background'

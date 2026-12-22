@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Bell, BellOff, ChevronLeft, ChevronRight, ChevronDown, ClipboardList, Search, SlidersHorizontal, X, Zap } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Bell, BellOff, ChevronLeft, ChevronRight, ChevronDown, ClipboardList, Search, SlidersHorizontal, X } from 'lucide-react'
+import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -11,7 +12,7 @@ import { EmptyState } from '@/components/feedback/EmptyState'
 import { OrderCard } from '@/features/owner/components/OrderCard'
 import { OrderListHeader, OrderListRow } from '@/features/owner/components/OrderListRow'
 import { useOwnerOrders, useOrderStatus } from '@/features/owner/hooks/useOrders'
-import { ownerOrderService, type OrderFilters } from '@/features/owner/services/orderService'
+import { ownerOrderService, type OrderFilters, type OrderSummary } from '@/features/owner/services/orderService'
 import { useOrderSound, setOrderSound } from '@/features/owner/orderSound'
 import { istDate } from '@/features/owner/orderStage'
 import { SERVICE_META, SERVICE_TYPES } from '@/features/orders/serviceTypes'
@@ -26,14 +27,13 @@ import type { Order, OrderStatusKey, PaymentInput, PaymentMethodKey } from '@/fe
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
 import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
 import { useKotOnAccept, usePrintOrder } from '@/features/pos/usePrintOrder'
-import { PrinterButton } from '@/features/pos/PrinterSettings'
-import { ROUTES } from '@/constants/routes'
+import { PosTopBar } from '@/features/owner/components/PosTopBar'
 
 const TABS = [
-  { value: 'active', label: 'Active' },
+  { value: 'all', label: 'All' },
+  { value: 'active', label: 'Open' },
   { value: 'completed', label: 'Paid' },
   { value: 'cancelled', label: 'Cancelled' },
-  { value: 'all', label: 'All' },
 ] as const
 
 const RANGES = [
@@ -126,7 +126,8 @@ export function OrdersPage() {
     const v = params.get(key) ?? ''
     return (allowed.includes(v) ? v : fallback) as T
   }
-  const tab = pick<string>('tab', TABS.map((t) => t.value), 'active')
+  // Every bill of the day first (POS "Orders"); the live queue sits on Quick order.
+  const tab = pick<string>('tab', TABS.map((t) => t.value), 'all')
   // An order still open from last night must never drop out of the queue, so
   // the live tab looks at every date unless a day is picked.
   const defaultRange: Range = tab === 'active' ? 'any' : 'today'
@@ -194,6 +195,9 @@ export function OrdersPage() {
 
   // The shop's usual making time and late ring (staff without access: defaults).
   const serviceSettings = useServiceSettings()
+  // The shop's services, for the POS bar's tabs; open orders per service for their counts.
+  const modes = serviceSettings.data?.modes?.length ? serviceSettings.data.modes : ['pickup']
+  const liveOf = (m: string) => (live.data ?? []).filter((o) => o.serviceType === m)
   const prepDefault = serviceSettings.data?.prepMinutes ?? 15
   const lateRing = serviceSettings.data?.lateRing ?? true
   const shopTimer = serviceSettings.data?.shopTimer ?? false
@@ -233,33 +237,12 @@ export function OrdersPage() {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          {service && (
-            // Opened from Quick order's "Pickup orders": one tap back to billing.
-            <Link
-              to={ROUTES.owner.quickOrder}
-              className="-ml-1 mb-1 inline-flex h-8 items-center gap-0.5 rounded-lg pr-2 text-caption font-bold text-text-secondary hover:text-primary"
-            >
-              <ChevronLeft className="size-5" aria-hidden /> Quick order
-            </Link>
-          )}
-          <h1 className="text-title font-bold text-foreground">
-            {service ? `${SERVICE_META[service as keyof typeof SERVICE_META]?.label ?? service} orders` : 'Order history'}
-          </h1>
-          <p className="text-caption text-text-secondary">
-            {isLive ? 'Live queue. New orders appear by themselves.' : 'Past orders, page by page.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to={ROUTES.owner.quickOrder}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 text-caption font-bold text-white shadow-soft transition hover:bg-orange-600"
-          >
-            <Zap className="size-4" aria-hidden /> Quick order
-          </Link>
-          <PrinterButton />
-          <Button
+      <PosTopBar modes={modes} active="orders" counts={(m) => ({ open: liveOf(m).length, fresh: liveOf(m).filter((o) => o.status === 'placed').length })} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-caption text-text-secondary">
+          {isLive ? 'Open orders right now. New ones appear by themselves.' : 'Every bill, filtered your way. Tap one for the whole order.'}
+        </p>
+        <Button
           variant="outline"
           size="sm"
           title="Rings for orders customers place from the app, a link or a table QR — not for bills made here at the counter."
@@ -268,15 +251,14 @@ export function OrdersPage() {
         >
           <span className="hidden sm:inline">Customer order sound {soundOn ? 'on' : 'off'}</span>
           <span className="sm:hidden">Sound {soundOn ? 'on' : 'off'}</span>
-          </Button>
-        </div>
-      </header>
+        </Button>
+      </div>
 
       <OrderAlertsBanner />
 
       <div className="space-y-2.5 rounded-2xl border border-border bg-surface p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Tabs value={tab} onValueChange={(v) => set({ tab: v === 'active' ? '' : v, range: '', sort: '' })}>
+          <Tabs value={tab} onValueChange={(v) => set({ tab: v === 'all' ? '' : v, range: '', sort: '' })}>
             <TabsList>
               {TABS.map((t) => (
                 <TabsTrigger key={t.value} value={t.value}>
@@ -347,7 +329,7 @@ export function OrdersPage() {
           {filtered && (
             <button
               type="button"
-              onClick={() => setParams(tab === 'active' ? {} : { tab }, { replace: true })}
+              onClick={() => setParams(tab === 'all' ? {} : { tab }, { replace: true })}
               className="ml-auto text-caption font-semibold text-text-secondary underline-offset-2 hover:text-foreground hover:underline"
             >
               Clear all
@@ -391,6 +373,8 @@ export function OrdersPage() {
           </div>
         )}
       </div>
+
+      {!isLive && history.data?.meta.summary && <Totals summary={history.data.meta.summary} />}
 
       {!isLoading && !isError && shown.length > 0 && (
         <p className="text-caption text-text-secondary">
@@ -476,5 +460,40 @@ function Chip({ label, onClear }: { label: string; onClear: () => void }) {
         <X className="size-3.5" />
       </button>
     </span>
+  )
+}
+
+/** The day at a glance, over every page of the filtered list (from the server). */
+function Totals({ summary }: { summary: OrderSummary }) {
+  const pay = (...methods: string[]) => summary.payments.filter((p) => methods.includes(p.method))
+  const sum = (rows: OrderSummary['payments']) => rows.reduce((s, p) => s + p.amount, 0)
+  const count = (rows: OrderSummary['payments']) => rows.reduce((s, p) => s + p.orders, 0)
+  const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
+  const cash = pay('cash')
+  const digital = pay('upi', 'card', 'online', 'app')
+  const khata = pay('credit')
+  const boxes = [
+    { label: 'Orders', value: String(summary.orders), sub: 'not cancelled' },
+    { label: 'Sales', value: rupees(summary.sales), sub: summary.orders ? `avg ${rupees(summary.sales / summary.orders)} a bill` : '—' },
+    { label: 'Cash', value: rupees(sum(cash)), sub: `${count(cash)} bills` },
+    { label: 'UPI / Card / Online', value: rupees(sum(digital)), sub: `${count(digital)} bills` },
+    { label: 'Due & khata', value: rupees(summary.due + sum(khata)), sub: `${rupees(summary.due)} unpaid · ${rupees(sum(khata))} khata` },
+  ]
+  return (
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+      {boxes.map((b, i) => (
+        <motion.div
+          key={b.label}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: i * 0.03 }}
+          className={cn('rounded-2xl border border-border bg-surface px-4 py-3', i === 0 && 'max-sm:col-span-2')}
+        >
+          <p className="text-small font-semibold text-text-secondary">{b.label}</p>
+          <p className="text-xl font-extrabold tabular-nums text-foreground">{b.value}</p>
+          <p className="truncate text-small text-text-muted">{b.sub}</p>
+        </motion.div>
+      ))}
+    </div>
   )
 }

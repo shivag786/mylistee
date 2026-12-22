@@ -32,9 +32,10 @@ const POS_MENU_KEY = 'listee.posMenu'
 export function OwnerLayout() {
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
-  // Billing screens (Quick order, POS): the sidebar can be hidden for room; remembered.
-  const isPos = [ROUTES.owner.quickOrder, ROUTES.owner.pos].some((p) => location.pathname.startsWith(p))
-  const [posMenuHidden, setPosMenuHidden] = useState(() => localStorage.getItem(POS_MENU_KEY) === 'hidden')
+  // POS screens (Dine-in · Pickup · Orders, POS billing): the sidebar starts hidden for
+  // room; the owner's own choice (Show / Hide menu) is remembered.
+  const isPos = [ROUTES.owner.quickOrder, ROUTES.owner.pos, ROUTES.owner.orders].some((p) => location.pathname.startsWith(p))
+  const [posMenuHidden, setPosMenuHidden] = useState(() => localStorage.getItem(POS_MENU_KEY) !== 'shown')
   const hideMenu = isPos && posMenuHidden
   function toggleMenu() {
     const next = !posMenuHidden

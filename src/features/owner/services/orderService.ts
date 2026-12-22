@@ -3,7 +3,7 @@
  * directly.
  */
 import { apiClient } from '@/services/apiClient'
-import type { Paginated } from '@/types/api'
+import type { Paginated, PaginationMeta } from '@/types/api'
 import type { Order, OrderEditInput, OrderStatusKey, PaymentInput, PaymentMethodKey } from '../orderTypes'
 
 /** What the Orders page can narrow history down by. */
@@ -19,12 +19,25 @@ export interface OrderFilters {
   sort?: 'newest' | 'oldest'
 }
 
+/** Totals over the whole filtered history (every page), from the server. */
+export interface OrderSummary {
+  /** Bills that were not cancelled. */
+  orders: number
+  sales: number
+  /** Not paid yet. */
+  due: number
+  /** cash, upi, card, credit (khata), online, app. */
+  payments: { method: string; label: string; orders: number; amount: number }[]
+}
+
+export type OrderSearchPage = Paginated<Order> & { meta: PaginationMeta & { summary?: OrderSummary } }
+
 export const ownerOrderService = {
   list: (params?: { status?: string }): Promise<Order[]> =>
     apiClient.get<Order[]>('business/orders', { query: { status: params?.status || undefined } }),
 
   /** Orders page history: filtered on the server and fetched a page at a time. */
-  search: (filters: OrderFilters, page: number): Promise<Paginated<Order>> =>
+  search: (filters: OrderFilters, page: number): Promise<OrderSearchPage> =>
     apiClient.getPage<Order>('business/orders', {
       query: {
         status: filters.status,

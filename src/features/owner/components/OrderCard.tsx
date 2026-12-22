@@ -153,9 +153,10 @@ function moneyState(order: Order) {
 
 /**
  * The one thing to do next, full width: accept, final bill / collect,
- * paid online, or complete. Collect opens the payment box itself.
+ * paid online, or complete. Collect opens the payment box itself. `panel`: the
+ * pickup screen side panel's one big button, without the KOT button.
  */
-function MainAction({
+export function MainAction({
   order,
   onAction,
   busy,
@@ -163,7 +164,8 @@ function MainAction({
   shopTimer = false,
   lateRing = true,
   flow,
-}: Pick<OrderCardProps, 'order' | 'onAction' | 'busy' | 'prepDefault' | 'shopTimer' | 'lateRing' | 'flow'>) {
+  panel = false,
+}: Pick<OrderCardProps, 'order' | 'onAction' | 'busy' | 'prepDefault' | 'shopTimer' | 'lateRing' | 'flow'> & { panel?: boolean }) {
   const { due, fullyPrepaid, dueNow, billFirst, billPrinted } = moneyState(order)
   const print = usePrintOrder()
   const kitchen = useKitchenStatus()
@@ -172,7 +174,7 @@ function MainAction({
   const pickup = flow === 'pickup'
   // Pickup board: while the food is made, the next step is "Ready" (the customer is told).
   const making = pickup && pickupLane(order) === 'making' && (order.status === 'confirmed' || order.status === 'paid')
-  const kotButton = pickup && (order.status === 'confirmed' || order.status === 'paid') && (
+  const kotButton = pickup && !panel && (order.status === 'confirmed' || order.status === 'paid') && (
     <Button
       size="sm"
       variant="outline"
@@ -191,7 +193,7 @@ function MainAction({
           {kotButton}
           <Button
             size="sm"
-            className="h-10 flex-1 bg-info font-extrabold text-white hover:bg-info/90"
+            className={cn('h-10 flex-1 bg-info font-extrabold text-white hover:bg-info/90', panel && 'h-12 bg-primary text-body hover:bg-primary-hover')}
             leftIcon={<BellRing className="size-4" />}
             disabled={kitchen.isPending}
             onClick={() =>
@@ -204,7 +206,7 @@ function MainAction({
               )
             }
           >
-            Ready
+            {panel ? 'Mark ready · tell customer' : 'Ready'}
           </Button>
         </div>
       </>
@@ -233,14 +235,14 @@ function MainAction({
           {billFirst && !billPrinted ? (
             <FinalBillButton order={order} main className="h-10 flex-1" />
           ) : (
-            <Button size="sm" variant="success" className="h-10 flex-1 font-extrabold" leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
-              Collect ₹{due ?? dueNow}
+            <Button size="sm" variant="success" className={cn('h-10 flex-1 font-extrabold', panel && 'h-12 text-body')} leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
+              Collect ₹{due ?? dueNow}{panel && pickupLane(order) === 'ready' ? ' & hand over' : ''}
             </Button>
           )}
         </div>
       )}
       {order.status === 'paid' && (
-        <Button size="sm" fullWidth leftIcon={<CheckCheck className="size-4" />} onClick={() => onAction(order.id, 'completed')} disabled={busy}>
+        <Button size="sm" fullWidth className={cn(panel && 'h-12 text-body')} leftIcon={<CheckCheck className="size-4" />} onClick={() => onAction(order.id, 'completed')} disabled={busy}>
           {pickup ? 'Handed over' : 'Complete'}
         </Button>
       )}
@@ -762,7 +764,7 @@ export function ChannelTag({ order }: { order: Pick<Order, 'channel' | 'createdB
   )
 }
 
-function StageTag({ stage, small }: { stage: Stage; small?: boolean }) {
+export function StageTag({ stage, small }: { stage: Stage; small?: boolean }) {
   const Icon = stage.icon
   return (
     <span
