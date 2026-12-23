@@ -367,8 +367,9 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
               ? 'divide-y divide-border rounded-2xl border border-border bg-surface'
               : cn(
                   'grid content-start gap-2',
-                  // One height for every box (no section headers in between).
-                  (q || section !== ALL) && 'auto-rows-fr',
+                  // One height for every box (no section headers in between), never less
+                  // than the content: a long name must not push the price out of its box.
+                  q || section !== ALL ? 'auto-rows-[minmax(max-content,1fr)]' : 'auto-rows-max',
                   view === 'pictures' ? 'grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]',
                 ),
           )}

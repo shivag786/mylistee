@@ -560,18 +560,19 @@ export function PosPage() {
         // Pickup, takeaway, delivery: the customer pays before leaving.
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
-            <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('cod', true)} leftIcon={<Banknote className="size-4" />}>
+            <Button className="px-2" disabled={!cart.length} isLoading={saving} onClick={() => void save('cod', true)} leftIcon={<Banknote className="size-4" />}>
               Cash · print <Kbd>F9</Kbd>
             </Button>
-            <Button disabled={!cart.length} isLoading={saving} onClick={() => void save('upi', true)} leftIcon={<Smartphone className="size-4" />}>
+            <Button className="px-2" disabled={!cart.length} isLoading={saving} onClick={() => void save('upi', true)} leftIcon={<Smartphone className="size-4" />}>
               UPI · print <Kbd>F10</Kbd>
             </Button>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" size="sm" disabled={!cart.length || saving} onClick={() => setPayOpen(true)} leftIcon={<Split className="size-4" />}>
+          {/* Side by side when both fit, else one under the other. */}
+          <div className="flex flex-wrap gap-2">
+            <Button className="flex-1 px-3" variant="outline" size="sm" disabled={!cart.length || saving} onClick={() => setPayOpen(true)} leftIcon={<Split className="size-4" />}>
               Card / khata / split <Kbd muted>F8</Kbd>
             </Button>
-            <Button variant="ghost" size="sm" disabled={!cart.length || saving} onClick={() => void save(null, false)}>
+            <Button className="flex-1 px-3" variant="ghost" size="sm" disabled={!cart.length || saving} onClick={() => void save(null, false)}>
               Pay later <Kbd muted>F7</Kbd>
             </Button>
           </div>
@@ -725,7 +726,7 @@ function Row({ label, value, green }: { label: string; value: string; green?: bo
 
 function Kbd({ children, muted }: { children: React.ReactNode; muted?: boolean }) {
   return (
-    <kbd className={cn('ml-1.5 hidden rounded px-1.5 py-px font-sans text-[0.65rem] font-bold lg:inline', muted ? 'bg-surface-muted text-text-muted' : 'bg-white/25')}>
+    <kbd className={cn('ml-1.5 hidden rounded px-1.5 py-px font-sans text-[0.65rem] font-bold 2xl:inline', muted ? 'bg-surface-muted text-text-muted' : 'bg-white/25')}>
       {children}
     </kbd>
   )

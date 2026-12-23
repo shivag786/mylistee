@@ -117,6 +117,7 @@ export function GrowSalesPage() {
         ) : tab === 'combo' ? (
           <IdeasTab
             kind="combo"
+            hasRunning={data.combos.length > 0}
             onManual={() => navigate(ROUTES.owner.combos)}
             running={
               <RunningList
@@ -137,6 +138,7 @@ export function GrowSalesPage() {
           <div className="space-y-8">
             <IdeasTab
               kind="offer"
+              hasRunning={data.offers.length > 0}
               onManual={() => setPromoFormOpen(true)}
               running={
                 <RunningList

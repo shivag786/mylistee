@@ -98,7 +98,7 @@ function matches(order: Order, f: { range: Range; payment: string; service: stri
   }
   const q = f.q.trim().toLowerCase()
   if (q) {
-    const hay = [order.token, order.serial, order.tableLabel, order.customerName].filter(Boolean).join(' ').toLowerCase()
+    const hay = [order.token, order.serial, order.tableLabel, order.customerName, order.deliveryPhone].filter(Boolean).join(' ').toLowerCase()
     if (!hay.includes(q)) return false
   }
   return true

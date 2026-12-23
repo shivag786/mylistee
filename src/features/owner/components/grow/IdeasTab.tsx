@@ -94,6 +94,8 @@ interface IdeasTabProps {
   kind: Kind
   /** The running list for this tab. */
   running: ReactNode
+  /** Something already runs, so the empty card must not say "your first". */
+  hasRunning: boolean
   /** "Make one yourself": the combo builder or the promotion form. */
   onManual: () => void
 }
@@ -103,7 +105,7 @@ interface IdeasTabProps {
  * Ideas are asked per tab and stay until started or dismissed; asking again
  * replaces only this tab's waiting ideas.
  */
-export function IdeasTab({ kind, running, onManual }: IdeasTabProps) {
+export function IdeasTab({ kind, running, hasRunning, onManual }: IdeasTabProps) {
   const qc = useQueryClient()
   const key = ['owner', 'ai-advisor', kind]
   const { data, isLoading, isError, refetch } = useQuery({
@@ -190,6 +192,7 @@ export function IdeasTab({ kind, running, onManual }: IdeasTabProps) {
           <NoIdeas
             kind={kind}
             data={data}
+            hasRunning={hasRunning}
             asking={ask.isPending}
             onAsk={() => ask.mutate()}
             onManual={onManual}
@@ -223,9 +226,11 @@ function NoIdeas({
   asking,
   onAsk,
   onManual,
+  hasRunning,
 }: {
   kind: Kind
   data: AdvisorState
+  hasRunning: boolean
   asking: boolean
   onAsk: () => void
   onManual: () => void
@@ -245,7 +250,7 @@ function NoIdeas({
         <Sparkles className="size-7" aria-hidden />
       </span>
       <p className="text-body-lg font-bold text-foreground">
-        {blocked || locked ? `Make your first ${NOUN[kind]}` : `Get ready-made ${NOUN[kind]} ideas`}
+        {blocked || locked ? `Make ${hasRunning ? 'another' : 'your first'} ${NOUN[kind]}` : `Get ready-made ${NOUN[kind]} ideas`}
       </p>
       <p className="max-w-md text-caption text-text-secondary">
         {blocked ??

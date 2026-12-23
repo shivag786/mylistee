@@ -70,7 +70,7 @@ export function OrderListRow({ order, ...card }: ComponentProps<typeof OrderCard
           {order.tableLabel ? `Table ${order.tableLabel}` : order.serviceLabel}
         </span>
         <span className="truncate text-right text-text-secondary md:text-left">
-          {order.customerName ?? <span className="text-text-muted">—</span>}
+          {order.customerName || order.deliveryPhone || <span className="text-text-muted">—</span>}
         </span>
         <span
           className="col-span-2 truncate text-small text-text-secondary md:col-span-1"
