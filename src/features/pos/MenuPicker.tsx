@@ -362,7 +362,8 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
         <div
           ref={listRef}
           className={cn(
-            'scroll-grab min-h-0 flex-1 pr-1',
+            // As tall as its boxes, up to the room there is: a short section must not stretch them.
+            'scroll-grab min-h-0 flex-initial pr-1',
             view === 'list'
               ? 'divide-y divide-border rounded-2xl border border-border bg-surface'
               : cn(

@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/feedback/Spinner'
+import { useBackSteps } from '@/hooks/useBackSteps'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import {
   usePosFavourite,
@@ -173,6 +174,24 @@ interface Target {
   addTo: TableBill | null
 }
 
+/** A bill left with items on it that were not sent: it waits here until it is opened again. */
+interface Draft {
+  cart: Line[]
+  phone: string
+  name: string
+  note: string
+  address: string
+  coupon: string | null
+  discType: 'percent' | 'amount'
+  discValue: string
+  tableTag: string
+  joinPending: string[]
+}
+
+/** One draft per running bill, per new bill on a table, and one for the counter. */
+const COUNTER = 'counter'
+const draftKey = (t: Target | null) => t?.addTo?.id ?? (t?.tableId ? `new:${t.tableId}` : COUNTER)
+
 /* ---------------------------------------------------------------- helpers */
 
 const SERVICE_LABELS: Record<string, string> = {
@@ -294,6 +313,8 @@ export function QuickOrderPage() {
   const modeChosen = useRef(false)
   // Pickup / takeaway / delivery: the counter bill, or the board of open orders.
   const [view, setView] = useState<'bill' | 'board'>('bill')
+  // The counter bill was opened from that board, so Back returns to it.
+  const [fromBoard, setFromBoard] = useState(false)
   // From the Orders pill: ?board=1 opens the pickup board, ?mode=dine_in the tables.
   const [params, setParams] = useSearchParams()
   useEffect(() => {
@@ -307,11 +328,12 @@ export function QuickOrderPage() {
       modeChosen.current = true
       setMode(pick)
       setView('bill')
-      setTarget(pick === 'dine_in' ? { tableId: null, name: null, addTo: null } : null)
+      setFromBoard(false)
+      openBill(pick === 'dine_in' ? { tableId: null, name: null, addTo: null } : null)
     } else if (wantMode && modes.includes(wantMode)) {
       modeChosen.current = true
       setMode(wantMode)
-      setTarget(null)
+      leaveBill()
       if (wantMode !== 'dine_in') setView('board')
     } else if (wantBoard) {
       // The service with a new order waiting, else the first that is not dine-in.
@@ -321,11 +343,12 @@ export function QuickOrderPage() {
       if (pick) {
         modeChosen.current = true
         setMode(pick)
-        setTarget(null)
+        leaveBill()
         setView('board')
       }
     }
     setParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, service, modes, activeOrders, setParams])
   useEffect(() => {
     if (modeChosen.current && modes.includes(mode)) return
@@ -502,7 +525,55 @@ export function QuickOrderPage() {
     if (line) change(line.key, -1)
   }
 
+  // Items picked for one table must never land on another: each bill keeps its own.
+  const drafts = useRef(new Map<string, Draft>())
+
+  /** Leaves the bill on screen; what was not sent yet waits for it. */
+  function leaveBill() {
+    const key = draftKey(target)
+    const draft: Draft = { cart, phone, name, note, address, coupon, discType, discValue, tableTag, joinPending }
+    // The counter bill simply stays as it is, also when the service is switched.
+    if (key === COUNTER) {
+      setStep('menu')
+      setTarget(null)
+      setChoosing(null)
+      return
+    }
+    resetBill()
+    if (draft.cart.length === 0) return
+    drafts.current.set(key, draft)
+    toast.info(`${target?.name ?? 'Bill'}: ${count} ${count === 1 ? 'item' : 'items'} not sent yet`, 'Open it again to send them.')
+  }
+
+  /** Opens a bill, with what was left on it. */
+  function openBill(next: Target | null) {
+    const key = draftKey(target)
+    const nextKey = draftKey(next)
+    if (key !== nextKey) {
+      // Items picked before the table was chosen go along to it.
+      const carry = key === COUNTER && next?.tableId && cart.length > 0
+      if (key !== COUNTER) leaveBill()
+      const saved = drafts.current.get(nextKey)
+      if (saved && !carry) {
+        setCart(saved.cart)
+        setPhone(saved.phone)
+        setName(saved.name)
+        setNote(saved.note)
+        setAddress(saved.address)
+        setCoupon(saved.coupon)
+        setDiscType(saved.discType)
+        setDiscValue(saved.discValue)
+        setTableTag(saved.tableTag)
+        setJoinPending(saved.joinPending)
+      }
+    }
+    setStep('menu')
+    setChoosing(null)
+    setTarget(next)
+  }
+
   function resetBill() {
+    drafts.current.delete(draftKey(target))
     setStep('menu')
     setCart([])
     setPhone('')
@@ -522,8 +593,7 @@ export function QuickOrderPage() {
   function pickMode(m: string) {
     modeChosen.current = true
     setMode(m)
-    setTarget(null)
-    setChoosing(null)
+    leaveBill()
   }
 
   /** A tab of the POS bar: Dine-in opens the tables; Pickup & co. open their orders. */
@@ -534,9 +604,15 @@ export function QuickOrderPage() {
 
   /** "Edit" on a pickup order: it opens here; what is added joins it and goes to the kitchen. */
   function addToOrder(o: Order) {
-    resetBill()
+    // A counter bill still being written waits for "New order".
+    if (cart.length > 0 && draftKey(target) === COUNTER) {
+      const draft: Draft = { cart, phone, name, note, address, coupon, discType, discValue, tableTag, joinPending }
+      resetBill()
+      drafts.current.set(COUNTER, draft)
+    }
     setView('bill')
-    setTarget({
+    setFromBoard(true)
+    openBill({
       tableId: null,
       name: `#${o.token}`,
       addTo: { id: o.id, token: o.token, bill: null, amount: o.total, since: o.placedAt ?? o.createdAt ?? null },
@@ -547,7 +623,20 @@ export function QuickOrderPage() {
   /** "New order" (F2): a fresh bill of the service shown; on Dine-in, a bill without a table. */
   function newOrder() {
     setView('bill')
-    if (mode === 'dine_in') setTarget({ tableId: null, name: null, addTo: null })
+    setFromBoard(true)
+    const saved = drafts.current.get(COUNTER)
+    if (saved && cart.length === 0) {
+      drafts.current.delete(COUNTER)
+      setCart(saved.cart)
+      setPhone(saved.phone)
+      setName(saved.name)
+      setNote(saved.note)
+      setAddress(saved.address)
+      setCoupon(saved.coupon)
+      setDiscType(saved.discType)
+      setDiscValue(saved.discValue)
+    }
+    if (mode === 'dine_in') openBill({ tableId: null, name: null, addTo: null })
     setTimeout(() => itemRef.current?.focus(), 0)
   }
 
@@ -556,7 +645,7 @@ export function QuickOrderPage() {
     // Joined to a party's bill on another table: open that bill.
     const j = t.live.joinedTo
     if (j) {
-      setTarget({
+      openBill({
         tableId: j.tableId ?? t.id,
         name: j.name,
         addTo: { id: j.id, token: j.token, bill: j.bill, amount: j.amount, since: null },
@@ -567,14 +656,14 @@ export function QuickOrderPage() {
     // One party: straight into its bill. More: pick (or tap its small box).
     if (t.live.state === 'busy' && bills.length === 1) {
       const b = bills[0]
-      setTarget({ tableId: t.id, name: `${t.label}${b.bill ? `-${b.bill}` : ''}`, addTo: b })
+      openBill({ tableId: t.id, name: `${t.label}${b.bill ? `-${b.bill}` : ''}`, addTo: b })
       return
     }
     if (t.live.state === 'busy' && bills.length > 0) {
       setChoosing(t)
       return
     }
-    setTarget({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'A'}`, addTo: null })
+    openBill({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'A'}`, addTo: null })
   }
 
   /* ----------------------------- save ----------------------------- */
@@ -756,6 +845,40 @@ export function QuickOrderPage() {
       .catch(fail)
   }
 
+  /* --------------------------- back button --------------------------- */
+  // Board → bill → Next → a window on top: Back undoes the last of them.
+  const billOpened = isDineIn ? hasTables && target !== null : view === 'bill' && fromBoard
+  const reviewing = !wide && step === 'review'
+  const popups: [boolean, () => void][] = [
+    [!!picking, () => setPicking(null)],
+    [clearAsk, () => setClearAsk(false)],
+    [payOpen, () => setPayOpen(false)],
+    [!!collecting, () => setCollecting(null)],
+    [!!cancelling, () => setCancelling(null)],
+    [!!billFor, () => setBillFor(null)],
+    [!!editing, () => setEditing(null)],
+    [joinOpen, () => setJoinOpen(false)],
+    [!!choosing, () => setChoosing(null)],
+  ]
+  const popupOpen = popups.some(([open]) => open)
+  function goBack(to: number) {
+    if (popupOpen) popups.forEach(([open, close]) => open && close())
+    const under = Number(billOpened) + Number(reviewing)
+    if (reviewing && to < under) setStep('menu')
+    if (billOpened && to === 0) {
+      leaveBill()
+      if (!isDineIn) setView('board')
+    }
+  }
+  useBackSteps(
+    Number(billOpened) + Number(reviewing) + Number(popupOpen),
+    goBack,
+    ['board', 'mode', 'new'].some((k) => params.has(k)),
+  )
+
+  // A running bill opened only to look or to bill it: nothing new to send.
+  const nothingNew = addingToRunning && cart.length === 0
+
   /* ------------------------------ view ------------------------------ */
   return (
     <div className="space-y-4 pb-24 lg:pb-4">
@@ -773,7 +896,7 @@ export function QuickOrderPage() {
                 label: `${SERVICE_LABELS[mode] ?? mode} orders`,
                 count: modeList.length,
                 onClick: () => {
-                  if (target?.addTo) resetBill()
+                  leaveBill()
                   setView('board')
                 },
               }
@@ -825,10 +948,10 @@ export function QuickOrderPage() {
             else toast.info('Loading the bill… try again in a second')
           }}
           onOpenBill={(t, b) =>
-            setTarget({ tableId: t.id, name: `${t.label}${b.bill ? `-${b.bill}` : ''}`, addTo: b })
+            openBill({ tableId: t.id, name: `${t.label}${b.bill ? `-${b.bill}` : ''}`, addTo: b })
           }
           onNewBill={(t) =>
-            setTarget({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'B'}`, addTo: null })
+            openBill({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'B'}`, addTo: null })
           }
           onEdit={(_t, b) => {
             const order = activeOrders?.find((o) => o.id === b.id)
@@ -850,7 +973,7 @@ export function QuickOrderPage() {
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3">
                 <button
                   type="button"
-                  onClick={() => setTarget(null)}
+                  onClick={leaveBill}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body font-bold text-red-600 transition hover:bg-red-100"
                 >
                   <ArrowLeft className="size-4" aria-hidden /> Back to tables
@@ -870,7 +993,7 @@ export function QuickOrderPage() {
                 </span>
                 <span className="text-caption text-text-secondary">
                   {target?.addTo
-                    ? `Adding to the running bill #${target.addTo.token} (${money(target.addTo.amount)})`
+                    ? `${nothingNew ? 'Running bill' : 'Adding to the running bill'} #${target.addTo.token} (${money(runningOrder?.total ?? target.addTo.amount)})`
                     : target?.name
                       ? 'New bill on this table'
                       : 'Dine-in without a table'}
@@ -889,10 +1012,7 @@ export function QuickOrderPage() {
                     {targetTable && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setCart([])
-                          setTarget({ tableId: targetTable.id, name: nextBillName, addTo: null })
-                        }}
+                        onClick={() => openBill({ tableId: targetTable.id, name: nextBillName, addTo: null })}
                         title="Another party at this table gets its own bill"
                         className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3 text-caption font-extrabold text-primary-foreground shadow-soft transition hover:bg-primary/90"
                       >
@@ -935,7 +1055,7 @@ export function QuickOrderPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    resetBill()
+                    leaveBill()
                     setView('board')
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body font-bold text-red-600 transition hover:bg-red-100"
@@ -998,7 +1118,7 @@ export function QuickOrderPage() {
               onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
               onDone={() => focus(phoneRef)}
               onBack={() => {
-                if (!cart.length && isDineIn && hasTables) setTarget(null)
+                if (!cart.length && isDineIn && hasTables) leaveBill()
               }}
             />
 
@@ -1024,17 +1144,22 @@ export function QuickOrderPage() {
 
             {!wide && step === 'review' && (
             <div className="space-y-2">
-              <p className="px-0.5 text-body font-extrabold text-foreground">
-                {count} {count === 1 ? 'item' : 'items'} on this bill
-              </p>
+              {!nothingNew && (
+                <p className="px-0.5 text-body font-extrabold text-foreground">
+                  {count} {runningOrder ? 'new ' : ''}
+                  {count === 1 ? 'item' : 'items'} {runningOrder ? 'to add' : 'on this bill'}
+                </p>
+              )}
               {runningOrder && <RunningBill order={runningOrder} />}
-              <BillLines
-                cart={cart}
-                flashKey={flash?.key}
-                onChange={change}
-                onSetQty={setQty}
-                newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null}
-              />
+              {!nothingNew && (
+                <BillLines
+                  cart={cart}
+                  flashKey={flash?.key}
+                  onChange={change}
+                  onSetQty={setQty}
+                  newKot={runningOrder ? (runningOrder.kotCount ?? 1) + 1 : null}
+                />
+              )}
             </div>
             )}
           </div>
@@ -1059,6 +1184,8 @@ export function QuickOrderPage() {
             <div
               className={cn(
                 'flex flex-col rounded-2xl border border-border bg-surface shadow-soft lg:max-h-[46%] lg:shrink-0 lg:overflow-hidden',
+                // Only the pinned buttons are left on a phone: no empty box behind them.
+                nothingNew && 'max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none',
                 !typing && 'max-lg:mb-[calc(var(--qo-actions,0px)-2rem)]',
               )}
               onFocus={(e) => {
@@ -1070,7 +1197,7 @@ export function QuickOrderPage() {
               style={actionsH && !typing ? ({ '--qo-actions': `${actionsH}px` } as React.CSSProperties) : undefined}
             >
               {/* Scrolls inside only on a laptop; on a phone the page itself scrolls from here. */}
-              <div className="scroll-grab space-y-2 p-3 max-lg:overflow-visible! max-lg:overscroll-auto! lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+              <div className={cn('scroll-grab space-y-2 p-3 max-lg:overflow-visible! max-lg:overscroll-auto! lg:min-h-0 lg:flex-1 lg:overflow-y-auto', nothingNew && 'hidden')}>
                 {/* Coupons: closed by default, never applied on their own. */}
                 {!addingToRunning && coupons.length > 0 && (
                   <div className="rounded-xl border border-border">
@@ -1345,31 +1472,35 @@ export function QuickOrderPage() {
               >
                 <div className="flex items-baseline justify-between">
                   <span className="text-caption font-bold text-text-secondary">
-                    {count} {count === 1 ? 'item' : 'items'}
+                    {nothingNew ? 'Bill so far' : `${count} ${runningOrder ? 'new ' : ''}${count === 1 ? 'item' : 'items'}`}
                     {target?.name
                       ? ` · ${target.name}`
                       : !isDineIn
                         ? ` · ${SERVICE_LABELS[mode] ?? mode}`
                         : ''}
                   </span>
-                  <span className="text-xl font-extrabold tabular-nums">{money(total)}</span>
+                  <span className="text-xl font-extrabold tabular-nums">
+                    {money(nothingNew ? (runningOrder?.total ?? target?.addTo?.amount ?? 0) : total)}
+                  </span>
                 </div>
                 {isDineIn || addingToRunning ? (
                   <div className="space-y-2">
-                    <Button
-                      ref={saveRef}
-                      size="sm"
-                      className="h-10 w-full bg-orange-500 text-white hover:bg-orange-600"
-                      disabled={!cart.length}
-                      isLoading={saving}
-                      onClick={() => void save(null)}
-                      leftIcon={<ChefHat className="size-4" />}
-                    >
-                      {addingToRunning
-                        ? `Add to ${target?.name ?? 'bill'} · KOT`
-                        : 'KOT · send to kitchen'}{' '}
-                      <Kbd>F9</Kbd>
-                    </Button>
+                    {!nothingNew && (
+                      <Button
+                        ref={saveRef}
+                        size="sm"
+                        className="h-10 w-full bg-orange-500 text-white hover:bg-orange-600"
+                        disabled={!cart.length}
+                        isLoading={saving}
+                        onClick={() => void save(null)}
+                        leftIcon={<ChefHat className="size-4" />}
+                      >
+                        {addingToRunning
+                          ? `Add to ${target?.name ?? 'bill'} · KOT`
+                          : 'KOT · send to kitchen'}{' '}
+                        <Kbd>F9</Kbd>
+                      </Button>
+                    )}
                     {isDineIn && runningOrder && (
                       <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
                         {runningOrder.billPrintedAt ? (
@@ -1382,10 +1513,15 @@ export function QuickOrderPage() {
                             ₹ Collect {money(runningOrder.amountDue ?? runningOrder.total)}
                           </Button>
                         ) : null}
-                        <FinalBillButton
-                          order={runningOrder}
-                          className={cn('h-9', !runningOrder.billPrintedAt && 'col-span-2')}
-                        />
+                        <Button
+                          size="sm"
+                          variant={nothingNew && !runningOrder.billPrintedAt ? 'primary' : 'outline'}
+                          className={cn('h-9', !runningOrder.billPrintedAt && 'col-span-2', nothingNew && 'font-extrabold')}
+                          onClick={() => setBillFor(runningOrder)}
+                          leftIcon={<ReceiptText className="size-4" />}
+                        >
+                          Final bill
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -1396,6 +1532,20 @@ export function QuickOrderPage() {
                           Cancel
                         </Button>
                       </div>
+                    )}
+                    {!isDineIn && nothingNew && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-10 w-full"
+                        onClick={() => {
+                          leaveBill()
+                          setView('board')
+                        }}
+                        leftIcon={<ArrowLeft className="size-4" />}
+                      >
+                        Nothing to add · back to orders
+                      </Button>
                     )}
                     {isDineIn && runningOrder?.billPrintedAt && (
                       <p className="text-center text-small font-bold text-emerald-700">
@@ -1472,12 +1622,28 @@ export function QuickOrderPage() {
           {/* Phone / tablet: Clear cart on the left, Next on the right (above the tab bar). */}
           {!wide && step === 'menu' && (
             <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-surface/95 px-3 py-2.5 shadow-premium backdrop-blur">
-              {cart.length === 0 ? (
-                <p className="py-3 text-center text-body text-text-muted">
-                  {runningOrder
-                    ? `Tap items to add to ${target?.name ?? 'the bill'}`
-                    : 'Tap items to add them to the bill'}
-                </p>
+              {cart.length === 0 && runningOrder ? (
+                // Nothing to add: straight on to the running bill (final bill, collect, edit).
+                <div className="mx-auto max-w-3xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep('review')
+                      window.scrollTo({ top: 0 })
+                    }}
+                    className="flex h-12 w-full items-center justify-between gap-2 rounded-xl bg-emerald-600 px-4 text-white shadow-soft active:scale-[0.98]"
+                  >
+                    <span className="min-w-0 truncate text-left text-caption font-semibold">
+                      {target?.name} bill ·{' '}
+                      <span className="text-body font-extrabold">{money(runningOrder.total)}</span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-body font-extrabold">
+                      Next <ArrowRight className="size-5" aria-hidden />
+                    </span>
+                  </button>
+                </div>
+              ) : cart.length === 0 ? (
+                <p className="py-3 text-center text-body text-text-muted">Tap items to add them to the bill</p>
               ) : (
                 <div className="mx-auto flex max-w-3xl items-center gap-2.5">
                   <button
@@ -1517,20 +1683,18 @@ export function QuickOrderPage() {
           orders={activeOrders ?? []}
           onClose={() => setChoosing(null)}
           onAddTo={(b) => {
-            setTarget({
+            openBill({
               tableId: choosing.id,
               name: `${choosing.label}${b.bill ? `-${b.bill}` : ''}`,
               addTo: b,
             })
-            setChoosing(null)
           }}
           onNew={() => {
-            setTarget({
+            openBill({
               tableId: choosing.id,
               name: `${choosing.label}-${choosing.live.nextBill ?? 'B'}`,
               addTo: null,
             })
-            setChoosing(null)
           }}
           onCollect={(o) => {
             setChoosing(null)
