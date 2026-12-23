@@ -16,6 +16,7 @@ import {
   type AdvisorState,
   type AdvisorSuggestion,
 } from '@/features/owner/services/aiAdvisorService'
+import { StarterIdeasNote } from '@/features/owner/components/StarterIdeasNote'
 import { UntilPicker } from './UntilPicker'
 import { dayFromToday, rupees, untilDate, type UntilChoice } from './growTime'
 
@@ -117,10 +118,14 @@ export function IdeasTab({ kind, running, onManual }: IdeasTabProps) {
     onMutate: () => setProblem(null),
     onSuccess: (res) => {
       toast.success(`${res.suggestions.length} new ${NOUN[kind]} ideas`)
-      void qc.invalidateQueries({ queryKey: key })
+      // Combos and offers share the starter ideas, so the other tab's count changes too.
+      void qc.invalidateQueries({ queryKey: ['owner', 'ai-advisor'] })
     },
     onError: (err) => setProblem(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
   })
+
+  // No sales yet and the starter ideas are used up: only real bills bring more.
+  const locked = Boolean(data?.starter?.active && data.starter.left === 0)
 
   return (
     <div className="space-y-6">
@@ -145,7 +150,7 @@ export function IdeasTab({ kind, running, onManual }: IdeasTabProps) {
               >
                 Make one yourself
               </Button>
-              {data.available && data.inPlan && (
+              {data.available && data.inPlan && !locked && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -154,12 +159,18 @@ export function IdeasTab({ kind, running, onManual }: IdeasTabProps) {
                   disabled={data.refreshesLeft === 0}
                   onClick={() => ask.mutate()}
                 >
-                  New ideas ({data.refreshesLeft} left today)
+                  {data.starter?.active
+                    ? `More ideas (${data.starter.left} left)`
+                    : `New ideas (${data.refreshesLeft} left today)`}
                 </Button>
               )}
             </div>
           )}
         </div>
+
+        {data?.available && data.inPlan && data.starter && (
+          <StarterIdeasNote starter={data.starter} kind={kind} />
+        )}
 
         {problem && (
           <div
@@ -225,22 +236,29 @@ function NoIdeas({
       ? 'AI ideas are switched off right now. You can still make one yourself in a minute.'
       : null
 
+  const starter = data.starter?.active ? data.starter : null
+  const locked = starter?.left === 0
+
   return (
     <Card padding="lg" className="flex flex-col items-center gap-3 text-center">
       <span className="grid size-14 place-items-center rounded-full bg-primary-soft text-primary">
         <Sparkles className="size-7" aria-hidden />
       </span>
       <p className="text-body-lg font-bold text-foreground">
-        {blocked ? `Make your first ${NOUN[kind]}` : `Get ready-made ${NOUN[kind]} ideas`}
+        {blocked || locked ? `Make your first ${NOUN[kind]}` : `Get ready-made ${NOUN[kind]} ideas`}
       </p>
       <p className="max-w-md text-caption text-text-secondary">
         {blocked ??
-          (kind === 'combo'
-            ? 'AI looks at your menu and what sells together, and gives you combos with the price already set.'
-            : 'AI looks at your sales and slow hours, and gives you offers that bring people in without hurting profit.')}
+          (locked
+            ? 'More AI ideas open after a few bills. You can still make one yourself in a minute.'
+            : starter
+              ? 'AI looks at your menu and prices and gives you a few to start with.'
+              : kind === 'combo'
+                ? 'AI looks at your menu and what sells together, and gives you combos with the price already set.'
+                : 'AI looks at your sales and slow hours, and gives you offers that bring people in without hurting profit.')}
       </p>
       <div className="flex flex-wrap justify-center gap-2">
-        {!blocked && (
+        {!blocked && !locked && (
           <Button
             size="lg"
             leftIcon={<Sparkles className="size-5" />}
@@ -253,14 +271,14 @@ function NoIdeas({
         )}
         <Button
           size="lg"
-          variant={blocked ? 'primary' : 'outline'}
+          variant={blocked || locked ? 'primary' : 'outline'}
           leftIcon={<Plus className="size-5" />}
           onClick={onManual}
         >
           Make one yourself
         </Button>
       </div>
-      {!blocked && data.refreshesLeft === 0 && (
+      {!blocked && !locked && data.refreshesLeft === 0 && (
         <p className="text-small text-text-muted">
           You have asked 3 times today. New ideas come tomorrow.
         </p>

@@ -26,6 +26,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { cn } from '@/utils/cn'
+import { StarterIdeasNote } from '@/features/owner/components/StarterIdeasNote'
 import { productKeys } from '@/features/owner/hooks/useProducts'
 import {
   aiAdvisorService,
@@ -86,7 +87,7 @@ export function AiAdvisorPage() {
     mutationFn: () => aiAdvisorService.refresh(kind),
     onSuccess: (res) => {
       toast.success(`${res.suggestions.length} new ideas ready`)
-      void qc.invalidateQueries({ queryKey: key })
+      void qc.invalidateQueries({ queryKey: ['owner', 'ai-advisor'] })
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not get new ideas. Try again later.'),
   })
@@ -102,7 +103,7 @@ export function AiAdvisorPage() {
             Ideas from your own sales and customers. Nothing goes live until you approve it.
           </p>
         </div>
-        {data?.available && data.inPlan && (
+        {data?.available && data.inPlan && !isLocked(data) && (
           <Button
             variant="outline"
             size="sm"
@@ -111,7 +112,9 @@ export function AiAdvisorPage() {
             disabled={data.refreshesLeft === 0}
             onClick={() => refresh.mutate()}
           >
-            Refresh ideas ({data.refreshesLeft} left today)
+            {data.starter?.active
+              ? `More ideas (${data.starter.left} left)`
+              : `Refresh ideas (${data.refreshesLeft} left today)`}
           </Button>
         )}
       </header>
@@ -137,6 +140,9 @@ export function AiAdvisorPage() {
   )
 }
 
+/** Too few orders and no starter ideas left: only real bills bring more. */
+const isLocked = (data: AdvisorState) => Boolean(data.starter?.active && data.starter.left === 0)
+
 function AdvisorBody({ data, refreshing, onRefresh }: { data: AdvisorState; refreshing: boolean; onRefresh: () => void }) {
   if (!data.available) {
     return <Notice icon={Sparkles} text="AI ideas are switched off right now. Please check back later." />
@@ -147,14 +153,18 @@ function AdvisorBody({ data, refreshing, onRefresh }: { data: AdvisorState; refr
 
   return (
     <div className="space-y-4">
-      {data.stats && <StatsCard kind={data.kind} stats={data.stats} generatedAt={data.generatedAt} />}
+      {data.starter && <StarterIdeasNote starter={data.starter} kind={data.kind} />}
 
-      {data.suggestions.length === 0 ? (
+      {data.stats && !data.starter?.active && <StatsCard kind={data.kind} stats={data.stats} generatedAt={data.generatedAt} />}
+
+      {data.suggestions.length === 0 && isLocked(data) ? null : data.suggestions.length === 0 ? (
         <Card padding="lg" className="space-y-3 text-center">
           <Lightbulb className="mx-auto size-10 text-primary" aria-hidden />
           <p className="text-body font-semibold text-foreground">No new ideas right now</p>
           <p className="text-caption text-text-secondary">
-            Fresh ideas arrive every night. Want some now? Tap below — it takes a few seconds.
+            {data.starter?.active
+              ? 'AI can make a few from your menu. Tap below, it takes a few seconds.'
+              : 'Fresh ideas arrive every night. Want some now? Tap below — it takes a few seconds.'}
           </p>
           <Button className="mx-auto" isLoading={refreshing} disabled={data.refreshesLeft === 0} onClick={onRefresh} leftIcon={<Sparkles className="size-5" />}>
             Get ideas now

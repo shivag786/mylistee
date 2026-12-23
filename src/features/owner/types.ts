@@ -94,11 +94,28 @@ export interface DashboardPlan {
   maxActiveOffers: number | null
 }
 
+export type DailyIdeaKey = 'qr' | 'bill' | 'combo' | 'spin' | 'whatsapp'
+
+/** One simple step a day to sell more, with the shop's own numbers. */
+export interface DailyIdea {
+  /** Steps not taken yet, today's first. */
+  ideas: DailyIdeaKey[]
+  /** First dashboard visit of the day for this person. */
+  showPopup: boolean
+  windowDays: number
+  visits: number
+  customerOrders: number
+  lapsedCustomers: number
+  orderingOpen: boolean
+}
+
 export interface DashboardData {
   business: OwnerBusiness
   metrics: DashboardMetrics
   onboarding: OnboardingItem[]
   plan: DashboardPlan
+  /** Missing for staff without sales access, and on an older API. */
+  dailyIdea?: DailyIdea
 }
 
 /** Subscription plan (Milestone 13). Limits: null = unlimited. */

@@ -86,11 +86,24 @@ export type AdvisorStats = Record<string, unknown> & {
   rating?: { average: number; count: number }
 }
 
+/** A shop with too few orders gets a few ideas from its menu; more unlock with real bills. */
+export interface AdvisorStarter {
+  active: boolean
+  orders: number
+  ordersNeeded: number
+  windowDays: number
+  total: number
+  /** Starter ideas not given yet (always 0 for customer ideas). */
+  left: number
+}
+
 export interface AdvisorState {
   kind: AdvisorKind
   available: boolean
   inPlan: boolean
   refreshesLeft: number
+  /** Missing on an older API. */
+  starter?: AdvisorStarter
   generatedAt: string | null
   stats: AdvisorStats | null
   suggestions: AdvisorSuggestion[]
@@ -115,7 +128,7 @@ export type AdvisorEdits = Partial<{
 export const aiAdvisorService = {
   get: (kind: AdvisorKind) => apiClient.get<AdvisorState>('business/ai/advisor', { query: { kind } }),
   refresh: (kind: AdvisorKind) =>
-    apiClient.post<{ suggestions: AdvisorSuggestion[]; refreshesLeft: number }>('business/ai/advisor/refresh', { kind }, { timeoutMs: 120_000 }),
+    apiClient.post<{ suggestions: AdvisorSuggestion[]; refreshesLeft: number; starter?: AdvisorStarter }>('business/ai/advisor/refresh', { kind }, { timeoutMs: 120_000 }),
   approve: (id: string, edits: AdvisorEdits) =>
     apiClient.post<AdvisorSuggestion>(`business/ai/advisor/${id}/approve`, edits, { timeoutMs: 60_000 }),
   dismiss: (id: string) => apiClient.post<AdvisorSuggestion>(`business/ai/advisor/${id}/dismiss`),

@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Users,
   Sparkles,
   Gift,
   BadgeCheck,
+  ChevronDown,
   ClipboardList,
   NotebookPen,
   Printer,
@@ -11,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
@@ -22,7 +26,11 @@ import { useDashboard, useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { OnboardingChecklist } from '@/features/owner/components/OnboardingChecklist'
 import { PersonalLinkCard } from '@/features/owner/components/PersonalLinkCard'
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
+import { DailyIdeaSection } from '@/features/owner/dashboard/DailyIdeaSection'
 import { TodayBoard } from '@/features/owner/dashboard/TodayBoard'
+import { TodaySummary } from '@/features/owner/dashboard/TodaySummary'
+import { storage } from '@/utils/storage'
+import { cn } from '@/utils/cn'
 import type { DashboardMetrics } from '@/features/owner/types'
 
 interface MetricDef {
@@ -40,7 +48,12 @@ const METRICS: MetricDef[] = [
   { key: 'todayRedemptions', label: 'Redemptions', icon: BadgeCheck },
 ]
 
+/** Remembers on this device whether the owner keeps the full details open. */
+const DETAILS_KEY = 'listee.dashboardDetails'
+
 export function OwnerDashboardPage() {
+  const reduce = useReducedMotion()
+  const [details, setDetails] = useState(() => storage.get(DETAILS_KEY) === '1')
   const { user } = useAuth()
   const { data, isLoading, isError, refetch } = useDashboard()
 
@@ -60,67 +73,114 @@ export function OwnerDashboardPage() {
   const SKIP = new Set(['the', 'mr', 'mr.', 'mrs', 'mrs.', 'ms', 'dr', 'dr.', 'shri', 'sri', 'smt'])
   const firstName = user?.name?.split(/\s+/).find((w) => w && !SKIP.has(w.toLowerCase())) ?? 'there'
 
+  function toggleDetails() {
+    storage.set(DETAILS_KEY, details ? '0' : '1')
+    setDetails(!details)
+  }
+
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-caption text-text-secondary">Welcome back,</p>
-        <h1 className="text-title font-bold text-foreground">{firstName} 👋</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-caption text-text-secondary">Welcome back,</p>
+          <h1 className="text-title font-bold text-foreground">{firstName} 👋</h1>
+        </div>
+        <Button asChild size="md">
+          <Link to={ROUTES.owner.pos}>
+            <Printer aria-hidden className="size-4" /> New bill
+          </Link>
+        </Button>
       </div>
 
       <OrderAlertsBanner />
 
       <MenuOnlyBanner />
 
-      <TodayBoard />
+      <TodaySummary />
+
+      {data.dailyIdea && <DailyIdeaSection data={data.dailyIdea} />}
+
+      <Card padding="none">
+        <button
+          type="button"
+          onClick={toggleDetails}
+          aria-expanded={details}
+          className="flex min-h-15 w-full items-center gap-3 rounded-card px-5 text-left font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="flex-1">Full details of today</span>
+          <span className="text-caption font-semibold text-text-secondary">
+            {details ? 'Hide' : 'Show'}
+          </span>
+          <ChevronDown
+            className={cn('size-5 transition-transform', details && 'rotate-180')}
+            aria-hidden
+          />
+        </button>
+      </Card>
+
+      <AnimatePresence initial={false}>
+        {details && (
+          <motion.div
+            key="details"
+            initial={reduce ? false : { opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="space-y-5"
+          >
+            <TodayBoard />
+
+            <section aria-label="Quick actions" className="space-y-3">
+              <h2 className="text-body-lg font-semibold text-foreground">Quick actions</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <QuickAction to={ROUTES.owner.pos} icon={Printer} label="New bill (POS)" />
+                <QuickAction to={ROUTES.owner.orders} icon={ClipboardList} label="Orders" />
+                <QuickAction to={ROUTES.owner.khata} icon={NotebookPen} label="Khata (udhaar)" />
+                <QuickAction to={ROUTES.owner.staff} icon={UserCog} label="Staff" />
+              </div>
+            </section>
+
+            <PersonalLinkCard />
+
+            <section aria-label="Rewards and visits" className="space-y-3">
+              <h2 className="text-body-lg font-semibold text-foreground">Rewards & visits today</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {METRICS.map((m) => (
+                  <MetricCard
+                    key={m.key}
+                    label={m.label}
+                    value={data.metrics[m.key]}
+                    icon={m.icon}
+                    muted={m.soon}
+                    hint={m.soon ? 'Available soon' : undefined}
+                  />
+                ))}
+              </div>
+            </section>
+
+            <Reveal>
+              <Link
+                to={ROUTES.owner.subscription}
+                className="block rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              >
+                <Card className="flex items-center justify-between" elevation="soft" interactive>
+                  <div>
+                    <p className="text-caption text-text-secondary">Current plan</p>
+                    <p className="text-body-lg font-semibold text-foreground">{data.plan.name}</p>
+                  </div>
+                  <Badge tone="neutral">
+                    {data.plan.maxActiveOffers === null
+                      ? 'Unlimited offers'
+                      : `Up to ${data.plan.maxActiveOffers} offers`}
+                  </Badge>
+                </Card>
+              </Link>
+            </Reveal>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <OnboardingChecklist items={data.onboarding} />
-
-      <section aria-label="Quick actions" className="space-y-3">
-        <h2 className="text-body-lg font-semibold text-foreground">Quick actions</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <QuickAction to={ROUTES.owner.pos} icon={Printer} label="New bill (POS)" />
-          <QuickAction to={ROUTES.owner.orders} icon={ClipboardList} label="Orders" />
-          <QuickAction to={ROUTES.owner.khata} icon={NotebookPen} label="Khata (udhaar)" />
-          <QuickAction to={ROUTES.owner.staff} icon={UserCog} label="Staff" />
-        </div>
-      </section>
-
-      <PersonalLinkCard />
-
-      <section aria-label="Rewards and visits" className="space-y-3">
-        <h2 className="text-body-lg font-semibold text-foreground">Rewards & visits today</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {METRICS.map((m) => (
-            <MetricCard
-              key={m.key}
-              label={m.label}
-              value={data.metrics[m.key]}
-              icon={m.icon}
-              muted={m.soon}
-              hint={m.soon ? 'Available soon' : undefined}
-            />
-          ))}
-        </div>
-      </section>
-
-      <Reveal>
-        <Link
-          to={ROUTES.owner.subscription}
-          className="block rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-        >
-          <Card className="flex items-center justify-between" elevation="soft" interactive>
-            <div>
-              <p className="text-caption text-text-secondary">Current plan</p>
-              <p className="text-body-lg font-semibold text-foreground">{data.plan.name}</p>
-            </div>
-            <Badge tone="neutral">
-              {data.plan.maxActiveOffers === null
-                ? 'Unlimited offers'
-                : `Up to ${data.plan.maxActiveOffers} offers`}
-            </Badge>
-          </Card>
-        </Link>
-      </Reveal>
     </div>
   )
 }
@@ -145,7 +205,11 @@ function QuickAction({ icon: Icon, label, to, soon }: QuickActionProps) {
       </span>
       <span className="flex items-center gap-2 text-body font-medium text-foreground">
         {label}
-        {soon && <Badge tone="neutral" size="sm">Soon</Badge>}
+        {soon && (
+          <Badge tone="neutral" size="sm">
+            Soon
+          </Badge>
+        )}
       </span>
     </Card>
   )
@@ -159,7 +223,10 @@ function QuickAction({ icon: Icon, label, to, soon }: QuickActionProps) {
   }
 
   return (
-    <Link to={to} className="rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+    <Link
+      to={to}
+      className="rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+    >
       {content}
     </Link>
   )
@@ -171,15 +238,17 @@ function MenuOnlyBanner() {
   if (!shop || shop.orderingApproved !== false) return null
   return (
     <Card padding="md" className="flex items-start gap-3 border-sky-200 bg-sky-50">
-      <span className="text-2xl" aria-hidden>📋</span>
+      <span className="text-2xl" aria-hidden>
+        📋
+      </span>
       <div>
         <p className="font-semibold text-foreground">Your menu is live on Listee</p>
         <p className="text-small text-text-secondary">
-          Customers can see your shop, menu and prices. Online ordering will be switched on by the Listee team after a quick check — you’ll get a notification.
-          Meanwhile, add your products and photos, and bill at the counter with POS.
+          Customers can see your shop, menu and prices. Online ordering will be switched on by the
+          Listee team after a quick check — you’ll get a notification. Meanwhile, add your products
+          and photos, and bill at the counter with POS.
         </p>
       </div>
     </Card>
   )
 }
-

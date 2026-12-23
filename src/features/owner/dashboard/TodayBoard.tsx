@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Armchair,
@@ -31,9 +30,9 @@ import { SERVICE_META, SERVICE_TYPES } from '@/features/orders/serviceTypes'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { ROUTES } from '@/constants/routes'
-import { apiClient } from '@/services/apiClient'
 import { useCountUp } from '@/hooks/useCountUp'
 import { cn } from '@/utils/cn'
+import { useToday } from './useToday'
 import type { PaymentRow, StaffToday, TodayBill, TodayData } from './todayTypes'
 
 const money = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
@@ -69,11 +68,7 @@ function payKey(label: string | null): string | null {
 }
 
 export function TodayBoard() {
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['owner', 'today'],
-    queryFn: () => apiClient.get<TodayData>('business/dashboard/today'),
-    refetchInterval: 60_000,
-  })
+  const { data, isLoading, isError, refetch, isFetching } = useToday()
 
   if (isLoading) {
     return (

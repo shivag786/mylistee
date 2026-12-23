@@ -87,6 +87,10 @@ export const ownerService = {
     return apiClient.get<DashboardData>('business/dashboard')
   },
 
+  async dailyIdeaSeen(): Promise<void> {
+    await apiClient.post('business/dashboard/daily-idea/seen')
+  },
+
   async getQr(): Promise<BusinessQr> {
     return apiClient.get<BusinessQr>('business/qr')
   },
