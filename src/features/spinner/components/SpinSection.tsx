@@ -46,7 +46,7 @@ export function SpinSection({ business, spin }: { business: PublicBusiness; spin
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       aria-label="Spin & win"
-      className="relative flex items-center gap-3 overflow-hidden rounded-card bg-stage p-3 text-white sm:gap-5 sm:px-5"
+      className="relative flex items-center gap-3 overflow-clip rounded-card bg-stage p-3 text-white sm:gap-5 sm:px-5"
     >
       <Glow className="-left-16 -top-16 size-64" />
       <SpinnerWheel offers={business.offers} className="w-[5.5rem] shrink-0 sm:w-28" />
