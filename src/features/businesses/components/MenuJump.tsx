@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { Utensils, X } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ROUTES } from '@/constants/routes'
-import { useLoadedBusiness } from '@/features/businesses/hooks/usePublicBusiness'
 import { cartCount, useCart } from '@/features/orders/cartStore'
+import { hasCartGoal, useShopOffer } from '@/features/rewards/useShopOffer'
 import { cn } from '@/utils/cn'
 
 export interface MenuJumpEntry {
@@ -24,8 +24,8 @@ export function MenuJump({ entries, cakeSlug }: { entries: MenuJumpEntry[]; cake
   const navigate = useNavigate()
   const current = useCart()
   const hasCart = cartCount(current) > 0
-  // The bar is taller while it shows how far the bill discount is.
-  const hasGoal = (useLoadedBusiness(current?.businessSlug ?? '')?.perks?.billDiscount?.minBill ?? 0) > 0
+  // The bar is taller while it shows how far the offer is.
+  const hasGoal = hasCartGoal(useShopOffer(current?.businessSlug ?? ''))
   if (entries.length + (cakeSlug ? 1 : 0) < 2) return null
 
   return (

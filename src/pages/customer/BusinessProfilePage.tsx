@@ -32,7 +32,9 @@ import { TableArt } from '@/features/orders/TableArt'
 export function BusinessProfilePage() {
   const { slug = '' } = useParams<{ slug: string }>()
   const [searchParams] = useSearchParams()
-  const focusItem = searchParams.get('item') ?? undefined
+  // The dish to scroll to: from an offer tapped on this page, else from the link.
+  const [offerItem, setOfferItem] = useState<string>()
+  const focusItem = offerItem ?? searchParams.get('item') ?? undefined
   const tableParam = searchParams.get('table') ?? null
   const { isAuthenticated } = useAuth()
   const { data, isLoading, isError, refetch } = usePublicBusiness(slug)
@@ -105,6 +107,19 @@ export function BusinessProfilePage() {
     if (res === 'conflict') setConflictItem(item)
     else if (!opts?.quiet) toast.success(`${item.name} added`)
   }
+
+  /** From an offer: open the menu, at one dish when the offer is on it. */
+  function showMenu(productId?: string) {
+    setTab('menu')
+    if (!productId) {
+      document.getElementById('shop-tabs')?.scrollIntoView({ behavior: 'smooth' })
+      return
+    }
+    // Cleared first, so tapping the same offer again scrolls again.
+    setOfferItem(undefined)
+    requestAnimationFrame(() => setOfferItem(productId))
+  }
+
   // A laptop shows the cart beside the menu; without ordering the page is one narrow column.
   return (
     <div className={cn('flex items-start gap-7', !takingOrders && 'mx-auto max-w-3xl')}>
@@ -182,7 +197,14 @@ export function BusinessProfilePage() {
         )}
 
         {business.customCakes && <CakeInvite slug={business.slug} />}
-        <TodayDeals menu={business.menu} perks={data.perks} isAuthenticated={isAuthenticated} />
+        <TodayDeals
+          slug={slug}
+          menu={business.menu}
+          perks={data.perks}
+          isAuthenticated={isAuthenticated}
+          onAdd={takingOrders ? handleAdd : undefined}
+          onShowMenu={showMenu}
+        />
         <SpinSection business={business} spin={spinState} />
         {data.perks?.loyalty && <LoyaltyJourney loyalty={data.perks.loyalty} />}
 
@@ -260,7 +282,7 @@ export function BusinessProfilePage() {
           }}
         />
       </div>
-      {takingOrders && <ShopCartPanel slug={slug} discount={data.perks?.billDiscount} />}
+      {takingOrders && <ShopCartPanel slug={slug} />}
     </div>
   )
 }

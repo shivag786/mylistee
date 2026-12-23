@@ -31,7 +31,8 @@ import { MESSAGES } from '@/constants/messages'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { useBusinessLoyalty } from '@/features/wallet/hooks/useCoins'
 import { useCoinValue } from '@/features/wallet/coinMoney'
-import { cart, cartSubtotal, lineKey, optionsLabel, useCart } from './cartStore'
+import { cart, cartCoupon, cartSubtotal, lineKey, optionsLabel, useCart, useCartCoupon } from './cartStore'
+import { orderLines } from './orderLines'
 import { useOrderCheckout, isOrderPaymentCancelled } from './useOrderCheckout'
 import { waitForPageInteractive } from '@/features/payments/razorpay'
 import { defaultChoice, splitPayment, type PaymentChoice } from './paymentSplit'
@@ -39,8 +40,7 @@ import { SignInDialog } from '@/features/auth/components/SignInDialog'
 import { ROUTES } from '@/constants/routes'
 import { useCartQuote } from '@/features/rewards/useRewards'
 import { BillDiscountProgress, CouponPicker, NextRewardHint } from '@/features/rewards/CartRewards'
-import { customerOrderService, type PlaceOrderPayload } from './customerOrderService'
-import type { Cart } from './cartStore'
+import { customerOrderService } from './customerOrderService'
 import { CartSuggestions } from './CartSuggestions'
 
 /** ₹ value of one coin — mirrors backend config('loyalty.coin_value') default. */
@@ -50,16 +50,6 @@ const PAYMENT_OPTIONS = [
   { key: 'online', icon: Smartphone },
   { key: 'cod', icon: Banknote },
 ] as const satisfies ReadonlyArray<{ key: PaymentChoice; icon: typeof Smartphone }>
-
-/** The cart's lines as the order API takes them (sizes and add-ons included). */
-function orderLines(cart: Cart): PlaceOrderPayload['items'] {
-  return cart.items.map((i) => ({
-    type: i.type,
-    id: i.id,
-    quantity: i.quantity,
-    ...(i.options ? { variant: i.options.variantId ?? undefined, addons: i.options.addonIds } : {}),
-  }))
-}
 
 /** "Cash on delivery" only reads right for delivery; otherwise it is paid at the counter. */
 function codLabel(serviceType: ServiceType): string {
@@ -99,8 +89,10 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
   const { isAuthenticated, user } = useAuth()
   const [useCoins, setUseCoins] = useState(false)
   const [note, setNote] = useState('')
-  // The coupon the customer chose; the server's quote says whether it holds.
-  const [couponCode, setCouponCode] = useState<string | null>(null)
+  // The coupon the customer chose, here or on the shop page; the server's quote says whether it holds.
+  const couponCode = useCartCoupon(current?.businessSlug ?? '')
+  const setCouponCode = (code: string | null) =>
+    cartCoupon.set(code && current ? { slug: current.businessSlug, code } : null)
   // Signing in (or signing up) happens over the cart and never places the order
   // by itself: once in, coins, coupons and payment options appear and the
   // customer reviews them and taps Place order.
@@ -160,7 +152,6 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
       }
       setUseCoins(false)
       setNote('')
-      setCouponCode(null)
       // Scanned a table QR ⇒ default to dine-in; else the shop's preferred mode.
       const initial: ServiceType = preboundTableId ? 'dine_in' : service?.defaultMode ?? 'pickup'
       const start = modes.includes(initial) ? initial : modes[0]
@@ -289,6 +280,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
       // and go to the orders page where the token shows.
       handedOff.current = false
       cart.clear()
+      cartCoupon.set(null)
       void queryClient.invalidateQueries({ queryKey: ['customer', 'orders'] })
       toast.success(
         order.paidOnline ? `Paid! Your token is ${order.token}.` : `Order placed! Your token is ${order.token}.`,

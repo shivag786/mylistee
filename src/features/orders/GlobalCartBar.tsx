@@ -7,7 +7,7 @@ import { useCart, cart, cartCount, cartSubtotal, onOpenCartSheet } from './cartS
 import { CartSheet } from './CartSheet'
 import { CartGoal } from './ShopCartPanel'
 import { ROUTES } from '@/constants/routes'
-import { useLoadedBusiness } from '@/features/businesses/hooks/usePublicBusiness'
+import { afterOffer, useShopOffer } from '@/features/rewards/useShopOffer'
 import { cn } from '@/utils/cn'
 
 /** The cart is an entry in the browser history, so Back closes it instead of leaving the page. */
@@ -26,9 +26,11 @@ export function GlobalCartBar() {
   const open = location.hash === CART_HASH
   const reduce = useReducedMotion()
   const count = cartCount(current)
+  const items = `${count} ${count === 1 ? 'item' : 'items'}`
   const subtotal = cartSubtotal(current)
   const slug = current?.businessSlug ?? ''
-  const discount = useLoadedBusiness(slug)?.perks?.billDiscount
+  const offer = useShopOffer(slug)
+  const saved = offer?.saved ?? 0
   // On the shop's own page a laptop has the cart beside the menu instead.
   const beside = location.pathname === ROUTES.businessProfile(slug)
   const thumbs = (current?.items ?? []).filter((i) => i.imageUrl).slice(0, 3)
@@ -70,7 +72,7 @@ export function GlobalCartBar() {
               beside && 'lg:hidden',
             )}
           >
-            <CartGoal subtotal={subtotal} discount={discount} className="mb-2 rounded-2xl border border-border bg-surface px-4 py-2.5 shadow-floating" />
+            <CartGoal subtotal={subtotal} offer={offer} className="mb-2 rounded-2xl border border-border bg-surface px-4 py-2.5 shadow-floating" />
             <div className="flex items-center gap-2">
             <button
               type="button"
@@ -111,10 +113,17 @@ export function GlobalCartBar() {
                   animate={{ scale: 1 }}
                   className="block origin-left text-caption font-bold"
                 >
-                  {count} {count === 1 ? 'item' : 'items'} added · ₹{subtotal}
+                  {saved > 0 ? (
+                    <>
+                      ₹{afterOffer(subtotal, saved)} <s className="ml-0.5 font-normal opacity-80">₹{subtotal}</s>
+                    </>
+                  ) : (
+                    `${items} added · ₹${subtotal}`
+                  )}
                 </motion.span>
                 {current?.businessName && (
-                  <span className="block truncate text-small opacity-85">from {current.businessName}</span>
+                  <span className="block truncate text-small opacity-85">{saved > 0 ? `${items} · ` : 'from '}
+                    {current.businessName}</span>
                 )}
               </span>
 

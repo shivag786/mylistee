@@ -248,6 +248,41 @@ export function cartSubtotal(c: Cart | null): number {
   return c?.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0) ?? 0
 }
 
+/** The coupon the customer tapped, on the shop page or in the cart. One per order, for one shop. */
+export interface ChosenCoupon {
+  slug: string
+  code: string
+}
+
+const COUPON_KEY = 'listee.cart.coupon'
+let chosen: ChosenCoupon | null = loadCoupon()
+
+function loadCoupon(): ChosenCoupon | null {
+  try {
+    const raw = storage.get(COUPON_KEY)
+    return raw ? (JSON.parse(raw) as ChosenCoupon) : null
+  } catch {
+    return null
+  }
+}
+
+/** Kept apart from the cart, so an offer can be picked before the first item. */
+export const cartCoupon = {
+  get: () => chosen,
+  set(next: ChosenCoupon | null) {
+    chosen = next
+    if (next) storage.set(COUPON_KEY, JSON.stringify(next))
+    else storage.remove(COUPON_KEY)
+    listeners.forEach((l) => l())
+  },
+}
+
+/** The code chosen for this shop, or null. The server's quote says whether it holds. */
+export function useCartCoupon(slug: string): string | null {
+  const coupon = useSyncExternalStore(subscribe, cartCoupon.get, cartCoupon.get)
+  return coupon && coupon.slug === slug ? coupon.code : null
+}
+
 const sheetListeners = new Set<() => void>()
 
 /** Ask the global cart bar to open its checkout sheet (e.g. from the dish viewer). */
