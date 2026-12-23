@@ -66,6 +66,8 @@ export const ROUTES = {
     root: '/business',
     register: '/business/register',
     dashboard: '/business/dashboard',
+    /** Every page outside the daily menu. */
+    more: '/business/more',
     orders: '/business/orders',
     pos: '/business/pos',
     /** Quick order: table boxes → dish → qty → mobile → name, keyboard first. */

@@ -39,6 +39,7 @@ const StaffPage = lazyPage(() => import('@/pages/owner/StaffPage'), 'StaffPage')
 const KhataPage = lazyPage(() => import('@/pages/owner/KhataPage'), 'KhataPage')
 const CashDrawerPage = lazyPage(() => import('@/pages/owner/CashDrawerPage'), 'CashDrawerPage')
 const ReportsPage = lazyPage(() => import('@/pages/owner/ReportsPage'), 'ReportsPage')
+const OwnerMorePage = lazyPage(() => import('@/pages/owner/OwnerMorePage'), 'OwnerMorePage')
 const AlertsPage = lazyPage(() => import('@/pages/owner/AlertsPage'), 'AlertsPage')
 const CombosPage = lazyPage(() => import('@/pages/owner/CombosPage'), 'CombosPage')
 const GrowSalesPage = lazyPage(() => import('@/pages/owner/GrowSalesPage'), 'GrowSalesPage')
@@ -363,6 +364,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.reports} element={<OwnerModuleGuard module="orders"><ReportsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.hiddenTransactions} element={<OwnerModuleGuard module="orders"><HiddenTransactionsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.listeePay} element={<OwnerModuleGuard module="orders"><ListeePayPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.more} element={<OwnerMorePage />} />
             <Route path={ROUTES.owner.alerts} element={<AlertsPage />} />
             <Route path={ROUTES.owner.bookings} element={<OwnerModuleGuard module="tables"><OwnerBookingsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.cakes} element={<OwnerModuleGuard module="custom_cakes"><OwnerCakesPage /></OwnerModuleGuard>} />

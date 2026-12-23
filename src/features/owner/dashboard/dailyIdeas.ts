@@ -29,7 +29,7 @@ export const IDEA_COPY: Record<DailyIdeaKey, IdeaCopy> = {
     text: 'You can call that customer back later, and AI learns what sells in your shop.',
     risk: 'Without the number, a customer who leaves is lost. You have no way to call them back.',
     cta: 'Make a bill',
-    to: ROUTES.owner.pos,
+    to: ROUTES.owner.quickOrder,
     module: 'orders',
     tint: 'bg-info-soft',
   },

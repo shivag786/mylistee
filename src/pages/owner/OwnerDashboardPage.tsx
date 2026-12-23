@@ -86,7 +86,7 @@ export function OwnerDashboardPage() {
           <h1 className="text-title font-bold text-foreground">{firstName} 👋</h1>
         </div>
         <Button asChild size="md">
-          <Link to={ROUTES.owner.pos}>
+          <Link to={ROUTES.owner.quickOrder}>
             <Printer aria-hidden className="size-4" /> New bill
           </Link>
         </Button>
@@ -133,7 +133,7 @@ export function OwnerDashboardPage() {
             <section aria-label="Quick actions" className="space-y-3">
               <h2 className="text-body-lg font-semibold text-foreground">Quick actions</h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <QuickAction to={ROUTES.owner.pos} icon={Printer} label="New bill (POS)" />
+                <QuickAction to={ROUTES.owner.quickOrder} icon={Printer} label="New bill" />
                 <QuickAction to={ROUTES.owner.orders} icon={ClipboardList} label="Orders" />
                 <QuickAction to={ROUTES.owner.khata} icon={NotebookPen} label="Khata (udhaar)" />
                 <QuickAction to={ROUTES.owner.staff} icon={UserCog} label="Staff" />

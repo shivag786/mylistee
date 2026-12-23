@@ -64,7 +64,7 @@ export function StarterIdeasNote({
         </div>
       </div>
       <Link
-        to={ROUTES.owner.pos}
+        to={ROUTES.owner.quickOrder}
         className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-button bg-foreground px-5 text-caption font-bold text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <Printer className="size-4" aria-hidden /> Make a bill

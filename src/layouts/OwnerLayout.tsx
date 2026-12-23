@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, NavLink, Navigate, useLocation, useOutlet } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
-import { ChevronDown, Clock, Lock, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Clock, LayoutGrid, Lock, LogOut, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react'
 import { Logo } from '@/components/icons/Logo'
 import { Avatar } from '@/components/ui/avatar'
 import { IconButton } from '@/components/ui/icon-button'
@@ -13,9 +12,8 @@ import { useAuth } from '@/features/auth/hooks/useAuth'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { OwnerNav } from '@/features/owner/components/OwnerNav'
 import { OrderAlertsWatcher, OrdersPill } from '@/features/owner/components/OrdersPill'
-import { OWNER_NAV, visibleOwnerNav } from '@/features/owner/ownerNav'
-import { arrangeOwnerNav, layoutForCategory, ownerMenuStateFor, type ArrangedNavGroup } from '@/features/owner/ownerMenuLayout'
-import { toast } from '@/utils/toast'
+import type { ShortMenu } from '@/features/owner/dailyMenu'
+import { useOwnerMenu } from '@/features/owner/hooks/useOwnerMenu'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 import { SuspenseOutlet } from '@/app/PageLoader'
@@ -24,14 +22,14 @@ import { cn } from '@/utils/cn'
 
 /**
  * App shell for the business owner (document/phase/07). A proper responsive
- * panel: a fixed sidebar with every feature on desktop, and a top bar + bottom
- * nav on mobile. Owners without a business are sent to registration first.
+ * panel: a fixed sidebar with the daily pages on desktop, and a top bar + bottom
+ * nav on mobile; every other page is under More. Owners without a business are
+ * sent to registration first.
  */
 const POS_MENU_KEY = 'listee.posMenu'
 
 export function OwnerLayout() {
   const location = useLocation()
-  const [menuOpen, setMenuOpen] = useState(false)
   // POS screens (Dine-in · Pickup · Orders, POS billing): the sidebar starts hidden for
   // room; the owner's own choice (Show / Hide menu) is remembered.
   const isPos = [ROUTES.owner.quickOrder, ROUTES.owner.pos, ROUTES.owner.orders].some((p) => location.pathname.startsWith(p))
@@ -45,22 +43,9 @@ export function OwnerLayout() {
   const { user, signOut } = useAuth()
   const { data: business, isLoading, isError } = useOwnerBusiness()
   const { data: config } = useAppConfig()
-  // Custom cakes show only where the admin allows it for the shop's category.
-  const nav = visibleOwnerNav(OWNER_NAV, config?.ownerModules).filter(
-    (item) => item.to !== ROUTES.owner.cakes || business?.customCakes?.available !== false,
-  )
-  // Menu position (admin): the menu made for this shop's category, else the one for every shop.
-  const { layout: menuLayout } = layoutForCategory(config?.ownerMenu, business?.category?.slug)
-  const groups = arrangeOwnerNav(nav, menuLayout)
-  const pageState = ownerMenuStateFor(location.pathname, menuLayout)
+  const { pageState, ...menu } = useOwnerMenu()
   // "Listee for Business": a dark sidebar/top bar when the admin set a panel colour.
   const darkPanel = Boolean(config?.theme?.business)
-
-  // Tapping a drawer link navigates but leaves the drawer mounted, so close it
-  // whenever the route changes.
-  useEffect(() => {
-    setMenuOpen(false)
-  }, [location.pathname])
 
   async function handleSignOut() {
     await signOut().catch(() => undefined)
@@ -91,7 +76,7 @@ export function OwnerLayout() {
       <aside className={cn('fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r', !hideMenu && 'lg:flex', PANEL)}>
         <OwnerSidebar
           darkPanel={darkPanel}
-          groups={groups}
+          menu={menu}
           businessName={businessName}
           businessLogo={business?.logoUrl}
           userName={user?.name}
@@ -102,18 +87,13 @@ export function OwnerLayout() {
       {/* Mobile top bar */}
       <header className={cn('sticky top-0 z-30 border-b shadow-soft lg:hidden', PANEL)}>
         <div className="app-container flex h-16 items-center justify-between">
-          <div className="flex items-center gap-1">
-            <IconButton aria-label="Open menu" className={PANEL_BUTTON} onClick={() => setMenuOpen(true)}>
-              <Menu aria-hidden />
-            </IconButton>
-            <Link to={ROUTES.owner.dashboard} aria-label="Business dashboard" className="flex items-center gap-2">
-              <Logo size={30} />
-              <span className="grid min-w-0 leading-tight">
-                <span className="max-w-32 truncate text-body font-semibold">{businessName}</span>
-                {darkPanel && <span className={cn('text-[10px] font-semibold uppercase tracking-wider', PANEL_MUTED)}>Listee for Business</span>}
-              </span>
-            </Link>
-          </div>
+          <Link to={ROUTES.owner.dashboard} aria-label="Business dashboard" className="flex items-center gap-2">
+            <Logo size={30} />
+            <span className="grid min-w-0 leading-tight">
+              <span className="max-w-32 truncate text-body font-semibold">{businessName}</span>
+              {darkPanel && <span className={cn('text-[10px] font-semibold uppercase tracking-wider', PANEL_MUTED)}>Listee for Business</span>}
+            </span>
+          </Link>
           <div className="flex items-center gap-2">
             <OrdersPill />
             <IconButton aria-label="Sign out" className={PANEL_BUTTON} onClick={() => void handleSignOut()}>
@@ -123,26 +103,6 @@ export function OwnerLayout() {
           </div>
         </div>
       </header>
-
-      {/* Mobile side menu — the bottom bar only holds five tabs, so everything
-          else (Tables & service, Redeem, Reviews, Analytics, Plan & billing, …)
-          lives here rather than being unreachable on a phone. */}
-      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent
-          side="left"
-          className={cn('w-[82%] max-w-xs gap-0 overflow-hidden rounded-r-3xl p-0 shadow-2xl lg:hidden', PANEL)}
-        >
-          <SheetTitle className="sr-only">Business menu</SheetTitle>
-          <OwnerSidebar
-            darkPanel={darkPanel}
-            groups={groups}
-            businessName={businessName}
-            businessLogo={business?.logoUrl}
-            userName={user?.name}
-            onSignOut={() => void handleSignOut()}
-          />
-        </SheetContent>
-      </Sheet>
 
       {/* Desktop: Orders up here instead of a floating button. */}
       <div className="sticky top-0 z-30 hidden h-12 items-center justify-end gap-2 border-b border-border bg-background/90 px-6 backdrop-blur lg:flex">
@@ -209,14 +169,14 @@ const PANEL_BUTTON = cn('text-[var(--business-fg,var(--foreground))]', PANEL_HOV
 
 function OwnerSidebar({
   darkPanel,
-  groups,
+  menu,
   businessName,
   businessLogo,
   userName,
   onSignOut,
 }: {
   darkPanel: boolean
-  groups: ArrangedNavGroup[]
+  menu: ShortMenu
   businessName: string
   businessLogo?: string | null
   userName?: string
@@ -224,7 +184,19 @@ function OwnerSidebar({
 }) {
   const location = useLocation()
   const { isLocked } = usePlanAccess()
-  const [moreOpen, setMoreOpen] = useState(false)
+  const items = [...menu.daily, ...menu.starred]
+  const at = (to: string) => location.pathname === to || location.pathname.startsWith(`${to}/`)
+  // A page without a row of its own lights More.
+  const inMore = at(ROUTES.owner.more) || (!items.some((i) => at(i.to)) && menu.more.some((g) => g.items.some((i) => at(i.to))))
+  const row = (active: boolean) =>
+    cn(
+      'flex min-h-12 items-center gap-3.5 rounded-xl px-3.5 text-body font-semibold transition-colors',
+      active
+        ? darkPanel
+          ? 'bg-gold text-gold-foreground'
+          : 'bg-primary-soft text-primary'
+        : PANEL_HOVER,
+    )
 
   return (
     <div className="flex h-full flex-col">
@@ -242,70 +214,18 @@ function OwnerSidebar({
         </span>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-3" aria-label="Business">
-        {groups.map(({ id, title, items, folded }) => {
-          // "More tools" opens on tap, or by itself when the page you are on is inside it.
-          const inside = items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`))
-          const open = !folded || moreOpen || inside
-          return (
-          <div key={id} className="mb-2">
-            {folded ? (
-              <button
-                type="button"
-                onClick={() => setMoreOpen((o) => !o)}
-                aria-expanded={open}
-                className={cn('mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-wider', PANEL_MUTED, PANEL_HOVER)}
-              >
-                <span className="flex-1 text-left">
-                  {title} ({items.length})
-                </span>
-                <ChevronDown className={cn('size-4 transition', open && 'rotate-180')} aria-hidden />
-              </button>
-            ) : title ? (
-              <p className={cn('px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wider', PANEL_MUTED)}>{title}</p>
-            ) : null}
-            {open && (
-            <div className="space-y-0.5">
-        {items.map(({ to, label, icon: Icon, module, locked }) => {
-          const active = location.pathname === to || location.pathname.startsWith(`${to}/`)
-          if (locked) {
-            return (
-              <button
-                key={to}
-                type="button"
-                onClick={() => toast.info(`${label} is locked by Listee for now.`)}
-                className={cn('flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-caption font-medium opacity-60 transition-colors', PANEL_MUTED, PANEL_HOVER)}
-              >
-                <Icon className="size-5 shrink-0" aria-hidden />
-                <span className="flex-1">{label}</span>
-                <Lock className="size-3.5 shrink-0" aria-label="Locked" />
-              </button>
-            )
-          }
-          return (
-            <NavLink
-              key={to}
-              to={to}
-              className={cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-caption font-medium transition-colors',
-                active
-                  ? darkPanel
-                    ? 'bg-gold font-semibold text-gold-foreground'
-                    : 'bg-primary-soft text-primary'
-                  : cn(PANEL_MUTED, PANEL_HOVER, 'hover:text-[var(--business-fg,var(--foreground))]'),
-              )}
-            >
-              <Icon className="size-5 shrink-0" aria-hidden />
-              <span className="flex-1">{label}</span>
-              {isLocked(module) && module !== 'whatsapp' && <Lock className="size-3.5 shrink-0 opacity-70" aria-label="Not in your plan" />}
-            </NavLink>
-          )
-        })}
-            </div>
-            )}
-          </div>
-          )
-        })}
+      <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Business">
+        {items.map(({ to, label, icon: Icon, module }) => (
+          <NavLink key={to} to={to} className={row(at(to))}>
+            <Icon className="size-5.5 shrink-0" aria-hidden />
+            <span className="flex-1">{label}</span>
+            {isLocked(module) && module !== 'whatsapp' && <Lock className="size-3.5 shrink-0 opacity-70" aria-label="Not in your plan" />}
+          </NavLink>
+        ))}
+        <NavLink to={ROUTES.owner.more} className={cn(row(inMore), 'mt-3 border border-[color-mix(in_srgb,var(--business-fg,var(--foreground))_20%,transparent)]')}>
+          <LayoutGrid className="size-5.5 shrink-0" aria-hidden />
+          <span className="flex-1">More</span>
+        </NavLink>
       </nav>
 
       <div className="border-t border-[inherit] p-3">
