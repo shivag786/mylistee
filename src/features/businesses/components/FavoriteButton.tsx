@@ -93,13 +93,13 @@ export function FavoriteButton({ slug, name, isFavorite }: FavoriteButtonProps) 
       >
         {favorite ? (
           <>
-            <Check className="size-4" strokeWidth={3} aria-hidden />
-            Favourite
+            <Check className="size-5 sm:size-4" strokeWidth={3} aria-hidden />
+            <span className="max-sm:hidden">Favourite</span>
           </>
         ) : (
           <>
-            <Heart className="size-4" aria-hidden />
-            Add to favorites
+            <Heart className="size-5 sm:size-4" aria-hidden />
+            <span className="max-sm:hidden">Add to favorites</span>
           </>
         )}
       </Button>

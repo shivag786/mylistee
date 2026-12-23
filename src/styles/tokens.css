@@ -37,6 +37,14 @@
   --gold-soft: #fff7e0;
   --gold-foreground: #1e1e1e;
 
+  /* Spin & win: the festive stage (always dark, on every theme) */
+  --stage: #1b0d33;
+  --stage-glow: rgba(255, 196, 77, 0.28);
+  --stage-muted: #d9cff0;
+  --stage-gold: #ffd66b;
+  --stage-gold-edge: #a3620b;
+  --stage-ink: #2a1600;
+
   --premium: #fbbf24;
   --premium-soft: #fff7e0;
   --premium-foreground: #1e1e1e;
@@ -207,6 +215,12 @@
   --color-gold-hover: var(--gold-hover);
   --color-gold-soft: var(--gold-soft);
   --color-gold-foreground: var(--gold-foreground);
+
+  --color-stage: var(--stage);
+  --color-stage-muted: var(--stage-muted);
+  --color-stage-gold: var(--stage-gold);
+  --color-stage-gold-edge: var(--stage-gold-edge);
+  --color-stage-ink: var(--stage-ink);
 
   --color-premium: var(--premium);
   --color-premium-soft: var(--premium-soft);

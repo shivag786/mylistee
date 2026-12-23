@@ -1,127 +1,126 @@
-import { useRef, type ReactNode } from 'react'
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion'
-import { Star, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { Armchair, MessageCircle, Navigation, Phone, ShoppingBag, Star } from 'lucide-react'
 import { ExpandableText } from '@/components/data/ExpandableText'
-import { staggerContainer, staggerItem } from '@/animations'
+import { ROUTES } from '@/constants/routes'
 import { cn } from '@/utils/cn'
 import { formatClockTime as formatTime } from '@/utils/format'
 import type { PublicBusiness } from '../publicTypes'
 
-/**
- * Top of a shop's page: cover with a gentle parallax, the logo overlapping its
- * edge, then name, live open/closed status and the shop's numbers. Anything the
- * shop hasn't filled in is left out rather than shown empty.
- */
-export function ShopHero({ business, actions }: { business: PublicBusiness; actions?: ReactNode }) {
-  const reduce = useReducedMotion()
-  const coverRef = useRef<HTMLDivElement>(null)
-  const { scrollYProgress } = useScroll({ target: coverRef, offset: ['start start', 'end start'] })
-  const coverY = useTransform(scrollYProgress, [0, 1], [0, 60])
-  const coverScale = useTransform(scrollYProgress, [0, 1], [1, 1.12])
+/** Google Maps for the shop's pin, or its written address. */
+function mapsUrl(business: PublicBusiness): string | null {
+  const place =
+    business.latitude != null && business.longitude != null ? `${business.latitude},${business.longitude}` : business.address
+  return place ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}` : null
+}
 
-  const initial = business.name.trim().charAt(0).toUpperCase() || '?'
+/**
+ * Top of a shop's page, in words: name, open or closed, where it is, and the
+ * buttons to reach it. The cover shows only when the shop has one; anything
+ * else it hasn't filled in is left out rather than shown empty.
+ */
+export function ShopHero({
+  business,
+  actions,
+  onReviews,
+}: {
+  business: PublicBusiness
+  actions?: ReactNode
+  /** Opens the reviews when the rating is tapped. */
+  onReviews: () => void
+}) {
+  const reduce = useReducedMotion()
   const hasHours = Boolean(business.openingTime && business.closingTime)
   const allDay = hasHours && business.openingTime === business.closingTime
+  const maps = mapsUrl(business)
+  const pickup = !business.closedUntil && !business.ordersPaused && business.service.modes.includes('pickup')
 
   return (
-    <div>
-      {/* Cover */}
-      <div ref={coverRef} className="relative h-48 overflow-hidden rounded-cover bg-surface-muted shadow-soft sm:h-56">
-        {business.coverUrl ? (
-          <motion.img
-            src={business.coverUrl}
-            alt=""
-            initial={reduce ? false : { scale: 1.08, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.7, ease: [0, 0, 0.2, 1] }}
-            style={reduce ? undefined : { y: coverY, scale: coverScale }}
-            className="size-full object-cover"
-          />
-        ) : (
-          // No cover: a warm gradient with the shop's initial, not a grey box.
-          <div className="relative size-full bg-gradient-to-br from-gradient-from via-gradient-from/80 to-gradient-to">
-            <span className="absolute -bottom-10 -right-4 select-none text-[10rem] font-black leading-none text-white/15" aria-hidden>
-              {initial}
-            </span>
-          </div>
-        )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+    <motion.header
+      initial={reduce ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="space-y-3"
+    >
+      {business.coverUrl && (
+        <img src={business.coverUrl} alt="" loading="lazy" className="h-32 w-full rounded-cover object-cover sm:h-44" />
+      )}
+
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="min-w-0 break-words text-heading font-extrabold leading-tight tracking-tight text-foreground">{business.name}</h1>
+        {actions && <div className="shrink-0 pt-1">{actions}</div>}
       </div>
 
-      <motion.div
-        className="space-y-2 px-1"
-        variants={reduce ? undefined : staggerContainer}
-        initial="hidden"
-        animate="visible"
-      >
-        {/* Logo over the cover's edge, actions to its right */}
-        <div className="-mt-9 flex items-start justify-between gap-3">
-          <motion.div
-            variants={staggerItem}
-            className="relative grid size-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-2xl border-4 border-background bg-surface shadow-floating"
-          >
-            {business.logoUrl ? (
-              <img src={business.logoUrl} alt="" className="size-full object-cover" />
-            ) : (
-              <span className="text-title font-black text-primary">{initial}</span>
-            )}
-          </motion.div>
-          {/* Pushed below the cover's edge so it never sits on the photo. */}
-          {actions && <motion.div variants={staggerItem} className="pt-11">{actions}</motion.div>}
-        </div>
-
-        <motion.div variants={staggerItem} className="space-y-1">
-          <h1 className="text-subtitle font-bold leading-tight text-foreground">{business.name}</h1>
-          {business.category && <p className="text-caption font-medium text-text-secondary">{business.category}</p>}
-        </motion.div>
-
-        <motion.div variants={staggerItem} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-caption">
-          {business.closedUntil ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-destructive-soft px-2.5 py-0.5 font-semibold text-destructive">
-              <span className="relative inline-flex size-2 rounded-full bg-current" />
-              Closed till {new Date(business.closedUntil).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
-            </span>
-          ) : hasHours && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold',
-                business.isOpen ? 'bg-success-soft text-success' : 'bg-destructive-soft text-destructive',
-              )}
-            >
-              <span className="relative flex size-2">
-                {business.isOpen && !reduce && (
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-60" />
-                )}
-                <span className="relative inline-flex size-2 rounded-full bg-current" />
-              </span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-caption font-medium text-text-secondary">
+        {business.closedUntil ? (
+          <Status open={false}>
+            Band hai · {new Date(business.closedUntil).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} tak
+          </Status>
+        ) : (
+          hasHours && (
+            <Status open={business.isOpen}>
               {allDay
-                ? 'Open 24 hours'
+                ? '24 ghante khula'
                 : business.isOpen
-                  ? `Open · closes ${formatTime(business.closingTime!)}`
-                  : `Closed · opens ${formatTime(business.openingTime!)}`}
-            </span>
-          )}
-          {business.totalReviews > 0 && (
-            <span className="inline-flex items-center gap-1 font-semibold text-foreground">
-              <Star className="size-4 fill-star text-star" aria-hidden />
-              {business.averageRating.toFixed(1)}
-              <span className="font-normal text-text-secondary">({business.totalReviews})</span>
-            </span>
-          )}
-          {business.followersCount > 0 && (
-            <span className="inline-flex items-center gap-1 text-text-secondary">
-              <Users className="size-4" aria-hidden />
-              {business.followersCount} {business.followersCount === 1 ? 'follower' : 'followers'}
-            </span>
-          )}
-        </motion.div>
-
-        {business.description && (
-          <motion.div variants={staggerItem}>
-            <ExpandableText text={business.description} limit={110} />
-          </motion.div>
+                  ? `Khula hai · ${formatTime(business.closingTime!)} tak`
+                  : `Band hai · ${formatTime(business.openingTime!)} par khulega`}
+            </Status>
+          )
         )}
-      </motion.div>
-    </div>
+        {business.totalReviews > 0 && (
+          <button type="button" onClick={onReviews} className="inline-flex items-center gap-1 font-semibold text-foreground">
+            <Star className="size-4 fill-star text-star" aria-hidden />
+            {business.averageRating.toFixed(1)}
+            <span className="font-normal text-text-secondary underline underline-offset-2">({business.totalReviews})</span>
+          </button>
+        )}
+        {business.category && <span>{business.category}</span>}
+        {business.city && <span>{business.city}</span>}
+        {pickup && (
+          <span className="inline-flex items-center gap-1">
+            <ShoppingBag className="size-3.5" aria-hidden />
+            Pickup{business.service.prepMinutes ? ` · ~${business.service.prepMinutes} min` : ''}
+          </span>
+        )}
+        {business.followersCount > 0 && (
+          <span>
+            {business.followersCount} {business.followersCount === 1 ? 'follower' : 'followers'}
+          </span>
+        )}
+      </div>
+
+      {business.description && <ExpandableText text={business.description} limit={110} />}
+
+      <div className="flex flex-wrap gap-2">
+        {maps && <Action icon={<Navigation />} label="Raasta" href={maps} />}
+        {business.phone && <Action icon={<Phone />} label="Call" href={`tel:${business.phone}`} />}
+        {business.whatsapp && <Action icon={<MessageCircle />} label="WhatsApp" href={`https://wa.me/${business.whatsapp.replace(/\D/g, '')}`} />}
+        {business.tableBooking && <Action icon={<Armchair />} label="Table book karo" href={`${ROUTES.businessProfile(business.slug)}/book`} />}
+      </div>
+    </motion.header>
+  )
+}
+
+function Status({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 font-bold', open ? 'text-success' : 'text-destructive')}>
+      <span className="size-2 rounded-full bg-current" aria-hidden />
+      <span>{children}</span>
+    </span>
+  )
+}
+
+function Action({ icon, label, href }: { icon: ReactNode; label: string; href: string }) {
+  const outside = href.startsWith('http')
+  return (
+    <a
+      href={href}
+      target={outside ? '_blank' : undefined}
+      rel={outside ? 'noreferrer' : undefined}
+      className="inline-flex h-11 items-center gap-1.5 rounded-button border border-border bg-surface px-3.5 text-caption font-semibold text-foreground transition-colors hover:bg-surface-muted [&_svg]:size-4"
+    >
+      {icon}
+      {label}
+    </a>
   )
 }

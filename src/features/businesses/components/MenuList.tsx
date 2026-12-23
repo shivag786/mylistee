@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { Utensils, Star, Sparkles, Layers, Tag, Plus, Minus, Flame, Expand } from 'lucide-react'
-import { Card } from '@/components/ui/card'
+import { Utensils, Star, Sparkles, Tag, Plus, Minus, Flame, Expand } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ExpandableText } from '@/components/data/ExpandableText'
@@ -13,9 +12,9 @@ import { requestTiltPermission } from '../hooks/useTilt'
 import { DishPhoto } from './dish/DishPhoto'
 import { DishViewer } from './dish/DishViewer'
 import { comboDish, dishKey, productDish, viewableDishes, type Dish } from './dish/dish'
-import { ComboCard } from './dish/ComboCard'
 import { ComboSheet } from './dish/ComboSheet'
 import { ComboTimer } from '@/features/combos/components/ComboTimer'
+import { MenuJump } from './MenuJump'
 import { ProductOptionsSheet } from './ProductOptionsSheet'
 import { useAppConfig } from '@/hooks/useAppConfig'
 
@@ -52,14 +51,16 @@ interface MenuListProps {
   onAdd?: AddHandler
   /** Product to scroll to and highlight (deep-link from a home deal). */
   focusProductId?: string
+  /** The shop takes custom cakes: the Menu button lists them too. */
+  customCakes?: boolean
 }
 
 /**
  * Customer-facing menu (Phase 7.4/7.5): a "Must try" shelf, then combos and
- * products by section. Photos show whole at their 4:3 upload shape with a glow
- * in the dish's colours; tapping one opens the full-screen 3D dish viewer.
+ * products by section as plain rows. A dish with a photo shows it small; tapping
+ * it opens the full-screen 3D dish viewer. The floating Menu button jumps to a section.
  */
-export function MenuList({ menu, combos, businessSlug, onAdd, focusProductId }: MenuListProps) {
+export function MenuList({ menu, combos, businessSlug, onAdd, focusProductId, customCakes }: MenuListProps) {
   const cartData = useCart()
   const inShop = cartData?.businessSlug === businessSlug
   const { data: config } = useAppConfig()
@@ -152,20 +153,21 @@ export function MenuList({ menu, combos, businessSlug, onAdd, focusProductId }: 
       )}
 
       {activeCombos.length > 0 && (
-        <section className="space-y-2">
-          <SectionTitle icon={<Layers className="size-4 text-primary" aria-hidden />}>Combos</SectionTitle>
-          {/* Several combos swipe sideways like deals; a single one takes the full width. */}
+        <section id="menu-combos" className="scroll-mt-20 space-y-3">
+          <SectionTitle>Combo mein bachat</SectionTitle>
+          {/* Phones swipe sideways; from a tablet up they sit two in a row. */}
           <div
             className={cn(
+              'gap-3 sm:grid sm:grid-cols-2',
               activeCombos.length > 1 &&
-                '-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]',
+                '-mx-4 flex snap-x scroll-px-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:overflow-visible sm:px-0',
             )}
           >
             {activeCombos.map((combo, i) => (
               <RevealCard
                 key={combo.id}
                 delay={Math.min(i, 3) * 0.08}
-                className={cn(activeCombos.length > 1 && 'w-[85%] max-w-sm shrink-0 snap-start')}
+                className={cn(activeCombos.length > 1 && 'w-[78%] max-w-72 shrink-0 snap-start sm:w-auto sm:max-w-none')}
               >
                 <ComboItem combo={combo} qty={qtyOf('combo', combo.id)} onAdd={onAdd} onOpen={() => setOpenComboId(combo.id)} />
               </RevealCard>
@@ -175,11 +177,16 @@ export function MenuList({ menu, combos, businessSlug, onAdd, focusProductId }: 
       )}
 
       {menu.map((section) => (
-        <section key={section.id} className="space-y-2">
-          <SectionTitle>{section.name}</SectionTitle>
-          <div className="space-y-3">
+        <section key={section.id} id={`menu-${section.id}`} className="scroll-mt-20 space-y-3">
+          <SectionTitle>
+            {section.name}
+            <span className="text-caption font-semibold text-text-secondary">
+              · {section.products.length} {section.products.length === 1 ? 'item' : 'items'}
+            </span>
+          </SectionTitle>
+          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
             {section.products.map((product) => (
-              <ProductCard
+              <ProductRow
                 key={product.id}
                 product={product}
                 qty={qtyOf('product', product.id)}
@@ -192,6 +199,14 @@ export function MenuList({ menu, combos, businessSlug, onAdd, focusProductId }: 
           </div>
         </section>
       ))}
+
+      <MenuJump
+        cakeSlug={customCakes ? businessSlug : undefined}
+        entries={[
+          ...(activeCombos.length > 0 ? [{ id: 'menu-combos', label: 'Combo', count: activeCombos.length }] : []),
+          ...menu.map((s) => ({ id: `menu-${s.id}`, label: s.name, count: s.products.length })),
+        ]}
+      />
 
       <ComboSheet
         combo={openCombo}
@@ -233,7 +248,7 @@ export function MenuList({ menu, combos, businessSlug, onAdd, focusProductId }: 
 
 function SectionTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
-    <h3 className="flex items-center gap-1.5 text-body-lg font-bold text-foreground">
+    <h3 className="flex flex-wrap items-baseline gap-1.5 text-body-lg font-extrabold text-foreground">
       {icon}
       {children}
     </h3>
@@ -349,20 +364,6 @@ function AddControl({
   )
 }
 
-/** A faint wash of the dish's colours across the card, behind everything. */
-function AmbientWash({ src }: { src: string }) {
-  if (!useContext(TintContext)) return null
-  return (
-    <img
-      src={src}
-      alt=""
-      aria-hidden
-      loading="lazy"
-      className="pointer-events-none absolute -right-1/4 top-0 h-full w-3/4 scale-150 object-cover opacity-[0.13] blur-2xl saturate-150"
-    />
-  )
-}
-
 /** Photo button that opens the 3D viewer. */
 function PhotoButton({ src, label, onOpen }: { src: string; label: string; onOpen: () => void }) {
   const tint = useContext(TintContext)
@@ -424,7 +425,8 @@ function MustTryCard({
   )
 }
 
-function ProductCard({
+/** One dish: name, sizes and price on a line, its photo (if any) at the end. */
+function ProductRow({
   product,
   qty,
   onAdd,
@@ -462,6 +464,7 @@ function ProductCard({
   }, [focus])
 
   const add = onAdd ? () => onAdd(dish.cartItem) : undefined
+  const sizes = (product.variants ?? []).map((v) => `${v.label ?? v.name} ₹${v.sellingPrice}`).join(' · ')
   const control = add && (
     <AddControl
       qty={qty}
@@ -483,88 +486,85 @@ function ProductCard({
   )
 
   return (
-    <RevealCard>
-      <Card
-        ref={ref}
-        id={`product-${product.id}`}
-        className={cn(
-          'relative flex scroll-mt-24 gap-3 overflow-hidden transition-shadow duration-300',
-          highlight && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
-          !product.inStock && 'opacity-70',
-        )}
-        padding="sm"
-      >
-        {product.imageUrl && <AmbientWash src={product.imageUrl} />}
+    <div
+      ref={ref}
+      id={`product-${product.id}`}
+      className={cn(
+        'flex scroll-mt-24 items-center gap-3 p-3.5 transition-shadow duration-300',
+        highlight && 'ring-2 ring-inset ring-primary',
+        !product.inStock && 'opacity-70',
+      )}
+    >
 
-        <div className="relative min-w-0 flex-1 py-0.5">
-          {/* items-start + the dot's nudge keep the veg/non-veg marker on the
-              first line now that long names wrap instead of truncating. */}
-          <div className="flex items-start gap-1.5">
-            {product.foodType && (
-              <span className={`mt-1 grid size-3 shrink-0 place-items-center rounded-[3px] border-2 ${FOOD_DOT[product.foodType] ?? ''}`} aria-label={product.foodType}>
-                <span className="size-1 rounded-full bg-current" />
-              </span>
-            )}
-            <p className="text-body font-semibold break-words text-foreground">{product.name}</p>
-          </div>
-
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className={`text-body font-bold ${hasOffer ? 'text-success' : 'text-foreground'}`}>₹{dish.price}</span>
-            {(product.variants?.length ?? 0) > 0 && <span className="text-small text-text-muted">onwards</span>}
-            {dish.strikePrice != null && <span className="text-small text-text-muted line-through">₹{dish.strikePrice}</span>}
-            {product.discountPercent > 0 && !hasOffer && (
-              <Badge size="sm" className="offer-tag bg-offer-soft text-offer">{product.discountPercent}% off</Badge>
-            )}
-          </div>
-
-          {(((product.orderCount ?? 0) > 0 || product.isPopular) ||
-            product.isBestseller ||
-            product.isTodaysSpecial ||
-            product.promo) && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              {((product.orderCount ?? 0) > 0 || product.isPopular) && (
-                <PopularBadge count={product.orderCount} popular={product.isPopular} />
-              )}
-              {product.isBestseller && (
-                <Badge tone="premium" size="sm" className="gap-0.5">
-                  <Star className="size-2.5" aria-hidden /> Bestseller
-                </Badge>
-              )}
-              {product.isTodaysSpecial && (
-                <Badge tone="warning" size="sm" className="gap-0.5">
-                  <Sparkles className="size-2.5" aria-hidden /> Special
-                </Badge>
-              )}
-              {product.promo && (
-                <Badge tone="primary" size="sm" className="gap-0.5">
-                  <Tag className="size-2.5" aria-hidden /> {product.promo.label}
-                </Badge>
-              )}
-              {product.promo?.endsAt && <ComboTimer endsAt={product.promo.endsAt} className="px-2 py-0.5 shadow-none" />}
-            </div>
+      <div className="min-w-0 flex-1">
+        {/* items-start + the dot's nudge keep the veg/non-veg marker on the
+            first line now that long names wrap instead of truncating. */}
+        <div className="flex items-start gap-1.5">
+          {product.foodType && (
+            <span className={`mt-1 grid size-3 shrink-0 place-items-center rounded-[3px] border-2 ${FOOD_DOT[product.foodType] ?? ''}`} aria-label={product.foodType}>
+              <span className="size-1 rounded-full bg-current" />
+            </span>
           )}
-
-          {product.inStock && product.stockQty != null && product.stockQty > 0 && product.stockQty <= 5 && (
-            <p className="mt-1 text-small font-semibold text-warning">Only {product.stockQty} left</p>
-          )}
-
-          {product.description && <ExpandableText text={product.description} limit={90} className="mt-1.5 text-small" />}
+          <p className="text-body font-semibold break-words text-foreground">{product.name}</p>
         </div>
 
-        {product.imageUrl ? (
-          <div className="relative flex w-32 shrink-0 flex-col items-center pb-1">
-            <PhotoButton src={product.imageUrl} label={product.name} onOpen={() => onOpen(dishKey('product', product.id))} />
-            {controlBlock && <div className="relative z-10 -mt-4">{controlBlock}</div>}
+        <div className="mt-1 flex items-baseline gap-1.5">
+          <span className={`text-body font-bold ${hasOffer ? 'text-success' : 'text-foreground'}`}>₹{dish.price}</span>
+          {sizes && <span className="text-small text-text-secondary">se shuru</span>}
+          {dish.strikePrice != null && <span className="text-small text-text-muted line-through">₹{dish.strikePrice}</span>}
+          {product.discountPercent > 0 && !hasOffer && (
+            <Badge size="sm" className="offer-tag bg-offer-soft text-offer">{product.discountPercent}% off</Badge>
+          )}
+        </div>
+
+        {sizes && <p className="mt-0.5 text-small text-text-secondary">{sizes}</p>}
+
+        {(((product.orderCount ?? 0) > 0 || product.isPopular) ||
+          product.isBestseller ||
+          product.isTodaysSpecial ||
+          product.promo) && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+            {((product.orderCount ?? 0) > 0 || product.isPopular) && (
+              <PopularBadge count={product.orderCount} popular={product.isPopular} />
+            )}
+            {product.isBestseller && (
+              <Badge tone="premium" size="sm" className="gap-0.5">
+                <Star className="size-2.5" aria-hidden /> Bestseller
+              </Badge>
+            )}
+            {product.isTodaysSpecial && (
+              <Badge tone="warning" size="sm" className="gap-0.5">
+                <Sparkles className="size-2.5" aria-hidden /> Special
+              </Badge>
+            )}
+            {product.promo && (
+              <Badge tone="primary" size="sm" className="gap-0.5">
+                <Tag className="size-2.5" aria-hidden /> {product.promo.label}
+              </Badge>
+            )}
           </div>
-        ) : (
-          controlBlock && <div className="relative shrink-0 self-center">{controlBlock}</div>
         )}
-      </Card>
-    </RevealCard>
+
+        {product.inStock && product.stockQty != null && product.stockQty > 0 && product.stockQty <= 5 && (
+          <p className="mt-1 text-small font-semibold text-warning">Only {product.stockQty} left</p>
+        )}
+
+        {product.description && <ExpandableText text={product.description} limit={90} className="mt-1.5 text-small" />}
+      </div>
+
+      {product.imageUrl ? (
+        <div className="relative flex w-24 shrink-0 flex-col items-center">
+          <PhotoButton src={product.imageUrl} label={product.name} onOpen={() => onOpen(dishKey('product', product.id))} />
+          {controlBlock && <div className="relative z-10 -mt-4">{controlBlock}</div>}
+        </div>
+      ) : (
+        controlBlock && <div className="relative shrink-0 self-center">{controlBlock}</div>
+      )}
+    </div>
   )
 }
 
-/** Wires a combo's cart state into the showcase card. */
+/** A combo in words: the saving, what is in it, the price. A photo only when there is one. */
 function ComboItem({
   combo,
   qty,
@@ -576,16 +576,39 @@ function ComboItem({
   onAdd?: AddHandler
   onOpen: () => void
 }) {
-  const tint = useContext(TintContext)
   const dish = comboDish(combo)
-  const control = onAdd && (
-    <AddControl
-      qty={qty}
-      onAdd={() => onAdd(dish.cartItem)}
-      onInc={() => cart.setQuantity('combo', combo.id, qty + 1)}
-      onDec={() => cart.setQuantity('combo', combo.id, qty - 1)}
-    />
-  )
+  const photo = combo.imageUrl ?? combo.items.find((i) => i.imageUrl)?.imageUrl
+  const contents = combo.items.map((i) => (i.quantity > 1 ? `${i.quantity} ` : '') + (i.name ?? 'Item')).join(' + ')
 
-  return <ComboCard combo={combo} control={control} tint={tint} onOpen={onOpen} className="h-full" />
+  return (
+    <div className="flex h-full flex-col gap-2 rounded-2xl border border-border bg-surface p-3.5">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-1.5">
+        {combo.savings > 0 && (
+          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-small font-extrabold text-success">₹{combo.savings} bachao</span>
+        )}
+        <ComboTimer endsAt={combo.endsAt} className="px-2 py-0.5 shadow-none" />
+      </div>
+      <button type="button" onClick={onOpen} className="flex items-start gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span className="min-w-0 flex-1">
+          <span className="block text-body-lg font-extrabold leading-snug text-foreground">{combo.name}</span>
+          <span className="mt-0.5 block text-caption text-text-secondary">{contents}</span>
+        </span>
+        {photo && <img src={photo} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" />}
+      </button>
+      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-title font-extrabold text-foreground">₹{combo.comboPrice}</span>
+          {combo.totalPrice > combo.comboPrice && <span className="text-small text-text-muted line-through">₹{combo.totalPrice}</span>}
+        </span>
+        {onAdd && (
+          <AddControl
+            qty={qty}
+            onAdd={() => onAdd(dish.cartItem)}
+            onInc={() => cart.setQuantity('combo', combo.id, qty + 1)}
+            onDec={() => cart.setQuantity('combo', combo.id, qty - 1)}
+          />
+        )}
+      </div>
+    </div>
+  )
 }

@@ -110,3 +110,22 @@ export function tick(): void {
   osc.start(at)
   osc.stop(at + 0.16)
 }
+
+/** One note of a tune, `delay` seconds from now; slides to `slideTo` when given. */
+export function note(freq: number, delay: number, length: number, volume: number, slideTo?: number): void {
+  const c = context()
+  if (!c) return
+  if (c.state === 'suspended') void c.resume()
+  const osc = c.createOscillator()
+  const gain = c.createGain()
+  osc.connect(gain)
+  gain.connect(c.destination)
+  osc.type = 'triangle'
+  const at = c.currentTime + delay
+  osc.frequency.setValueAtTime(freq, at)
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, at + length)
+  gain.gain.setValueAtTime(volume, at)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+  osc.start(at)
+  osc.stop(at + length + 0.02)
+}

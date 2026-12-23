@@ -30,7 +30,7 @@ export interface PublicProduct {
   effectivePrice?: number
   activeOffer?: { id: string; name: string; type: string } | null
   /** Any active promotion (all types) with its type + short label. */
-  promo?: { name: string; type: string; typeLabel: string; label: string; endsAt?: string | null } | null
+  promo?: { name: string; type: string; typeLabel: string; label: string; endsAt?: string | null; window?: string | null } | null
   foodType: 'veg' | 'non_veg' | 'egg' | null
   /** Sizes to pick one of; `sellingPrice` is after the product's discount. */
   variants?: PublicVariant[]
@@ -129,6 +129,7 @@ export interface PublicBusiness {
   logoUrl: string | null
   coverUrl: string | null
   address: string | null
+  city?: string | null
   latitude: number | null
   longitude: number | null
   openingTime: string | null

@@ -14,6 +14,15 @@ export function usePublicBusiness(slug: string) {
   })
 }
 
+/** The shop as already loaded by its page; never asks the server itself. */
+export function useLoadedBusiness(slug: string) {
+  return useQuery<PublicBusinessResponse>({
+    queryKey: publicBusinessKeys.profile(slug),
+    queryFn: () => publicBusinessService.getProfile(slug),
+    enabled: false,
+  }).data
+}
+
 /** Spin the wheel. On success the profile (spin state) and wallet are refreshed. */
 export function useSpin(slug: string) {
   const qc = useQueryClient()

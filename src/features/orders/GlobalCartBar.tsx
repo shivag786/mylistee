@@ -5,6 +5,10 @@ import { ChevronRight, ShoppingBag, Trash2 } from 'lucide-react'
 import { toast } from '@/utils/toast'
 import { useCart, cart, cartCount, cartSubtotal, onOpenCartSheet } from './cartStore'
 import { CartSheet } from './CartSheet'
+import { CartGoal } from './ShopCartPanel'
+import { ROUTES } from '@/constants/routes'
+import { useLoadedBusiness } from '@/features/businesses/hooks/usePublicBusiness'
+import { cn } from '@/utils/cn'
 
 /** The cart is an entry in the browser history, so Back closes it instead of leaving the page. */
 const CART_HASH = '#cart'
@@ -23,6 +27,10 @@ export function GlobalCartBar() {
   const reduce = useReducedMotion()
   const count = cartCount(current)
   const subtotal = cartSubtotal(current)
+  const slug = current?.businessSlug ?? ''
+  const discount = useLoadedBusiness(slug)?.perks?.billDiscount
+  // On the shop's own page a laptop has the cart beside the menu instead.
+  const beside = location.pathname === ROUTES.businessProfile(slug)
   const thumbs = (current?.items ?? []).filter((i) => i.imageUrl).slice(0, 3)
 
   function setOpen(next: boolean) {
@@ -57,8 +65,13 @@ export function GlobalCartBar() {
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 32 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 mx-auto flex w-full max-w-lg items-center gap-2 px-3 sm:px-4 lg:bottom-6"
+            className={cn(
+              'fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 mx-auto w-full max-w-lg px-3 sm:px-4 lg:bottom-6',
+              beside && 'lg:hidden',
+            )}
           >
+            <CartGoal subtotal={subtotal} discount={discount} className="mb-2 rounded-2xl border border-border bg-surface px-4 py-2.5 shadow-floating" />
+            <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={clearCart}
@@ -110,6 +123,7 @@ export function GlobalCartBar() {
                 <ChevronRight className="size-4" aria-hidden />
               </span>
             </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

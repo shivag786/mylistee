@@ -120,6 +120,16 @@
   }
 
   /* A light sweep across a highlight chip, then a pause before the next one. */
+  /* Bulbs on the prize wheel's rim: lit, then dim. */
+  @keyframes bulb {
+    0% {
+      fill: #fff4c2;
+    }
+    50% {
+      fill: #b07a12;
+    }
+  }
+
   @keyframes sheen {
     0% {
       transform: translateX(-100%);
