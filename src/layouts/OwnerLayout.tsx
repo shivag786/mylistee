@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, Navigate, useLocation, useOutlet } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
-import { Clock, LayoutGrid, Lock, LogOut, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react'
+import { Clock, LayoutGrid, Lock, LogOut, PanelLeftClose, PanelLeftOpen, Store, UserRound } from 'lucide-react'
 import { Logo } from '@/components/icons/Logo'
 import { Avatar } from '@/components/ui/avatar'
 import { IconButton } from '@/components/ui/icon-button'
@@ -14,6 +14,7 @@ import { OwnerNav } from '@/features/owner/components/OwnerNav'
 import { OrderAlertsWatcher, OrdersPill } from '@/features/owner/components/OrdersPill'
 import type { ShortMenu } from '@/features/owner/dailyMenu'
 import { useOwnerMenu } from '@/features/owner/hooks/useOwnerMenu'
+import { useAccess } from '@/features/owner/staffAccess'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 import { SuspenseOutlet } from '@/app/PageLoader'
@@ -33,6 +34,7 @@ export function OwnerLayout() {
   // POS screens (Dine-in · Pickup · Orders, POS billing): the sidebar starts hidden for
   // room; the owner's own choice (Show / Hide menu) is remembered.
   const isPos = [ROUTES.owner.quickOrder, ROUTES.owner.pos, ROUTES.owner.orders].some((p) => location.pathname.startsWith(p))
+  const isBilling = [ROUTES.owner.quickOrder, ROUTES.owner.pos].some((p) => location.pathname.startsWith(p))
   const [posMenuHidden, setPosMenuHidden] = useState(() => localStorage.getItem(POS_MENU_KEY) !== 'shown')
   const hideMenu = isPos && posMenuHidden
   function toggleMenu() {
@@ -41,6 +43,9 @@ export function OwnerLayout() {
     localStorage.setItem(POS_MENU_KEY, next ? 'hidden' : 'shown')
   }
   const { user, signOut } = useAuth()
+  const { isStaff, canOpen } = useAccess()
+  // Order screens for those who may see orders; a cook's or helper's sign-in never asks for them.
+  const seesOrders = canOpen(ROUTES.owner.orders)
   const { data: business, isLoading, isError } = useOwnerBusiness()
   const { data: config } = useAppConfig()
   const { pageState, ...menu } = useOwnerMenu()
@@ -50,8 +55,9 @@ export function OwnerLayout() {
   async function handleSignOut() {
     await signOut().catch(() => undefined)
     // Back to the main website (listee.org), not the login page: a full load,
-    // so the sign-in guard cannot catch the empty session first.
-    window.location.replace(ROUTES.home)
+    // so the sign-in guard cannot catch the empty session first. A shop's
+    // computer goes to the staff sign-in, ready for the next person.
+    window.location.replace(isStaff ? ROUTES.staffLogin : ROUTES.home)
   }
 
   if (isLoading) {
@@ -71,7 +77,7 @@ export function OwnerLayout() {
   const businessName = business?.name ?? 'My Business'
 
   return (
-    <div className={cn('flex min-h-dvh flex-col bg-background', !hideMenu && 'lg:pl-64')}>
+    <div className={cn('flex min-h-dvh flex-col bg-background', isBilling && 'lg:h-dvh', !hideMenu && 'lg:pl-64')}>
       {/* Desktop sidebar */}
       <aside className={cn('fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r', !hideMenu && 'lg:flex', PANEL)}>
         <OwnerSidebar
@@ -95,7 +101,7 @@ export function OwnerLayout() {
             </span>
           </Link>
           <div className="flex items-center gap-2">
-            <OrdersPill />
+            {seesOrders && <OrdersPill />}
             <IconButton aria-label="Sign out" className={PANEL_BUTTON} onClick={() => void handleSignOut()}>
               <LogOut aria-hidden />
             </IconButton>
@@ -117,12 +123,26 @@ export function OwnerLayout() {
             {hideMenu ? 'Show menu' : 'Hide menu'}
           </button>
         )}
-        <OrdersPill />
+        {isStaff && (
+          <span className="flex items-center gap-1">
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary-soft px-3 text-caption font-bold text-primary">
+              <UserRound className="size-4" aria-hidden /> {user?.name}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-caption font-bold text-text-secondary hover:bg-surface-muted hover:text-danger"
+            >
+              <LogOut className="size-4" aria-hidden /> Sign out
+            </button>
+          </span>
+        )}
+        {seesOrders && <OrdersPill />}
       </div>
 
-      <PlanEndingBanner />
+      {!isStaff && <PlanEndingBanner />}
 
-      <main id="main-content" className={cn('app-container flex-1 py-5 pb-24 lg:pb-8', isPos ? 'max-w-none' : 'max-w-5xl')}>
+      <main id="main-content" className={cn('app-container flex-1 py-5 pb-24', isBilling ? 'max-lg:pt-3 lg:min-h-0 lg:max-w-none! lg:overflow-y-auto lg:px-4! lg:pb-3 lg:pt-0' : 'lg:pb-8', isPos ? 'max-w-none' : 'max-w-5xl')}>
         <AnimatePresence mode="wait">
           <PageTransition key={location.pathname}>
             {pageState === 'show' ? (
@@ -130,15 +150,16 @@ export function OwnerLayout() {
                 <FrozenOutlet />
               </SuspenseOutlet>
             ) : (
-              <PageClosed locked={pageState === 'lock'} />
+              <PageClosed locked={pageState === 'lock'} staff={isStaff} />
             )}
           </PageTransition>
         </AnimatePresence>
       </main>
 
-      <LegalFooter />
+      {/* The bill screens end at their own buttons: nothing below to scroll to. */}
+      {!isBilling && <LegalFooter />}
 
-      <OrderAlertsWatcher />
+      {seesOrders && <OrderAlertsWatcher />}
 
       <OwnerNav />
     </div>
@@ -293,15 +314,19 @@ function PlanEndingBanner() {
 }
 
 /** A page the admin hid or locked from the vendor menu (Menu position). */
-function PageClosed({ locked }: { locked: boolean }) {
+function PageClosed({ locked, staff }: { locked: boolean; staff: boolean }) {
   return (
     <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-16 text-center">
       <span className="grid size-14 place-items-center rounded-full bg-primary-soft text-primary">
         <Lock className="size-6" aria-hidden />
       </span>
-      <h1 className="text-title font-bold text-foreground">{locked ? 'This page is locked' : 'This page is not available'}</h1>
+      <h1 className="text-title font-bold text-foreground">{staff ? 'You can’t open this page' : locked ? 'This page is locked' : 'This page is not available'}</h1>
       <p className="text-caption text-text-secondary">
-        {locked ? 'Listee has locked this page for now. It will open here when it is ready.' : 'This page is turned off for your shop.'}
+        {staff
+          ? 'If you need it for your work, ask the owner to allow it in Staff.'
+          : locked
+            ? 'This page is locked for now. It will open here when it is ready.'
+            : 'This page is turned off for your shop.'}
       </p>
       <Link to={ROUTES.owner.dashboard} className="font-semibold text-primary hover:underline">
         Back to dashboard

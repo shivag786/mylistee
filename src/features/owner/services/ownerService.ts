@@ -87,6 +87,9 @@ export const ownerService = {
     return apiClient.get<DashboardData>('business/dashboard')
   },
 
+  /** Today's code for staff signing in on the web, when it ends, and how many staff there are. */
+  staffDayCode: () => apiClient.get<{ code: string; until: string; staffCount: number }>('business/staff/day-code'),
+
   async dailyIdeaSeen(): Promise<void> {
     await apiClient.post('business/dashboard/daily-idea/seen')
   },

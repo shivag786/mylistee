@@ -8,6 +8,7 @@ import {
   ChefHat,
   ChevronRight,
   Clock,
+  Eye,
   Globe,
   Link2,
   MessageCircle,
@@ -70,6 +71,10 @@ import {
   type PayMessageMode,
 } from '@/features/owner/payMessage'
 import { SettingsHeader } from '@/features/owner/components/SettingsHeader'
+import { SettingsRow } from '@/features/owner/components/SettingsRow'
+import { ListeePaySwitch } from '@/features/owner/components/ListeePaySwitch'
+import { ShopPreviewDialog } from '@/features/owner/components/ShopPreviewDialog'
+import type { PreviewKind } from '@/features/store/shopPreview'
 import { useConnectedPrinter, usePrinterSettings } from '@/features/pos/printerStore'
 import { paperLabel } from '@/features/pos/printing'
 import { UpiSettings } from '@/features/pos/UpiSettings'
@@ -244,7 +249,7 @@ export function OrderKotSettingsPage() {
       ) : (
         <>
           <Section title="Kitchen ticket (KOT)">
-            <Row
+            <SettingsRow
               icon={<UtensilsCrossed className="size-5" />}
               title="Dine-in"
               hint="Print a KOT when a table's order goes to the kitchen, and for food added or cancelled later."
@@ -255,8 +260,8 @@ export function OrderKotSettingsPage() {
                 onCheckedChange={(v) => save.mutate({ kotDineIn: v })}
                 aria-label="Print KOT for dine-in"
               />
-            </Row>
-            <Row
+            </SettingsRow>
+            <SettingsRow
               icon={<ShoppingBag className="size-5" />}
               title="Pickup, takeaway & delivery"
               hint="Print a KOT with the bill of a pickup, takeaway or delivery order."
@@ -267,8 +272,8 @@ export function OrderKotSettingsPage() {
                 onCheckedChange={(v) => save.mutate({ kotPickup: v })}
                 aria-label="Print KOT for pickup, takeaway and delivery"
               />
-            </Row>
-            <Row
+            </SettingsRow>
+            <SettingsRow
               icon={<BellRing className="size-5" />}
               title="KOT as soon as an order is accepted"
               hint="Off: an app or table-QR order's KOT prints when someone taps KOT on its card, so nothing prints by surprise."
@@ -279,7 +284,7 @@ export function OrderKotSettingsPage() {
                 onCheckedChange={(v) => save.mutate({ kotOnAccept: v })}
                 aria-label="Print the KOT when an order is accepted"
               />
-            </Row>
+            </SettingsRow>
           </Section>
 
           <Section title="Final bill">
@@ -309,21 +314,17 @@ export function OrderKotSettingsPage() {
 }
 
 /**
- * Where customers can order by themselves: from the QR on their table, and
- * from the online menu without scanning one. Each on its own switch; with
- * either off, that menu still shows, without the Add button.
+ * Where customers can order and pay by themselves: from the QR on their table,
+ * from the online menu without scanning one, and online with Listee Pay. All
+ * three are the owner's own switches and work at once. With either order switch
+ * off, that menu still shows, without the Add button; the preview shows both.
  */
 function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
   const change = useSwitchOrders()
   const service = useServiceSettings()
+  const [preview, setPreview] = useState<PreviewKind | null>(null)
   const tableOn = !business.tableOrdersPaused
   const onlineOn = !business.ordersPaused
-  const blocked =
-    business.orderingApproved === false
-      ? 'The Listee team has not switched ordering on for your shop yet. Until then customers see only the menu.'
-      : business.closedUntil
-        ? `Your shop is closed until ${formatClosedUntil(business.closedUntil)}. These start working after that.`
-        : null
   const noDineIn = tableOn && service.data && !service.data.modes.includes('dine_in')
 
   function flip(next: { online?: boolean; table?: boolean }, done: string) {
@@ -332,7 +333,7 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
 
   return (
     <Section title="Customer orders">
-      <Row
+      <SettingsRow
         icon={<QrCode className="size-5" />}
         title="Table QR orders"
         hint={
@@ -340,6 +341,7 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
             ? 'On: a customer who scans the QR on a table can add food and order.'
             : 'Off: scanning a table QR shows only the menu, without the Add button.'
         }
+        action={<PreviewButton label="See the table QR menu" onClick={() => setPreview('table')} />}
       >
         <Switch
           checked={tableOn}
@@ -347,8 +349,8 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
           onCheckedChange={(v) => flip({ table: v }, v ? 'Table QR orders are on' : 'Table QR orders are off')}
           aria-label="Table QR orders"
         />
-      </Row>
-      <Row
+      </SettingsRow>
+      <SettingsRow
         icon={<Globe className="size-5" />}
         title="Online menu orders"
         hint={
@@ -356,6 +358,7 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
             ? 'On: customers can order from your menu on Listee without scanning a table QR.'
             : 'Off: without a table QR, your menu on Listee is only for viewing.'
         }
+        action={<PreviewButton label="See the online menu" onClick={() => setPreview('online')} />}
       >
         <Switch
           checked={onlineOn}
@@ -363,8 +366,24 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
           onCheckedChange={(v) => flip({ online: v }, v ? 'Online orders are on' : 'Online orders are off')}
           aria-label="Online menu orders"
         />
-      </Row>
-      {blocked && <p className="bg-warning-soft px-4 py-3 text-small font-medium text-foreground">{blocked}</p>}
+      </SettingsRow>
+      <ListeePaySwitch business={business} />
+      {(tableOn || onlineOn) && business.closedUntil && (
+        <p className="bg-warning-soft px-4 py-3 text-small font-medium text-foreground">
+          Your shop is closed until {formatClosedUntil(business.closedUntil)}. Orders start after that.{' '}
+          <Link to={ROUTES.owner.settingsShop} className="font-semibold text-primary underline">
+            Open the shop now
+          </Link>
+        </p>
+      )}
+      {(tableOn || onlineOn) && business.orderingInPlan === false && (
+        <p className="bg-warning-soft px-4 py-3 text-small font-medium text-foreground">
+          Your plan does not include customer orders, so these can&apos;t take any.{' '}
+          <Link to={ROUTES.owner.subscription} className="font-semibold text-primary underline">
+            See plans
+          </Link>
+        </p>
+      )}
       {noDineIn && (
         <p className="bg-warning-soft px-4 py-3 text-small font-medium text-foreground">
           Dine-in is off, so table QR orders can&apos;t come in.{' '}
@@ -373,7 +392,27 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
           </Link>
         </p>
       )}
+      {preview && (
+        <ShopPreviewDialog
+          slug={business.slug}
+          kind={preview}
+          on={preview === 'table' ? tableOn : onlineOn}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </Section>
+  )
+}
+
+function PreviewButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="-ml-1 mt-1 inline-flex h-9 items-center gap-1.5 rounded-lg px-1 text-caption font-bold text-primary hover:underline"
+    >
+      <Eye className="size-4" aria-hidden /> {label}
+    </button>
   )
 }
 
@@ -392,7 +431,7 @@ export function NotificationSettingsPage() {
           hint="Get a notification on this phone for every new order, even when the app is closed."
         />
         <TestAlertRow />
-        <Row icon={<Volume2 className="size-5" />} title="New order sound" hint="Ring while the app is open. Applies to this device.">
+        <SettingsRow icon={<Volume2 className="size-5" />} title="New order sound" hint="Ring while the app is open. Applies to this device.">
           <Switch
             checked={sound}
             onCheckedChange={(v) => {
@@ -401,7 +440,7 @@ export function NotificationSettingsPage() {
             }}
             aria-label="New order sound"
           />
-        </Row>
+        </SettingsRow>
       </Section>
     </div>
   )
@@ -430,7 +469,7 @@ export function ShopAvailabilityPage() {
     <div className="mx-auto max-w-2xl space-y-5">
       <SettingsHeader title="Shop open / closed" hint="Close for a holiday, pause orders, or switch delivery." icon={<Store className="size-5" />} />
       <Section title="Shop availability">
-        <Row
+        <SettingsRow
           icon={<Store className="size-5" />}
           title="Shop closed"
           tone={closedUntil ? 'danger' : undefined}
@@ -453,8 +492,8 @@ export function ShopAvailabilityPage() {
             disabled={reopen.isPending}
             aria-label="Shop closed"
           />
-        </Row>
-        <Row
+        </SettingsRow>
+        <SettingsRow
           icon={<PauseCircle className="size-5" />}
           title="Show menu only (pause orders)"
           tone={business.ordersPaused && business.tableOrdersPaused ? 'warning' : undefined}
@@ -475,7 +514,7 @@ export function ShopAvailabilityPage() {
             disabled={pause.isPending}
             aria-label="Show menu only (pause orders)"
           />
-        </Row>
+        </SettingsRow>
         <DeliveryRow />
       </Section>
       <CloseShopDialog open={closing} onClose={() => setClosing(false)} />
@@ -821,7 +860,7 @@ function DeliveryRow() {
   }
 
   return (
-    <Row
+    <SettingsRow
       icon={<Bike className="size-5" />}
       title="Delivery available"
       hint={
@@ -838,7 +877,7 @@ function DeliveryRow() {
         disabled={update.isPending || locked}
         aria-label="Delivery available"
       />
-    </Row>
+    </SettingsRow>
   )
 }
 
@@ -859,7 +898,7 @@ function TestAlertRow() {
   }
 
   return (
-    <Row
+    <SettingsRow
       icon={<BellRing className="size-5" />}
       title="Test order alert"
       hint="Check that a new order rings this phone."
@@ -867,49 +906,7 @@ function TestAlertRow() {
       <Button size="sm" variant="outline" isLoading={sending} onClick={() => void send()}>
         Send test
       </Button>
-    </Row>
-  )
-}
-
-function Row({
-  icon,
-  title,
-  hint,
-  tone,
-  children,
-}: {
-  icon: ReactNode
-  title: string
-  hint: string
-  tone?: 'danger' | 'warning'
-  children: ReactNode
-}) {
-  return (
-    <div
-      className={cn(
-        'flex items-center gap-3 px-4 py-3.5',
-        tone === 'danger' && 'bg-destructive-soft/40',
-        tone === 'warning' && 'bg-warning-soft/50',
-      )}
-    >
-      <span
-        className={cn(
-          'grid size-10 shrink-0 place-items-center rounded-xl',
-          tone === 'danger'
-            ? 'bg-danger text-danger-foreground'
-            : tone === 'warning'
-              ? 'bg-warning text-warning-foreground'
-              : 'bg-primary-soft text-primary',
-        )}
-      >
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold text-foreground">{title}</p>
-        <p className="text-small text-text-secondary">{hint}</p>
-      </div>
-      {children}
-    </div>
+    </SettingsRow>
   )
 }
 

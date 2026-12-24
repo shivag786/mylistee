@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { toast } from '@/utils/toast'
+import { useAccess } from '@/features/owner/staffAccess'
 import { cn } from '@/utils/cn'
 import { errorText, finalBill, finalBillCustomer, finalBillPreview, PAY_MESSAGE_KEY } from '../payMessage'
 import { useEditOrder } from '../hooks/useOrders'
@@ -55,6 +56,7 @@ export function FinalBillButton({
 export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const qc = useQueryClient()
   const print = usePrintOrder()
+  const { can } = useAccess()
   const edit = useEditOrder()
   const preview = useQuery({ queryKey: ['owner', 'final-bill', order.id], queryFn: () => finalBillPreview(order.id), staleTime: 0 })
 
@@ -245,7 +247,7 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
               <p className="rounded-xl bg-surface-muted/70 px-3 py-2.5 text-caption text-text-secondary">
                 <b className="text-foreground">Shop discount is off.</b> Only one discount works at a time. Remove the coupon to give your own.
               </p>
-            ) : (
+            ) : !can('discount') ? null : (
             <section className="space-y-2">
               <p className="text-caption font-bold">
                 Shop discount <span className="font-normal text-text-secondary">(optional)</span>

@@ -10,13 +10,20 @@ export const availabilityService = {
   pauseOrders: (paused: boolean) => apiClient.put<OwnerBusiness>('business/orders-paused', { paused }),
   /** One kind of customer order on or off, leaving the other as it is. */
   switchOrders: (change: { online?: boolean; table?: boolean }) => apiClient.put<OwnerBusiness>('business/orders-paused', change),
+  /** Listee Pay: customers can pay online, or only at the counter. */
+  onlinePay: (on: boolean) => apiClient.put<OwnerBusiness>('business/online-pay', { on }),
 }
 
 function useBusinessMutation<A>(fn: (args: A) => Promise<OwnerBusiness>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: (business) => qc.setQueryData(ownerKeys.business, business),
+    onSuccess: (business) => {
+      qc.setQueryData(ownerKeys.business, business)
+      // Table QR orders bring Dine-in on with them.
+      void qc.invalidateQueries({ queryKey: ['owner', 'service-settings'] })
+      void qc.invalidateQueries({ queryKey: ['pos-service-settings'] })
+    },
   })
 }
 
@@ -26,6 +33,8 @@ export const useReopenShop = () => useBusinessMutation((_: void) => availability
 export const usePauseOrders = () => useBusinessMutation((paused: boolean) => availabilityService.pauseOrders(paused))
 export const useSwitchOrders = () =>
   useBusinessMutation((change: { online?: boolean; table?: boolean }) => availabilityService.switchOrders(change))
+
+export const useOnlinePay = () => useBusinessMutation((on: boolean) => availabilityService.onlinePay(on))
 
 /** Which customer orders the shop takes, in a few words. */
 export function takingOrdersText(b: Pick<OwnerBusiness, 'ordersPaused' | 'tableOrdersPaused'>): string {

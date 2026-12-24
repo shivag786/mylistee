@@ -59,10 +59,10 @@ export interface AdminBusiness {
   status: BusinessStatus
   verified: boolean
   featured: boolean
-  /** The admin hid "Pay online" for this shop: pay at the counter only. */
+  /** The owner's own switches: Listee Pay, online orders and table QR orders. */
   onlinePayHidden?: boolean
-  /** Customers can order on Listee (false = menu only, a new shop). */
-  orderingApproved?: boolean
+  ordersPaused?: boolean
+  tableOrdersPaused?: boolean
   averageRating: number
   totalReviews: number
   totalVisits: number

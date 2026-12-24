@@ -27,6 +27,8 @@ import { OnboardingChecklist } from '@/features/owner/components/OnboardingCheck
 import { PersonalLinkCard } from '@/features/owner/components/PersonalLinkCard'
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
 import { DailyIdeaSection } from '@/features/owner/dashboard/DailyIdeaSection'
+import { StaffCodeCard } from '@/features/owner/dashboard/StaffCodeCard'
+import { useAccess } from '@/features/owner/staffAccess'
 import { TodayBoard } from '@/features/owner/dashboard/TodayBoard'
 import { TodaySummary } from '@/features/owner/dashboard/TodaySummary'
 import { storage } from '@/utils/storage'
@@ -48,6 +50,13 @@ const METRICS: MetricDef[] = [
   { key: 'todayRedemptions', label: 'Redemptions', icon: BadgeCheck },
 ]
 
+const QUICK_ACTIONS = [
+  { to: ROUTES.owner.quickOrder, icon: Printer, label: 'New bill' },
+  { to: ROUTES.owner.orders, icon: ClipboardList, label: 'Orders' },
+  { to: ROUTES.owner.khata, icon: NotebookPen, label: 'Khata (udhaar)' },
+  { to: ROUTES.owner.staff, icon: UserCog, label: 'Staff' },
+]
+
 /** Remembers on this device whether the owner keeps the full details open. */
 const DETAILS_KEY = 'listee.dashboardDetails'
 
@@ -55,6 +64,7 @@ export function OwnerDashboardPage() {
   const reduce = useReducedMotion()
   const [details, setDetails] = useState(() => storage.get(DETAILS_KEY) === '1')
   const { user } = useAuth()
+  const { isStaff, can, canOpen } = useAccess()
   const { data, isLoading, isError, refetch } = useDashboard()
 
   if (isLoading) {
@@ -85,20 +95,27 @@ export function OwnerDashboardPage() {
           <p className="text-caption text-text-secondary">Welcome back,</p>
           <h1 className="text-title font-bold text-foreground">{firstName} 👋</h1>
         </div>
-        <Button asChild size="md">
-          <Link to={ROUTES.owner.quickOrder}>
-            <Printer aria-hidden className="size-4" /> New bill
-          </Link>
-        </Button>
+        {canOpen(ROUTES.owner.quickOrder) && (
+          <Button asChild size="md">
+            <Link to={ROUTES.owner.quickOrder}>
+              <Printer aria-hidden className="size-4" /> New bill
+            </Link>
+          </Button>
+        )}
       </div>
 
-      <OrderAlertsBanner />
-
-      <MenuOnlyBanner />
+      {!isStaff && (
+        <>
+          <OrderAlertsBanner />
+          <MenuOnlyBanner />
+        </>
+      )}
 
       <TodaySummary />
 
-      {data.dailyIdea && <DailyIdeaSection data={data.dailyIdea} />}
+      {!isStaff && <StaffCodeCard />}
+
+      {data.dailyIdea && can('marketing') && <DailyIdeaSection data={data.dailyIdea} />}
 
       <Card padding="none">
         <button
@@ -133,13 +150,14 @@ export function OwnerDashboardPage() {
             <section aria-label="Quick actions" className="space-y-3">
               <h2 className="text-body-lg font-semibold text-foreground">Quick actions</h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <QuickAction to={ROUTES.owner.quickOrder} icon={Printer} label="New bill" />
-                <QuickAction to={ROUTES.owner.orders} icon={ClipboardList} label="Orders" />
-                <QuickAction to={ROUTES.owner.khata} icon={NotebookPen} label="Khata (udhaar)" />
-                <QuickAction to={ROUTES.owner.staff} icon={UserCog} label="Staff" />
+                {QUICK_ACTIONS.filter((a) => canOpen(a.to)).map((a) => (
+                  <QuickAction key={a.to} {...a} />
+                ))}
               </div>
             </section>
 
+            {!isStaff && (
+              <>
             <PersonalLinkCard />
 
             <section aria-label="Rewards and visits" className="space-y-3">
@@ -176,11 +194,13 @@ export function OwnerDashboardPage() {
                 </Card>
               </Link>
             </Reveal>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
 
-      <OnboardingChecklist items={data.onboarding} />
+      {!isStaff && <OnboardingChecklist items={data.onboarding} />}
     </div>
   )
 }
@@ -232,23 +252,24 @@ function QuickAction({ icon: Icon, label, to, soon }: QuickActionProps) {
   )
 }
 
-/** A new shop is menu-only on Listee until the team switches ordering on. */
+/** Both kinds of customer order are off: say so, with the way to turn them on. */
 function MenuOnlyBanner() {
   const { data: shop } = useOwnerBusiness()
-  if (!shop || shop.orderingApproved !== false) return null
+  if (!shop || !shop.ordersPaused || !shop.tableOrdersPaused) return null
   return (
-    <Card padding="md" className="flex items-start gap-3 border-sky-200 bg-sky-50">
+    <Card padding="md" className="flex flex-wrap items-center gap-3 border-sky-200 bg-sky-50">
       <span className="text-2xl" aria-hidden>
         📋
       </span>
-      <div>
-        <p className="font-semibold text-foreground">Your menu is live on Listee</p>
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="font-semibold text-foreground">Customers can only see your menu</p>
         <p className="text-small text-text-secondary">
-          Customers can see your shop, menu and prices. Online ordering will be switched on by the
-          Listee team after a quick check — you’ll get a notification. Meanwhile, add your products
-          and photos, and bill at the counter with POS.
+          To let them order, turn on table QR orders or online orders. It works at once.
         </p>
       </div>
+      <Button asChild size="sm">
+        <Link to={ROUTES.owner.settingsOrders}>Turn on orders</Link>
+      </Button>
     </Card>
   )
 }

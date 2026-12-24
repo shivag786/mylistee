@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, KeyRound, Pencil, Plus, Trash2, UserRound, Users } from 'lucide-react'
+import { Copy, Pencil, Plus, Smartphone, Trash2, UserRound, Users } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,7 @@ import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ConfirmationDialog } from '@/components/feedback/ConfirmationDialog'
+import { StaffCodeCard } from '@/features/owner/dashboard/StaffCodeCard'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { apiClient } from '@/services/apiClient'
 import { ApiError } from '@/types/api'
@@ -48,8 +49,8 @@ const fail = (err: unknown) => toast.error(err instanceof ApiError ? err.message
 
 /**
  * The shop's staff: add a waiter, cashier, manager or chef with their own PIN.
- * They sign in to the Listee Business app with the shop code, their mobile and
- * PIN, and see only what is ticked here.
+ * They sign in with their mobile and PIN — in the Listee Business app with the
+ * shop code, on the web with the code of the day — and see only what is ticked here.
  */
 export function StaffPage() {
   usePageTitle('Staff')
@@ -90,9 +91,9 @@ export function StaffPage() {
 
       {data.shopCode && (
         <Card padding="md" className="flex flex-wrap items-center gap-3">
-          <KeyRound className="size-5 text-primary" aria-hidden />
+          <Smartphone className="size-5 text-primary" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="text-caption text-text-secondary">Shop code for staff sign-in (Listee Business app → Staff sign in)</p>
+            <p className="text-caption text-text-secondary">In the app: shop code (Listee Business app → Staff sign in)</p>
             <p className="font-mono text-title font-extrabold tracking-widest text-foreground">{data.shopCode}</p>
           </div>
           <Button
@@ -106,11 +107,13 @@ export function StaffPage() {
         </Card>
       )}
 
+      <StaffCodeCard />
+
       {data.staff.length === 0 ? (
         <EmptyState
           icon={<Users className="size-7" />}
           title="No staff yet"
-          description="Add your waiter, cashier or chef. Each one gets a PIN to sign in on their own phone."
+          description="Add your waiter, cashier or chef. Each one gets a PIN to sign in on the web or on their own phone."
         />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -192,8 +195,9 @@ function StaffDialog({ data, member, onClose }: { data: StaffData; member: Staff
       return member ? apiClient.put(`business/staff/${member.id}`, body) : apiClient.post('business/staff', body)
     },
     onSuccess: () => {
-      toast.success(member ? 'Saved' : `${name.trim()} added. They sign in with shop code ${data.shopCode ?? ''}, their mobile and PIN.`)
+      toast.success(member ? 'Saved' : `${name.trim()} added. They sign in with their mobile and PIN.`)
       void qc.invalidateQueries({ queryKey: KEY })
+      void qc.invalidateQueries({ queryKey: ['owner', 'staff-day-code'] })
       onClose()
     },
     onError: fail,
@@ -208,7 +212,7 @@ function StaffDialog({ data, member, onClose }: { data: StaffData; member: Staff
       <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{member ? `Edit ${member.name}` : 'Add staff'}</DialogTitle>
-          <DialogDescription>They sign in to the Listee Business app with the shop code, this mobile and the PIN.</DialogDescription>
+          <DialogDescription>They sign in with this mobile and the PIN: on the web with today’s code, in the app with the shop code.</DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-3 sm:grid-cols-2">

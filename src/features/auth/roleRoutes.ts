@@ -9,6 +9,7 @@ import type { UserRole } from '@/types/common'
 export function landingPathForRole(role: UserRole): string {
   switch (role) {
     case 'business_owner':
+    case 'staff':
       return ROUTES.owner.root
     case 'admin':
       return ROUTES.admin.dashboard

@@ -22,8 +22,9 @@ import { IdeaArt } from './IdeaArt'
 import { IDEA_COPY, lossLine } from './dailyIdeas'
 
 /**
- * Today's way to sell more: a card on the dashboard, and the same idea as a
- * popup on the first visit of the day (the server remembers who saw it).
+ * Today's way to sell more: a card on the dashboard, and the ideas once as a
+ * popup (the server remembers who saw it, so it never opens again). The popup
+ * goes through every idea and then closes by itself.
  */
 export function DailyIdeaSection({ data }: { data: DailyIdea }) {
   const qc = useQueryClient()
@@ -31,6 +32,8 @@ export function DailyIdeaSection({ data }: { data: DailyIdea }) {
   const { data: config } = useAppConfig()
   const [index, setIndex] = useState(0)
   const [open, setOpen] = useState(data.showPopup)
+  /** Ideas looked at in the popup, this one included. */
+  const [seen, setSeen] = useState(1)
   const marked = useRef(false)
 
   const ideas = data.ideas.filter(
@@ -41,7 +44,7 @@ export function DailyIdeaSection({ data }: { data: DailyIdea }) {
   useEffect(() => {
     if (!data.showPopup || !has || marked.current) return
     marked.current = true
-    // Coming back to the dashboard today must not open it again.
+    // Coming back to the dashboard must not open it again.
     qc.setQueryData<DashboardData>(ownerKeys.dashboard, (old) =>
       old?.dailyIdea ? { ...old, dailyIdea: { ...old.dailyIdea, showPopup: false } } : old,
     )
@@ -54,6 +57,12 @@ export function DailyIdeaSection({ data }: { data: DailyIdea }) {
   const copy = IDEA_COPY[idea]
   const loss = lossLine(data)
   const next = () => setIndex((i) => (i + 1) % ideas.length)
+  const last = seen >= ideas.length
+  function nextInPopup() {
+    if (last) return setOpen(false)
+    setSeen(seen + 1)
+    next()
+  }
   const swap = {
     initial: reduce ? false : { opacity: 0, x: 16 },
     animate: { opacity: 1, x: 0 },
@@ -143,19 +152,19 @@ export function DailyIdeaSection({ data }: { data: DailyIdea }) {
               <Link to={copy.to}>{copy.cta}</Link>
             </Button>
             <div className="flex justify-between gap-3">
-              {ideas.length > 1 ? (
+              {last ? (
+                <span />
+              ) : (
                 <button
                   type="button"
-                  onClick={next}
+                  onClick={nextInPopup}
                   className="h-11 text-caption font-bold text-foreground"
                 >
-                  Show another idea
+                  Show another idea ({seen} of {ideas.length})
                 </button>
-              ) : (
-                <span />
               )}
               <DialogClose className="h-11 text-caption font-bold text-text-secondary">
-                Not today
+                {last ? 'Done, close' : 'Not now'}
               </DialogClose>
             </div>
           </div>

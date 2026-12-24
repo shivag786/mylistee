@@ -12,6 +12,14 @@ export interface AuthUser {
   status: UserStatus
   /** Whether mobile + PIN sign-in works for this account. Google-only ⇒ false. */
   hasPin?: boolean
+  /** Shop staff only: what the owner lets them do (see owner/staffAccess). */
+  staff?: {
+    id: string
+    role: string
+    permissions: string[]
+    maxDiscountPercent: number | null
+    phone: string | null
+  } | null
 }
 
 export interface AuthSession {

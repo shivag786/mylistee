@@ -65,14 +65,6 @@ export function useBusinessActions() {
       mutationFn: (id: string) => adminService.featureBusiness(id),
       onSuccess: done,
     }),
-    onlinePay: useMutation({
-      mutationFn: (id: string) => adminService.toggleOnlinePay(id),
-      onSuccess: done,
-    }),
-    ordering: useMutation({
-      mutationFn: (id: string) => adminService.toggleOrdering(id),
-      onSuccess: done,
-    }),
     welcome: useMutation({ mutationFn: (id: string) => adminService.sendWelcome(id) }),
     update: useMutation({
       mutationFn: (v: { id: string; input: BusinessUpdateInput }) =>

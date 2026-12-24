@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { LogIn, Home } from 'lucide-react'
+import { LogIn, Home, UserRound } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/icons/Logo'
 import { PinLoginForm } from '@/features/auth/components/PinLoginForm'
 import { ROUTES } from '@/constants/routes'
@@ -12,10 +13,11 @@ const DEMO_ADMIN = { mobile: '9000000001', pin: '1234' }
 const DEMO_MODE = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === 'true'
 
 /**
- * Staff sign-in — a single mobile + PIN link for **both** business owners and
+ * Owner sign-in — a single mobile + PIN link for **both** business owners and
  * platform admins. The shared `/auth/pin-login` endpoint authenticates either
  * role, and `PinLoginForm` routes each to the right panel (owner app / admin
- * panel) based on their role after signing in.
+ * panel) based on their role after signing in. A shop's staff have their own
+ * page (StaffLoginPage), linked from here.
  */
 export function OwnerLoginPage() {
   return (
@@ -55,6 +57,12 @@ export function OwnerLoginPage() {
         )}
 
         <PinLoginForm submitLabel="Sign in" submitIcon={<LogIn className="size-4" aria-hidden />} />
+
+        <Button asChild fullWidth variant="outline">
+          <Link to={ROUTES.staffLogin}>
+            <UserRound className="size-4" aria-hidden /> Staff sign in
+          </Link>
+        </Button>
 
         <p className="text-center text-caption text-text-secondary">
           New to Listee?{' '}

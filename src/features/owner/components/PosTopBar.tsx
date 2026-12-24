@@ -5,6 +5,7 @@ import { ListOrdered, Plus, ReceiptText, Search, Settings2, Utensils } from 'luc
 import { PrinterButton } from '@/features/pos/PrinterSettings'
 import { SERVICE_META } from '@/features/orders/serviceTypes'
 import type { ServiceType } from '@/features/orders/serviceTypes'
+import { useAccess } from '@/features/owner/staffAccess'
 import { ROUTES } from '@/constants/routes'
 import { cn } from '@/utils/cn'
 
@@ -23,6 +24,8 @@ export interface PosTopBarProps {
   newOrder?: 'shown' | 'hidden'
   /** On a pickup bill: in place of "New order", back to that service's open orders (with their count). */
   backToOrders?: { label: string; count: number; onClick: () => void }
+  /** Keep the tabs in sight on a phone too (boards; a bill needs the room for dishes). */
+  pinned?: boolean
 }
 
 /**
@@ -30,8 +33,9 @@ export interface PosTopBarProps {
  * the service tabs, a bill / token search, the printer, order settings and
  * "New order". Fixed under the panel's top bar on a computer.
  */
-export function PosTopBar({ modes, active, counts, onMode, onNewOrder, newOrder = 'shown', backToOrders }: PosTopBarProps) {
+export function PosTopBar({ modes, active, counts, onMode, onNewOrder, newOrder = 'shown', backToOrders, pinned }: PosTopBarProps) {
   const navigate = useNavigate()
+  const { isStaff, canOpen } = useAccess()
   const [q, setQ] = useState('')
   const tabs = [...modes].sort((a, b) => Number(b === 'dine_in') - Number(a === 'dine_in'))
 
@@ -45,13 +49,20 @@ export function PosTopBar({ modes, active, counts, onMode, onNewOrder, newOrder 
 
   const tabClass = (on: boolean) =>
     cn(
-      'relative inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-caption font-bold transition sm:flex-none sm:px-4',
-      on ? 'text-primary' : 'text-text-secondary hover:text-foreground',
+      'relative inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-caption font-bold transition sm:flex-none sm:px-4',
+      on ? 'text-primary-foreground' : 'text-text-secondary hover:text-foreground',
     )
-  const pill = (on: boolean) => (on ? <motion.span layoutId="pos-tab" className="absolute inset-0 -z-10 rounded-xl bg-surface shadow-sm" /> : null)
+  const pill = (on: boolean) => (on ? <motion.span layoutId="pos-tab" className="absolute inset-0 -z-10 rounded-xl bg-primary shadow-sm" /> : null)
 
   return (
-    <header className="flex flex-wrap items-center gap-2 lg:sticky lg:top-12 lg:z-20 lg:-mx-2 lg:-mt-2 lg:rounded-b-2xl lg:border-b lg:border-border lg:bg-background/95 lg:px-2 lg:py-2.5 lg:backdrop-blur">
+    <header
+      className={cn(
+        'flex flex-wrap items-center gap-2 lg:sticky lg:z-20 lg:-mx-2 lg:shrink-0 lg:rounded-b-2xl lg:border-b lg:border-border lg:bg-background/95 lg:px-2 lg:py-2 lg:backdrop-blur',
+        // The bill screens scroll inside themselves; the orders page scrolls as a whole.
+        active === 'orders' ? 'lg:top-12 lg:-mt-2' : 'lg:top-0',
+        pinned && 'max-lg:sticky max-lg:top-16 max-lg:z-20 max-lg:-mx-1 max-lg:bg-background/95 max-lg:px-1 max-lg:py-1.5 max-lg:backdrop-blur',
+      )}
+    >
       <h1 className="sr-only">{active === 'orders' ? 'Order history' : 'Quick order'}</h1>
       <nav aria-label="Order screens" className="isolate flex w-full gap-1 rounded-2xl bg-surface-muted p-1 sm:w-auto">
         {tabs.map((m) => {
@@ -65,7 +76,7 @@ export function PosTopBar({ modes, active, counts, onMode, onNewOrder, newOrder 
               <span className="max-sm:hidden"> new</span>
             </span>
           ) : c?.open ? (
-            <span className={cn('rounded-full px-1.5 text-[11px] font-black tabular-nums', on ? 'bg-primary text-primary-foreground' : 'bg-surface text-text-secondary')}>
+            <span className={cn('rounded-full px-1.5 text-[11px] font-black tabular-nums', on ? 'bg-primary-foreground text-primary' : 'bg-surface text-text-secondary')}>
               {c.open}
             </span>
           ) : null
@@ -94,7 +105,7 @@ export function PosTopBar({ modes, active, counts, onMode, onNewOrder, newOrder 
         </Link>
       </nav>
 
-      <div className="flex flex-1 items-center justify-end gap-2">
+      <div className="flex flex-1 items-center justify-end gap-2 max-sm:has-[>:last-child.max-sm\:hidden]:hidden">
         <form onSubmit={find} role="search" className="relative hidden w-56 md:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
           <input
@@ -105,15 +116,20 @@ export function PosTopBar({ modes, active, counts, onMode, onNewOrder, newOrder 
             className="h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-3 text-caption text-foreground outline-none transition placeholder:text-text-muted focus:border-primary"
           />
         </form>
-        <PrinterButton />
-        <Link
-          to={ROUTES.owner.settingsOrders}
-          title="Order & KOT settings"
-          aria-label="Order & KOT settings"
-          className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-surface text-text-secondary transition hover:border-primary hover:text-primary"
-        >
-          <Settings2 className="size-4" aria-hidden />
-        </Link>
+        {/* On a phone the dishes need the room: the owner has both in Settings. */}
+        <span className={cn('contents', !isStaff && 'max-sm:hidden')}>
+          <PrinterButton />
+        </span>
+        {canOpen(ROUTES.owner.settingsOrders) && (
+          <Link
+            to={ROUTES.owner.settingsOrders}
+            title="Order & KOT settings"
+            aria-label="Order & KOT settings"
+            className="grid size-10 shrink-0 place-items-center rounded-xl max-sm:hidden border border-border bg-surface text-text-secondary transition hover:border-primary hover:text-primary"
+          >
+            <Settings2 className="size-4" aria-hidden />
+          </Link>
+        )}
         {backToOrders ? (
           <button
             type="button"

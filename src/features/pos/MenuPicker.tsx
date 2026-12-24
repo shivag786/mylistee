@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Flame, Image as ImageIcon, LayoutGrid, Layers, Rows3, Search, Star, X } from 'lucide-react'
 import type { Product, ProductCategory } from '@/features/owner/productTypes'
 import type { Combo } from '@/features/owner/comboTypes'
@@ -22,7 +22,8 @@ export interface MenuPickerHandle {
 }
 
 type View = 'list' | 'tiles' | 'pictures'
-const VIEW_KEY = 'listee.pos.menuView'
+// A new key when the list became the look everyone starts with.
+const VIEW_KEY = 'listee.pos.menuLook'
 
 /** A mouse and keyboard here: on a phone, focusing the search opens the keyboard over the menu. */
 const hasKeyboard = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches
@@ -54,8 +55,8 @@ interface MenuPickerProps {
   className?: string
   /** Star a dish for the counter (shown first, under Favourites). */
   onFavourite?: (product: Product, on: boolean) => void
-  /** Hide the menu's own search (the page has its own). */
-  noSearch?: boolean
+  /** The page's own item box, in place of the menu's search. */
+  searchBar?: ReactNode
   /** No "All items" section: one section at a time. */
   noAll?: boolean
 }
@@ -69,7 +70,7 @@ interface MenuPickerProps {
  * - sizes right on the dish, one tap each.
  */
 export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function MenuPicker(
-  { products, combos = [], categories, qtyOf, onPick, onOptions, compact, autoFocus, className, onFavourite, noSearch, noAll },
+  { products, combos = [], categories, qtyOf, onPick, onOptions, compact, autoFocus, className, onFavourite, searchBar, noAll },
   ref,
 ) {
   const searchRef = useRef<HTMLInputElement>(null)
@@ -79,7 +80,7 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
   const [cursor, setCursor] = useState(0)
   const [view, setView] = useState<View>(() => {
     const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(VIEW_KEY) : null
-    return saved === 'list' || saved === 'tiles' || saved === 'pictures' ? saved : 'tiles'
+    return saved === 'list' || saved === 'tiles' || saved === 'pictures' ? saved : 'list'
   })
 
   useImperativeHandle(ref, () => ({ focusSearch: () => hasKeyboard() && searchRef.current?.focus() }), [])
@@ -302,8 +303,9 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
       </nav>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-        <div className={cn('flex items-center gap-2', noSearch && 'justify-end')}>
-          <div className={cn('relative min-w-0 flex-1', noSearch && 'hidden')}>
+        <div className="flex items-center gap-2">
+          {searchBar}
+          <div className={cn('relative min-w-0 flex-1', searchBar && 'hidden')}>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
             <input
               ref={searchRef}
@@ -365,7 +367,8 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
             // As tall as its boxes, up to the room there is: a short section must not stretch them.
             'scroll-grab min-h-0 flex-initial pr-1',
             view === 'list'
-              ? 'divide-y divide-border rounded-2xl border border-border bg-surface'
+              ? // Two dishes side by side where there is room; the lines between come from each row.
+                'grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] content-start gap-px rounded-2xl border border-border bg-surface'
               : cn(
                   'grid content-start gap-2',
                   // One height for every box (no section headers in between), never less
@@ -460,7 +463,7 @@ function MenuEntry({
   const tag = isCombo ? 'Combo' : entry.product.isBestseller ? 'Bestseller' : entry.product.isTodaysSpecial ? 'Special' : null
 
   const headerEl = header ? (
-    <p className={cn('sticky top-0 z-10 bg-background/95 px-1 pb-1 pt-2 text-small font-extrabold uppercase tracking-wide text-text-muted backdrop-blur', view === 'list' ? 'bg-surface px-3' : 'col-span-full')}>
+    <p className={cn('sticky top-0 z-10 bg-background/95 px-1 pb-1 pt-2 text-small font-extrabold uppercase tracking-wide text-text-muted backdrop-blur', 'col-span-full', view === 'list' && 'bg-surface px-3')}>
       {header}
     </p>
   ) : null
@@ -494,11 +497,11 @@ function MenuEntry({
           tabIndex={-1}
           data-cursor={active}
           onClick={() => onPick()}
-          className={cn('flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-surface-muted', active && 'bg-primary-soft ring-2 ring-inset ring-primary', qty > 0 && !active && 'bg-primary/5')}
+          className={cn('flex min-h-12 cursor-pointer items-center gap-3 px-3 py-1.5 shadow-[0_1px_0_0_var(--border)] hover:bg-surface-muted', active && 'bg-primary-soft ring-2 ring-inset ring-primary', qty > 0 && !active && 'bg-primary/5')}
         >
           {!isCombo && <FoodDot type={entry.product.foodType} />}
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-caption font-semibold text-foreground">
+            <span className="line-clamp-2 text-caption font-semibold leading-snug text-foreground">
               {name}
               {tag && <span className="ml-1.5 rounded bg-amber-100 px-1 text-[0.65rem] font-bold text-amber-800">{tag}</span>}
               {hasAddons && <span className="ml-1.5 text-[0.65rem] font-semibold text-text-muted">+ add-ons</span>}

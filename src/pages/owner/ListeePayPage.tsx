@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
+import { ListeePaySwitch } from '@/features/owner/components/ListeePaySwitch'
+import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { apiClient } from '@/services/apiClient'
 import { ApiError } from '@/types/api'
@@ -67,6 +69,7 @@ const FILTERS: { key: Status; label: string }[] = [
  */
 export function ListeePayPage() {
   usePageTitle('Listee Pay')
+  const { data: business } = useOwnerBusiness()
   const [status, setStatus] = useState<Status>('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -124,6 +127,12 @@ export function ListeePayPage() {
           Excel
         </Button>
       </header>
+
+      {business && (
+        <Card padding="none" elevation="soft" className="overflow-hidden">
+          <ListeePaySwitch business={business} />
+        </Card>
+      )}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <BoxCard label="Today" box={s.today} />

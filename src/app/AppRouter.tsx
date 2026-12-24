@@ -138,6 +138,7 @@ const CmsPageView = lazy(() => import('@/pages/legal/CmsPageView').then((m) => (
 
 const LandingPage = lazyPage(() => import('@/pages/LandingPage'), 'LandingPage')
 const OwnerSignupPage = lazyPage(() => import('@/pages/auth/OwnerSignupPage'), 'OwnerSignupPage')
+const StaffLoginPage = lazyPage(() => import('@/pages/auth/StaffLoginPage'), 'StaffLoginPage')
 const OwnerLoginPage = lazyPage(() => import('@/pages/auth/OwnerLoginPage'), 'OwnerLoginPage')
 const UiShowcasePage = lazyPage(() => import('@/pages/dev/UiShowcasePage'), 'UiShowcasePage')
 
@@ -160,12 +161,20 @@ export function AppRouter() {
       {/* The staff pages bounce staff only. A signed-in customer keeps the form,
           so they can sign in with owner credentials (or register a business)
           without having to sign out of their customer account first. */}
-      <Route element={<RedirectIfAuthenticated roles={['business_owner', 'admin']} />}>
+      <Route element={<RedirectIfAuthenticated roles={['business_owner', 'staff', 'admin']} />}>
         <Route
           path={ROUTES.ownerLogin}
           element={
             <SuspenseOutlet>
               <OwnerLoginPage />
+            </SuspenseOutlet>
+          }
+        />
+        <Route
+          path={ROUTES.staffLogin}
+          element={
+            <SuspenseOutlet>
+              <StaffLoginPage />
             </SuspenseOutlet>
           }
         />
@@ -347,8 +356,11 @@ export function AppRouter() {
       {/* Business owner app (document/phase/07) */}
       <Route element={<RequireAuth />}>
         <Route element={<RequireRole allow="business_owner" />}>
-          <Route path={ROUTES.owner.root} element={<OwnerEntry />} />
           <Route path={ROUTES.owner.register} element={<BusinessRegistrationPage />} />
+        </Route>
+        {/* Staff use the same panel; OwnerLayout opens only what the owner ticked. */}
+        <Route element={<RequireRole allow={['business_owner', 'staff']} />}>
+          <Route path={ROUTES.owner.root} element={<OwnerEntry />} />
           <Route element={<OwnerLayout />}>
             <Route path={ROUTES.owner.dashboard} element={<OwnerDashboardPage />} />
             <Route path={ROUTES.owner.orders} element={<OwnerModuleGuard module="orders"><OrdersPage /></OwnerModuleGuard>} />

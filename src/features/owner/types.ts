@@ -47,11 +47,13 @@ export interface OwnerBusiness {
   ordersPaused?: boolean
   /** Orders from a scanned table QR are off. */
   tableOrdersPaused?: boolean
-  /** Ordering on Listee is on (false = new shop, menu only until the Listee team switches it on). */
-  orderingApproved?: boolean
+  /** The shop's plan lets customers order at all. */
+  orderingInPlan?: boolean
+  /** Listee Pay: the owner's switch, and what still stops it. */
+  listeePay?: { on: boolean; blocker: ListeePayBlocker | null }
   /** Premium store mode — the shop's QR/link shows only this shop. */
   storeMode?: boolean
-  /** Customers can pay this shop online (plan + gateway + not hidden by admin). */
+  /** Customers can pay this shop online right now (Listee Pay on, nothing missing). */
   onlinePayAvailable?: boolean
   /** Custom cakes: allowed for this shop's category; owner has cake orders on. */
   customCakes?: { available: boolean; enabled: boolean }
@@ -71,6 +73,9 @@ export interface OwnerBusiness {
   qr: BusinessQr | null
   createdAt: string | null
 }
+
+/** Not in the plan, no payment gateway, or the shop's bank account is not ready. */
+export type ListeePayBlocker = 'plan' | 'gateway' | 'bank'
 
 export interface DashboardMetrics {
   todayVisitors: number

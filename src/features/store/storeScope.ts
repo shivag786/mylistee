@@ -7,6 +7,7 @@
  * Lives in sessionStorage and lapses after a few hours of no use.
  */
 import { useSyncExternalStore } from 'react'
+import { shopPreview } from './shopPreview'
 
 export interface StoreScope {
   slug: string
@@ -26,6 +27,7 @@ let cached: StoreScope | null | undefined
 
 function read(): StoreScope | null {
   if (cached !== undefined) return cached
+  if (shopPreview) return (cached = null)
   try {
     const raw = sessionStorage.getItem(KEY)
     const scope = raw ? (JSON.parse(raw) as StoreScope) : null
@@ -38,13 +40,15 @@ function read(): StoreScope | null {
 
 function write(scope: StoreScope | null) {
   cached = scope
+  listeners.forEach((l) => l())
+  // The preview shares this tab's storage with the owner's panel: leave it alone.
+  if (shopPreview) return
   try {
     if (scope) sessionStorage.setItem(KEY, JSON.stringify(scope))
     else sessionStorage.removeItem(KEY)
   } catch {
     // Private mode: the scope just lasts for this page view.
   }
-  listeners.forEach((l) => l())
 }
 
 export const storeScope = {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MoreHorizontal, Check, Ban, RotateCcw, X, BadgeCheck, Star, Pencil, CreditCard, Printer, MessageCircle } from 'lucide-react'
+import { MoreHorizontal, Check, Ban, RotateCcw, X, BadgeCheck, Star, Pencil, Printer, MessageCircle } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
@@ -45,7 +45,7 @@ export function AdminBusinessesPage() {
   const [filters, setFilters] = useState<ListFilters>({ page: 1 })
   const [editing, setEditing] = useState<AdminBusiness | null>(null)
   const { data, isLoading, isFetching } = useAdminBusinesses(filters)
-  const { setStatus, verify, feature, onlinePay, ordering, uploadImage, welcome } = useBusinessActions()
+  const { setStatus, verify, feature, uploadImage, welcome } = useBusinessActions()
 
   function handleUpload(id: string, type: 'logo' | 'cover', file: File) {
     act(uploadImage.mutateAsync({ id, type, image: file }), `${type === 'logo' ? 'Logo' : 'Banner'} updated`)
@@ -142,41 +142,28 @@ export function AdminBusinessesPage() {
           <StatusPill status={b.status} />
           {b.verified && <Badge tone="info" size="sm">Verified</Badge>}
           {b.featured && <Badge tone="premium" size="sm">Featured</Badge>}
-          {b.orderingApproved === false && <Badge tone="warning" size="sm">Menu only</Badge>}
         </div>
       ),
     },
     {
       key: 'customers',
-      label: 'Customers can',
+      label: 'Shop has',
       className: 'whitespace-nowrap',
       cell: (b) => (
-        <div className="space-y-1.5">
-          <label className="flex items-center gap-2 text-small">
-            <Switch
-              checked={b.orderingApproved !== false}
-              disabled={ordering.isPending}
-              onCheckedChange={() =>
-                act(ordering.mutateAsync(b.id), b.orderingApproved !== false ? 'Menu only — ordering off' : 'Ordering is on — owner notified')
-              }
-              aria-label={`Ordering for ${b.name}`}
-            />
-            <span className={b.orderingApproved !== false ? 'text-foreground' : 'font-semibold text-warning'}>
-              {b.orderingApproved !== false ? 'Order' : 'Menu only'}
-            </span>
-          </label>
-          <label className="flex items-center gap-2 text-small">
-            <Switch
-              checked={!b.onlinePayHidden}
-              disabled={onlinePay.isPending}
-              onCheckedChange={() =>
-                act(onlinePay.mutateAsync(b.id), b.onlinePayHidden ? 'Pay online is on' : 'Pay online hidden: counter pay only')
-              }
-              aria-label={`Pay online for ${b.name}`}
-            />
-            <span className={b.onlinePayHidden ? 'text-text-muted' : 'text-foreground'}>{b.onlinePayHidden ? 'Counter pay' : 'Pay online'}</span>
-          </label>
-        </div>
+        // Each shop decides these itself (Settings → Order & KOT); shown here to help on a call.
+        <ul className="space-y-0.5 text-small">
+          {(
+            [
+              ['Online orders', !b.ordersPaused],
+              ['Table QR orders', !b.tableOrdersPaused],
+              ['Listee Pay', !b.onlinePayHidden],
+            ] as const
+          ).map(([label, on]) => (
+            <li key={label} className={on ? 'text-foreground' : 'text-text-muted'}>
+              {label}: <b>{on ? 'on' : 'off'}</b>
+            </li>
+          ))}
+        </ul>
       ),
     },
     {
@@ -240,16 +227,6 @@ export function AdminBusinessesPage() {
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => act(feature.mutateAsync(b.id), b.featured ? 'Unfeatured' : 'Featured')}>
               <Star className="size-4" /> {b.featured ? 'Unfeature' : 'Feature'}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() =>
-                act(
-                  onlinePay.mutateAsync(b.id),
-                  b.onlinePayHidden ? 'Pay online is shown again' : 'Pay online hidden: counter pay only',
-                )
-              }
-            >
-              <CreditCard className="size-4" /> {b.onlinePayHidden ? 'Show Pay online' : 'Hide Pay online'}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -7,6 +7,7 @@ import { AddedItems } from './OrderTimer'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import type { Order, OrderStatusKey, PaymentInput, PaymentMethodKey } from '../orderTypes'
 import { isUnpaid, orderStage, pickupLane, since, timeIST } from '../orderStage'
+import { useAccess } from '@/features/owner/staffAccess'
 import { cn } from '@/utils/cn'
 
 export interface OrderPanelProps {
@@ -35,6 +36,7 @@ export interface OrderPanelProps {
  */
 export function OrderPanel({ order, onAction, busy, prepDefault, shopTimer, lateRing, onEdit, onClose }: OrderPanelProps) {
   const print = usePrintOrder()
+  const { guard } = useAccess()
   const [editing, setEditing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const lane = pickupLane(order)
@@ -156,7 +158,7 @@ export function OrderPanel({ order, onAction, busy, prepDefault, shopTimer, late
             </button>
           )}
           {order.status === 'confirmed' && (
-            <button type="button" onClick={() => setCancelling(true)} className="inline-flex items-center gap-1.5 text-destructive hover:underline">
+            <button type="button" onClick={() => guard('cancel_orders', () => setCancelling(true))} className="inline-flex items-center gap-1.5 text-destructive hover:underline">
               <X className="size-3.5" aria-hidden /> Cancel
             </button>
           )}

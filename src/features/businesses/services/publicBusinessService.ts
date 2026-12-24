@@ -4,12 +4,15 @@
  * mock data until their public endpoints land in Milestone 9.
  */
 import { apiClient } from '@/services/apiClient'
+import { shopPreview, withPreview } from '@/features/store/shopPreview'
 import type { PublicBusinessResponse, SpinResult } from '../publicTypes'
 
 export const publicBusinessService = {
   /** Public profile. Sends the token when present so the spin state is accurate. */
   async getProfile(slug: string): Promise<PublicBusinessResponse> {
-    return apiClient.get<PublicBusinessResponse>(`businesses/${slug}`)
+    // The owner's preview is not a customer's visit.
+    const query = shopPreview ? { preview: 1 } : undefined
+    return withPreview(await apiClient.get<PublicBusinessResponse>(`businesses/${slug}`, { query }))
   },
 
   /** Spin the wheel — the backend decides the winning reward. */

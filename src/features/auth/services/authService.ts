@@ -7,6 +7,7 @@
 import { apiClient, setAuthToken } from '@/services/apiClient'
 import { isProduction } from '@/config/env'
 import { ApiError } from '@/types/api'
+import { storage } from '@/utils/storage'
 import type { UserRole } from '@/types/common'
 import {
   consumeRedirectResult,
@@ -15,6 +16,9 @@ import {
   signOutFromFirebase,
 } from './firebaseAuth'
 import type { AuthSession, AuthUser, OtpTicket } from '../types'
+
+/** Set where staff sign in, so the next sign-in on that computer opens their page. */
+export const STAFF_DEVICE_KEY = 'listee.staffDevice'
 
 async function exchangeIdToken(idToken: string): Promise<AuthSession> {
   const session = await apiClient.post<AuthSession>('auth/google', { idToken }, { auth: false })
@@ -88,6 +92,15 @@ export const authService = {
       { auth: false },
     )
     setAuthToken(session.token)
+    storage.remove(STAFF_DEVICE_KEY)
+    return session
+  },
+
+  /** A shop's staff on the web: their mobile and PIN, and the owner's code of the day. */
+  async staffLogin(mobile: string, pin: string, code: string): Promise<AuthSession> {
+    const session = await apiClient.post<AuthSession>('auth/staff-web-login', { mobile, pin, code }, { auth: false })
+    setAuthToken(session.token)
+    storage.set(STAFF_DEVICE_KEY, '1')
     return session
   },
 

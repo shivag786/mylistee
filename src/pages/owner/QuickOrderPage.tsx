@@ -17,6 +17,7 @@ import {
   BellRing,
   Check,
   ChefHat,
+  Armchair,
   ChevronDown,
   Link2,
   Pencil,
@@ -28,7 +29,6 @@ import {
   Split,
   Ticket,
   Trash2,
-  User,
   XCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -74,6 +74,7 @@ import { cn } from '@/utils/cn'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { ROUTES } from '@/constants/routes'
+import { useAccess } from '@/features/owner/staffAccess'
 import { useNow } from '@/features/owner/timer'
 
 /* ------------------------------------------------------------------ types */
@@ -391,10 +392,17 @@ export function QuickOrderPage() {
   const [joinPending, setJoinPending] = useState<string[]>([])
   const [joinOpen, setJoinOpen] = useState(false)
   const favourite = usePosFavourite()
+  // Staff do here what the owner ticked for them.
+  const { can, canOpen, guard } = useAccess()
+  // Discount and kitchen note open on a tap: most bills need neither.
+  const [discountOpen, setDiscountOpen] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
 
   const isDineIn = mode === 'dine_in'
   // Dine-in with tables: the board first, then the items.
   const onBoard = isDineIn && hasTables && target === null
+  // Dine-in is on but the shop has no table yet: adding one comes first.
+  const noTables = isDineIn && !!liveTables && !hasTables && target === null
   const addingToRunning = !!target?.addTo
 
   const tableRef = useRef<HTMLInputElement>(null)
@@ -410,8 +418,8 @@ export function QuickOrderPage() {
     // On a phone, focusing a box would pop the keyboard over the menu.
     if (!wide) return
     if (onBoard) focus(tableRef)
-    else focus(itemRef)
-  }, [onBoard, mode, wide])
+    else if (!noTables) focus(itemRef)
+  }, [onBoard, noTables, mode, wide])
 
   /* ----- price from the server (coupons, shop discount, delivery) ----- */
   const seq = useRef(0)
@@ -583,6 +591,8 @@ export function QuickOrderPage() {
     setAddress('')
     setCoupon(null)
     setCouponsOpen(false)
+    setDiscountOpen(false)
+    setNoteOpen(false)
     setDiscValue('')
     setQuote(null)
     setTarget(null)
@@ -597,10 +607,12 @@ export function QuickOrderPage() {
     leaveBill()
   }
 
-  /** A tab of the POS bar: Dine-in opens the tables; Pickup & co. open their orders. */
+  /** A tab of the POS bar: Dine-in opens the tables; Pickup & co. their open orders, or a new bill when there are none. */
   function openMode(m: string) {
     pickMode(m)
-    if (m !== 'dine_in') setView('board')
+    if (m === 'dine_in') return
+    setView(countOf(m) > 0 ? 'board' : 'bill')
+    setFromBoard(false)
   }
 
   /** "Edit" on a pickup order: it opens here; what is added joins it and goes to the kitchen. */
@@ -751,12 +763,12 @@ export function QuickOrderPage() {
     if (e.key === 'F6' && modes.length > 1)
       return go(() => pickMode(modes[(modes.indexOf(mode) + 1) % modes.length]))
     if (e.key === 'F2') return go(() => (showBoard ? newOrder() : (onBoard ? tableRef : itemRef).current?.focus()))
-    if (e.key === 'F4' && !onBoard) return go(() => phoneRef.current?.focus())
+    if (e.key === 'F4' && !onBoard) return go(() => (phoneRef.current ?? saveRef.current)?.focus())
     if (e.key === 'Escape' && choosing) return go(() => setChoosing(null))
     if (onBoard || !cart.length || saving) return
     if (e.key === 'F9' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey)))
-      return go(() => void save(isDineIn || addingToRunning ? null : 'cod'))
-    if (isDineIn || addingToRunning) return
+      return go(() => void save(isDineIn || addingToRunning || !can('settle_bills') ? null : 'cod'))
+    if (isDineIn || addingToRunning || !can('settle_bills')) return
     if (e.key === 'F10') return go(() => void save('upi'))
     if (e.key === 'F8') return go(() => setPayOpen(true))
     if (e.key === 'F7') return go(() => void save(null))
@@ -848,7 +860,7 @@ export function QuickOrderPage() {
 
   /* --------------------------- back button --------------------------- */
   // Board → bill → Next → a window on top: Back undoes the last of them.
-  const billOpened = isDineIn ? hasTables && target !== null : view === 'bill' && fromBoard
+  const billOpened = isDineIn ? target !== null : view === 'bill' && fromBoard
   const reviewing = !wide && step === 'review'
   const popups: [boolean, () => void][] = [
     [!!picking, () => setPicking(null)],
@@ -882,11 +894,14 @@ export function QuickOrderPage() {
 
   /* ------------------------------ view ------------------------------ */
   return (
-    <div className="space-y-4 pb-24 lg:pb-4">
+    // On a computer the page is exactly the screen: the menu and the bill scroll
+    // inside it and the KOT button never leaves. On a phone the page scrolls.
+    <div className="space-y-3 pb-12 lg:flex lg:h-full lg:flex-col lg:gap-3 lg:space-y-0 lg:pb-0">
       {/* The POS bar: Dine-in · Pickup · Orders, search, printer, settings, New order (fixed on a computer). */}
       <PosTopBar
         modes={modes}
         active={mode}
+        pinned={showBoard || onBoard}
         counts={(m) => ({ open: countOf(m), fresh: newOf(m) })}
         onMode={openMode}
         onNewOrder={isDineIn ? undefined : newOrder}
@@ -913,7 +928,7 @@ export function QuickOrderPage() {
             more={freshDineIn.length - 1}
             busy={setStatus.isPending}
             onAccept={() => boardAction(freshDineIn[0].id, 'confirmed', undefined, undefined, undefined, serviceSettings.data?.prepMinutes)}
-            onReject={() => setCancelling(freshDineIn[0])}
+            onReject={() => guard('cancel_orders', () => setCancelling(freshDineIn[0]))}
           />
         )}
       </AnimatePresence>
@@ -940,8 +955,35 @@ export function QuickOrderPage() {
           lateRing={serviceSettings.data?.lateRing ?? true}
           onEdit={addToOrder}
         />
+      ) : noTables ? (
+        <motion.section
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex min-h-[55dvh] flex-1 flex-col items-center justify-center gap-3 px-4 text-center"
+        >
+          <span className="grid size-16 place-items-center rounded-full bg-primary-soft text-primary">
+            <Armchair className="size-8" aria-hidden />
+          </span>
+          <h2 className="text-subtitle font-bold text-foreground">No tables yet</h2>
+          <p className="max-w-xs text-body text-text-secondary">
+            {canOpen(ROUTES.owner.tables)
+              ? 'Add your tables once. Then tap a table here to make its bill.'
+              : 'Ask the owner to add the tables. You can still make a bill.'}
+          </p>
+          {canOpen(ROUTES.owner.tables) && (
+            <Button asChild size="lg" className="mt-2">
+              <Link to={`${ROUTES.owner.tables}?add=1`}>
+                <Plus className="size-5" aria-hidden /> Add table
+              </Link>
+            </Button>
+          )}
+          <Button variant="ghost" size="md" onClick={() => openBill({ tableId: null, name: null, addTo: null })}>
+            Bill without a table
+          </Button>
+        </motion.section>
       ) : onBoard ? (
         <TableBoard
+          canAddTable={canOpen(ROUTES.owner.tables)}
           tables={tables}
           areas={liveTables?.areas ?? []}
           inputRef={tableRef}
@@ -953,7 +995,7 @@ export function QuickOrderPage() {
           }}
           onCollect={(_t, b) => {
             const order = activeOrders?.find((o) => o.id === b.id)
-            if (order) setCollecting(order)
+            if (order) guard('settle_bills', () => setCollecting(order))
             else toast.info('Loading the bill… try again in a second')
           }}
           onOpenBill={(t, b) =>
@@ -965,26 +1007,26 @@ export function QuickOrderPage() {
           onAccept={(_t, b) => boardAction(b.id, 'confirmed', undefined, undefined, undefined, serviceSettings.data?.prepMinutes)}
           onReject={(_t, b) => {
             const order = activeOrders?.find((o) => o.id === b.id)
-            if (order) setCancelling(order)
+            if (order) guard('cancel_orders', () => setCancelling(order))
             else toast.info('Loading the bill… try again in a second')
           }}
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_360px] 2xl:grid-cols-[1fr_400px]">
-          {/* ------------- left: who, items, customer ------------- */}
-          <div className="min-w-0 space-y-4">
-            {isDineIn && hasTables && (
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3">
+        <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_400px]">
+          {/* ------------- left: which bill, and the menu ------------- */}
+          <div className="min-w-0 space-y-3 lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:space-y-0">
+            {isDineIn && (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={leaveBill}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body font-bold text-red-600 transition hover:bg-red-100"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-caption font-bold text-red-600 transition hover:bg-red-100"
                 >
-                  <ArrowLeft className="size-4" aria-hidden /> Back to tables
+                  <ArrowLeft className="size-4" aria-hidden /> {hasTables ? 'Back to tables' : 'Back'}
                 </button>
                 <span
                   className={cn(
-                    'rounded-xl px-3 py-1.5 text-body font-extrabold',
+                    'inline-flex h-9 items-center rounded-xl px-3 text-body font-extrabold',
                     target?.addTo
                       ? 'bg-rose-100 text-rose-700'
                       : target?.name
@@ -997,9 +1039,9 @@ export function QuickOrderPage() {
                 </span>
                 <span className="text-caption text-text-secondary">
                   {target?.addTo
-                    ? `${nothingNew ? 'Running bill' : 'Adding to the running bill'} #${target.addTo.token} (${money(runningOrder?.total ?? target.addTo.amount)})`
+                    ? `Bill #${target.addTo.token} · ${money(runningOrder?.total ?? target.addTo.amount)}`
                     : target?.name
-                      ? 'New bill on this table'
+                      ? 'New bill'
                       : 'Dine-in without a table'}
                 </span>
                 {target?.addTo && target.tableId && (
@@ -1020,7 +1062,7 @@ export function QuickOrderPage() {
                         title="Another party at this table gets its own bill"
                         className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3 text-caption font-extrabold text-primary-foreground shadow-soft transition hover:bg-primary/90"
                       >
-                        <Plus className="size-4" aria-hidden /> New bill on this table ({nextBillName})
+                        <Plus className="size-4" aria-hidden /> New bill {nextBillName}
                       </button>
                     )}
                   </span>
@@ -1055,18 +1097,18 @@ export function QuickOrderPage() {
             )}
 
             {!isDineIn && target?.addTo && (
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     leaveBill()
                     setView('board')
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-body font-bold text-red-600 transition hover:bg-red-100"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-caption font-bold text-red-600 transition hover:bg-red-100"
                 >
                   <ArrowLeft className="size-4" aria-hidden /> Back to orders
                 </button>
-                <span className="rounded-xl bg-rose-100 px-3 py-1.5 text-body font-extrabold text-rose-700">
+                <span className="inline-flex h-9 items-center rounded-xl bg-rose-100 px-3 text-body font-extrabold text-rose-700">
                   {target.name}
                 </span>
                 <span className="text-caption text-text-secondary">
@@ -1112,39 +1154,36 @@ export function QuickOrderPage() {
             )}
 
             {wide && (
-            <>
-            <ItemEntry
-              products={products}
-              combos={combos}
-              categoryOrder={categories?.map((c) => c.name) ?? []}
-              itemRef={itemRef}
-              qtyRef={qtyRef}
-              onAdd={add}
-              onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
-              onDone={() => focus(phoneRef)}
-              onBack={() => {
-                if (!cart.length && isDineIn && hasTables) leaveBill()
-              }}
-            />
-
-            {/* The whole menu in boxes: Favourites first, then each section. */}
-            <MenuPicker
-              products={products}
-              combos={combos}
-              categories={categories}
-              qtyOf={(type, id) =>
-                cart
-                  .filter((l) => l.type === type && l.id === id)
-                  .reduce((n, l) => n + l.quantity, 0)
-              }
-              onPick={add}
-              onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
-              onFavourite={favourite}
-              noSearch
-              noAll
-              className="h-[28rem] lg:h-[calc(100dvh-19rem)] lg:min-h-[24rem]"
-            />
-            </>
+              <MenuPicker
+                products={products}
+                combos={combos}
+                categories={categories}
+                qtyOf={(type, id) =>
+                  cart
+                    .filter((l) => l.type === type && l.id === id)
+                    .reduce((n, l) => n + l.quantity, 0)
+                }
+                onPick={add}
+                onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
+                onFavourite={can('menu') ? favourite : undefined}
+                searchBar={
+                  <ItemEntry
+                    products={products}
+                    combos={combos}
+                    categoryOrder={categories?.map((c) => c.name) ?? []}
+                    itemRef={itemRef}
+                    qtyRef={qtyRef}
+                    onAdd={add}
+                    onOptions={(product, quantity, variant) => setPicking({ product, quantity, variant })}
+                    onDone={() => focus(isDineIn ? saveRef : phoneRef)}
+                    onBack={() => {
+                      if (!cart.length && isDineIn) leaveBill()
+                    }}
+                  />
+                }
+                noAll
+                className="flex-1"
+              />
             )}
 
             {!wide && step === 'review' && (
@@ -1170,12 +1209,12 @@ export function QuickOrderPage() {
           </div>
 
           {/* ------------- right: total and send ------------- */}
-          {/* Desktop: fits the screen under the POS bar — the bill scrolls inside, KOT stays in sight. */}
+          {/* On a computer the bill's items scroll here; the total and KOT below never move. */}
           {(wide || step === 'review') && (
-          <aside className="space-y-3 lg:sticky lg:top-[8.5rem] lg:flex lg:h-[calc(100dvh-10rem)] lg:min-h-[30rem] lg:flex-col lg:gap-3 lg:space-y-0 lg:self-start">
+          <aside className="space-y-3 lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:space-y-0">
             <div
               ref={billBox}
-              className="scroll-grab relative hidden min-h-[6rem] space-y-2 overflow-y-auto pr-1 lg:block lg:flex-1"
+              className="scroll-grab relative hidden min-h-20 space-y-2 overflow-y-auto pr-1 lg:block lg:flex-1"
             >
               {runningOrder && <RunningBill order={runningOrder} />}
               <BillLines
@@ -1188,7 +1227,7 @@ export function QuickOrderPage() {
             </div>
             <div
               className={cn(
-                'flex flex-col rounded-2xl border border-border bg-surface shadow-soft lg:max-h-[46%] lg:shrink-0 lg:overflow-hidden',
+                'flex flex-col rounded-2xl border border-border bg-surface shadow-soft lg:max-h-[65%] lg:shrink-0 lg:overflow-hidden',
                 // Only the pinned buttons are left on a phone: no empty box behind them.
                 nothingNew && 'max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none',
                 !typing && 'max-lg:mb-[calc(var(--qo-actions,0px)-2rem)]',
@@ -1202,9 +1241,9 @@ export function QuickOrderPage() {
               style={actionsH && !typing ? ({ '--qo-actions': `${actionsH}px` } as React.CSSProperties) : undefined}
             >
               {/* Scrolls inside only on a laptop; on a phone the page itself scrolls from here. */}
-              <div className={cn('scroll-grab space-y-2 p-3 max-lg:overflow-visible! max-lg:overscroll-auto! lg:min-h-0 lg:flex-1 lg:overflow-y-auto', nothingNew && 'hidden')}>
-                {/* Coupons: closed by default, never applied on their own. */}
-                {!addingToRunning && coupons.length > 0 && (
+              <div className={cn('scroll-grab space-y-2 p-3 max-lg:overflow-visible! max-lg:overscroll-auto! lg:min-h-0 lg:flex-1 lg:overflow-y-auto', (nothingNew || (isDineIn && addingToRunning)) && 'hidden')}>
+                {/* Coupons: closed by default, never applied on their own. Dine-in: in Final bill. */}
+                {!isDineIn && !addingToRunning && coupons.length > 0 && (
                   <div className="rounded-xl border border-border">
                     <button
                       type="button"
@@ -1263,7 +1302,7 @@ export function QuickOrderPage() {
 
                 {/* Discount: pickup here; dine-in at the end, in Final bill. */}
                 {!addingToRunning &&
-                  (isDineIn ? null : (
+                  (isDineIn || !(discountOpen || discNum > 0) ? null : (
                     <div className="space-y-1.5">
                       <p className="text-caption font-bold">
                         Discount <span className="font-normal text-text-muted">(optional)</span>
@@ -1353,116 +1392,92 @@ export function QuickOrderPage() {
                 </div>
                 )}
 
-                {/* Customer: mobile (n/10) → name. Both optional. */}
-                <section className="grid grid-cols-2 gap-2 rounded-xl bg-surface-muted/60 p-2">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="qo-phone"
-                      className="flex items-center justify-between text-caption font-bold text-foreground"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Smartphone className="size-4 text-primary" aria-hidden /> Mobile
-                      </span>
+                {/* Customer: mobile (n/10) → name, both optional. Dine-in asks at the end, in Final bill. */}
+                {!isDineIn && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="relative">
+                      <Input
+                        id="qo-phone"
+                        ref={phoneRef}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={phone}
+                        placeholder="Mobile"
+                        aria-label="Customer's mobile (optional)"
+                        className={cn('h-10 pl-3 pr-12 text-body font-semibold', phone.length === 10 && !mobileOk(phone) && 'border-destructive')}
+                        aria-invalid={phone.length > 0 && !mobileOk(phone)}
+                        onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        onKeyDown={(e) => {
+                          if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && !e.ctrlKey && !e.metaKey) {
+                            e.preventDefault()
+                            nameRef.current?.focus()
+                          }
+                        }}
+                      />
                       <span
                         className={cn(
-                          'rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums',
-                          phone.length === 0
-                            ? 'bg-surface-muted text-text-muted'
-                            : mobileOk(phone)
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-amber-100 text-amber-700',
+                          'pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold tabular-nums',
+                          phone.length === 0 ? 'text-text-muted' : mobileOk(phone) ? 'text-emerald-700' : 'text-amber-700',
                         )}
                         aria-live="polite"
                       >
                         {phone.length}/10
                       </span>
-                    </label>
+                    </div>
                     <Input
-                      id="qo-phone"
-                      ref={phoneRef}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      value={phone}
-                      placeholder="Optional"
-                      className={cn(
-                        'h-9 text-body font-semibold tracking-wider',
-                        phone.length === 10 && !mobileOk(phone) && 'border-destructive',
-                      )}
-                      aria-invalid={phone.length > 0 && !mobileOk(phone)}
-                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      id="qo-name"
+                      ref={nameRef}
+                      value={name}
+                      maxLength={80}
+                      placeholder="Name"
+                      aria-label="Customer's name (optional)"
+                      className="h-10 px-3 text-body"
+                      onChange={(e) => setName(e.target.value)}
                       onKeyDown={(e) => {
-                        if (
-                          (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) &&
-                          !e.ctrlKey &&
-                          !e.metaKey
-                        ) {
+                        if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && !e.ctrlKey && !e.metaKey) {
                           e.preventDefault()
-                          nameRef.current?.focus()
+                          ;(discRef.current ?? saveRef.current)?.focus()
                         }
                       }}
                     />
                     {((phone.length === 10 && !mobileOk(phone)) || quote?.customer) && (
-                      <p
-                        className={cn(
-                          'text-small',
-                          phone.length === 10 && !mobileOk(phone)
-                            ? 'text-destructive'
-                            : 'text-emerald-700',
-                        )}
-                      >
+                      <p className={cn('col-span-2 text-small', phone.length === 10 && !mobileOk(phone) ? 'text-destructive' : 'text-emerald-700')}>
                         {phone.length === 10 && !mobileOk(phone)
                           ? 'An Indian mobile starts with 6, 7, 8 or 9.'
                           : `✓ Listee customer · ${quote?.customer?.name}`}
                       </p>
                     )}
                   </div>
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="qo-name"
-                      className="inline-flex items-center gap-1.5 text-caption font-bold text-foreground"
-                    >
-                      <User className="size-4 text-primary" aria-hidden /> Name
-                    </label>
-                    <Input
-                      id="qo-name"
-                      ref={nameRef}
-                      value={name}
-                      maxLength={80}
-                      placeholder="Optional"
-                      className="h-9 text-body"
-                      onChange={(e) => setName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (
-                          (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) &&
-                          !e.ctrlKey &&
-                          !e.metaKey
-                        ) {
-                          e.preventDefault()
-                          ;(!isDineIn && !addingToRunning ? discRef : saveRef).current?.focus()
-                        }
-                      }}
-                    />
-                  </div>
-                  {!addingToRunning && (
-                    <>
-                      {mode === 'delivery' && (
-                        <Input
-                          className="col-span-2"
-                          value={address}
-                          placeholder="Delivery address *"
-                          onChange={(e) => setAddress(e.target.value)}
-                        />
-                      )}
-                      <Input
-                        className="col-span-2 h-9"
-                        value={note}
-                        maxLength={300}
-                        placeholder="Note for the kitchen (optional)"
-                        onChange={(e) => setNote(e.target.value)}
+                )}
+                {!addingToRunning && mode === 'delivery' && (
+                  <Input className="h-10" value={address} placeholder="Delivery address *" aria-label="Delivery address" onChange={(e) => setAddress(e.target.value)} />
+                )}
+                {!addingToRunning && (noteOpen || note) && (
+                  <Input
+                    className="h-10"
+                    value={note}
+                    autoFocus={noteOpen && !note}
+                    maxLength={300}
+                    placeholder="Note for the kitchen"
+                    aria-label="Note for the kitchen"
+                    onChange={(e) => setNote(e.target.value)}
+                    onBlur={() => !note && setNoteOpen(false)}
+                  />
+                )}
+                {!addingToRunning && (
+                  <div className="flex flex-wrap gap-1.5 empty:hidden">
+                    {!isDineIn && !discountOpen && discNum <= 0 && can('discount') && (
+                      <AddOn
+                        label="Discount"
+                        onClick={() => {
+                          setDiscountOpen(true)
+                          focus(discRef)
+                        }}
                       />
-                    </>
-                  )}
-                </section>
+                    )}
+                    {!noteOpen && !note && <AddOn label="Kitchen note" onClick={() => setNoteOpen(true)} />}
+                  </div>
+                )}
               </div>
 
               {/* Always in sight: the total and the send buttons. On a phone or tablet
@@ -1494,7 +1509,7 @@ export function QuickOrderPage() {
                       <Button
                         ref={saveRef}
                         size="sm"
-                        className="h-10 w-full bg-orange-500 text-white hover:bg-orange-600"
+                        className="h-12 w-full bg-orange-500 text-body font-extrabold text-white hover:bg-orange-600"
                         disabled={!cart.length}
                         isLoading={saving}
                         onClick={() => void save(null)}
@@ -1513,7 +1528,7 @@ export function QuickOrderPage() {
                             variant="success"
                             size="sm"
                             className="h-9 font-extrabold"
-                            onClick={() => setCollecting(runningOrder)}
+                            onClick={() => guard('settle_bills', () => setCollecting(runningOrder))}
                           >
                             ₹ Collect {money(runningOrder.amountDue ?? runningOrder.total)}
                           </Button>
@@ -1527,15 +1542,17 @@ export function QuickOrderPage() {
                         >
                           Final bill
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-9 border-red-200 bg-red-50 px-2.5 text-red-600 hover:bg-red-100"
-                          onClick={() => setCancelling(runningOrder)}
-                          leftIcon={<XCircle className="size-4" />}
-                        >
-                          Cancel
-                        </Button>
+                        {can('cancel_orders') && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-9 border-red-200 bg-red-50 px-2.5 text-red-600 hover:bg-red-100"
+                            onClick={() => setCancelling(runningOrder)}
+                            leftIcon={<XCircle className="size-4" />}
+                          >
+                            Cancel
+                          </Button>
+                        )}
                       </div>
                     )}
                     {!isDineIn && nothingNew && (
@@ -1558,6 +1575,19 @@ export function QuickOrderPage() {
                       </p>
                     )}
                   </div>
+                ) : !can('settle_bills') ? (
+                  // This person takes orders; someone else takes the money.
+                  <Button
+                    ref={saveRef}
+                    size="sm"
+                    className="h-12 w-full bg-orange-500 text-body font-extrabold text-white hover:bg-orange-600"
+                    disabled={!cart.length}
+                    isLoading={saving}
+                    onClick={() => void save(null)}
+                    leftIcon={<ChefHat className="size-4" />}
+                  >
+                    Save order · pay later <Kbd>F9</Kbd>
+                  </Button>
                 ) : (
                   <div className="space-y-2">
                     <div className="grid grid-cols-2 gap-2">
@@ -1885,6 +1915,7 @@ function lookOf(t: LiveTable): Look {
 }
 
 function TableBoard({
+  canAddTable,
   tables,
   areas,
   inputRef,
@@ -1902,6 +1933,8 @@ function TableBoard({
   onOpen: (t: LiveTable) => void
   /** 🖨 the final bill of one party. */
   onBillPrint: (t: LiveTable, b: TableBill) => void
+  /** Adding tables is the owner's. */
+  canAddTable: boolean
   /** ₹ Collect: the bill is out, take the money. */
   onCollect: (t: LiveTable, b: TableBill) => void
   /** Straight into one party's bill on a shared table (T5-A). */
@@ -1995,12 +2028,14 @@ function TableBoard({
           ))}
         </div>
         {/* More tables are added in Settings (Tables & service). */}
-        <Link
-          to={`${ROUTES.owner.tables}?add=1`}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-caption font-bold text-text-secondary hover:border-primary hover:text-primary"
-        >
-          <Plus className="size-4" aria-hidden /> Add table
-        </Link>
+        {canAddTable && (
+          <Link
+            to={`${ROUTES.owner.tables}?add=1`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-caption font-bold text-text-secondary hover:border-primary hover:text-primary"
+          >
+            <Plus className="size-4" aria-hidden /> Add table
+          </Link>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 text-caption font-semibold">
@@ -3073,19 +3108,17 @@ function ItemEntry({
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-surface p-4 shadow-soft">
-      <div className="flex items-end gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
         <div className="relative min-w-0 flex-1">
-          <label htmlFor="qo-item" className="mb-1.5 block text-caption font-bold text-foreground">
-            Item name
-          </label>
           <Input
             id="qo-item"
             ref={itemRef}
             value={query}
             autoComplete="off"
-            placeholder="Type dish name or first letters…"
-            className="h-11 text-body font-semibold"
+            placeholder="Type a dish, press Enter"
+            aria-label="Item name"
+            title="↑↓ to pick, Enter for quantity, Enter to add. 2*pan adds two. Tab goes on to the bill."
+            className="h-11 px-4 text-body font-semibold"
             role="combobox"
             aria-expanded={found.length > 0 && !pending}
             aria-controls="qo-item-list"
@@ -3132,17 +3165,15 @@ function ItemEntry({
             </ul>
           )}
         </div>
-        <div className="w-24 shrink-0">
-          <label htmlFor="qo-qty" className="mb-1.5 block text-caption font-bold text-foreground">
-            Qty
-          </label>
+        <div className="w-16 shrink-0">
           <Input
             id="qo-qty"
+            aria-label="Quantity"
             ref={qtyRef}
             value={qty}
             inputMode="numeric"
             disabled={!pending}
-            className="h-11 text-center text-body-lg font-bold"
+            className="h-11 px-2 text-center text-body-lg font-bold"
             onChange={(e) => setQty(e.target.value.replace(/\D/g, '').slice(0, 2))}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && pending && !e.ctrlKey && !e.metaKey) {
@@ -3170,12 +3201,20 @@ function ItemEntry({
         >
           Add
         </Button>
-      </div>
-      <p className="mt-2 text-small text-text-muted">
-        ↑↓ pick · Enter → qty · Enter adds · <span className="font-semibold">2*pan</span> adds two ·
-        Tab → mobile → name → KOT
-      </p>
-    </section>
+    </div>
+  )
+}
+
+/** "+ Discount", "+ Kitchen note": an optional field that opens on a tap. */
+function AddOn({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex h-9 items-center gap-1 rounded-lg border border-dashed border-border px-2.5 text-small font-semibold text-text-secondary hover:border-primary hover:text-primary"
+    >
+      <Plus className="size-3.5" aria-hidden /> {label}
+    </button>
   )
 }
 
@@ -3419,7 +3458,7 @@ function BillLines({
         <ReceiptText className="mb-2 size-8 text-text-muted" aria-hidden />
         <p className="text-caption font-semibold text-text-secondary">No items yet</p>
         <p className="text-small text-text-muted">
-          Tap a dish box, or type its name and press Enter
+          Tap a dish, or type its name and press Enter
         </p>
       </div>
     )

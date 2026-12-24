@@ -30,11 +30,20 @@ describe('DailyIdeaSection', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(screen.getByText('18')).toBeTruthy()
     expect(seen).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByText('Not today'))
+    fireEvent.click(screen.getByText('Not now'))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('shows only the card later in the day', () => {
+  it('closes by itself after the last idea', () => {
+    show()
+    fireEvent.click(screen.getByText('Show another idea (1 of 2)'))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.queryByText(/Show another idea/)).toBeNull()
+    fireEvent.click(screen.getByText('Done, close'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows only the card once the popup was seen', () => {
     show({ showPopup: false })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(seen).not.toHaveBeenCalled()

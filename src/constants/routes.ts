@@ -24,6 +24,8 @@ export const ROUTES = {
   login: '/login',
   /** Business-owner login (mobile + PIN) — link shared privately with owners. */
   ownerLogin: '/business/login',
+  /** A shop's staff on the web: mobile, PIN and the owner's code of the day. */
+  staffLogin: '/business/staff-login',
   /** Admin login (mobile + PIN) — link shared privately with admins. */
   adminLogin: '/admin/login',
   /** Public business-owner sign-up (mobile + PIN). */

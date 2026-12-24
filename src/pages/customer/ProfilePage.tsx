@@ -17,6 +17,7 @@ import { DeleteAccountCard } from '@/features/auth/components/DeleteAccountCard'
 const ROLE_LABELS: Record<string, string> = {
   customer: 'Customer',
   business_owner: 'Business Owner',
+  staff: 'Shop staff',
   admin: 'Admin',
 }
 

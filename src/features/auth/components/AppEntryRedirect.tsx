@@ -26,7 +26,7 @@ import { useAuth } from '../hooks/useAuth'
 import { landingPathForRole } from '../roleRoutes'
 
 /** Roles whose home is somewhere other than `/`. */
-const STAFF_ROLES: UserRole[] = ['business_owner', 'admin']
+const STAFF_ROLES: UserRole[] = ['business_owner', 'staff', 'admin']
 
 export function AppEntryRedirect({ children }: { children: React.ReactNode }) {
   const { user, status } = useAuth()

@@ -27,6 +27,7 @@ import { MESSAGES } from '@/constants/messages'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
+import { shopPreview } from '@/features/store/shopPreview'
 import { storeScope } from '@/features/store/storeScope'
 import { TableArt } from '@/features/orders/TableArt'
 
@@ -51,6 +52,12 @@ export function BusinessProfilePage() {
 
   const business = data?.business
   const spinState = data?.spin
+
+  // The owner's preview opens at the menu: that is where on and off differ.
+  const previewReady = Boolean(shopPreview && data)
+  useEffect(() => {
+    if (previewReady) document.getElementById('shop-tabs')?.scrollIntoView()
+  }, [previewReady])
 
   // Every shop visit — from listee.org or the shop's own link — is the same:
   // the app wears this shop (header, Menu tab) until the customer moves on.
@@ -159,7 +166,7 @@ export function BusinessProfilePage() {
           <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-caption text-foreground">
             <span aria-hidden>📋</span>
             <span>
-              <b>Menu only for now.</b> See what {business.name} has and the prices — order at the shop{business.phone ? ' or call them' : ''}. Online ordering opens soon.
+              <b>Menu only.</b> See what {business.name} has and the prices, then order at the shop{business.phone ? ' or call them' : ''}.
             </span>
           </div>
         ) : !takingOrders ? (

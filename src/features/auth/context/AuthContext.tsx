@@ -48,6 +48,7 @@ interface AuthContextValue {
   isAuthenticated: boolean
   signInWithGoogle: () => Promise<AuthUser>
   pinLogin: (identifier: string, pin: string, country?: string) => Promise<AuthUser>
+  staffLogin: (mobile: string, pin: string, code: string) => Promise<AuthUser>
   /** A signed-in user, or a ticket to choose a PIN with. */
   otpVerify: (country: string, mobile: string, code: string) => Promise<AuthUser | OtpTicket>
   otpComplete: (ticket: string, name: string | null, pin: string) => Promise<AuthUser>
@@ -178,6 +179,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   )
 
+  const staffLogin = useCallback(
+    async (mobile: string, pin: string, code: string) =>
+      applySession(await authService.staffLogin(mobile, pin, code)),
+    [applySession],
+  )
+
   const otpVerify = useCallback(
     async (country: string, mobile: string, code: string) => {
       const result = await authService.otpVerify(country, mobile, code)
@@ -243,6 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: status === 'authenticated',
       signInWithGoogle,
       pinLogin,
+      staffLogin,
       otpVerify,
       otpComplete,
       updateUser,
@@ -252,7 +260,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       devLogin,
       signOut,
     }),
-    [user, status, reconnecting, signInWithGoogle, pinLogin, otpVerify, otpComplete, updateUser, registerOwner, registerCustomer, becomeOwner, devLogin, signOut],
+    [user, status, reconnecting, signInWithGoogle, pinLogin, staffLogin, otpVerify, otpComplete, updateUser, registerOwner, registerCustomer, becomeOwner, devLogin, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

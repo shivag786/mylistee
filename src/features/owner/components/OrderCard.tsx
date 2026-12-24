@@ -61,6 +61,7 @@ import {
   timeIST,
   type Stage,
 } from '../orderStage'
+import { useAccess } from '@/features/owner/staffAccess'
 import { cn } from '@/utils/cn'
 
 interface OrderCardProps {
@@ -169,6 +170,7 @@ export function MainAction({
   const { due, fullyPrepaid, dueNow, billFirst, billPrinted } = moneyState(order)
   const print = usePrintOrder()
   const kitchen = useKitchenStatus()
+  const { guard } = useAccess()
   const [paying, setPaying] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const pickup = flow === 'pickup'
@@ -220,7 +222,7 @@ export function MainAction({
           showMinutes={shopTimer}
           busy={busy}
           onAccept={(minutes) => onAction(order.id, 'confirmed', undefined, undefined, undefined, minutes)}
-          onReject={() => setCancelling(true)}
+          onReject={() => guard('cancel_orders', () => setCancelling(true))}
         />
       )}
       <TimerPanel order={order} lateRing={lateRing} compact />
@@ -235,7 +237,7 @@ export function MainAction({
           {billFirst && !billPrinted ? (
             <FinalBillButton order={order} main className="h-10 flex-1" />
           ) : (
-            <Button size="sm" variant="success" className={cn('h-10 flex-1 font-extrabold', panel && 'h-12 text-body')} leftIcon={<Wallet className="size-4" />} onClick={() => setPaying(true)} disabled={busy}>
+            <Button size="sm" variant="success" className={cn('h-10 flex-1 font-extrabold', panel && 'h-12 text-body')} leftIcon={<Wallet className="size-4" />} onClick={() => guard('settle_bills', () => setPaying(true))} disabled={busy}>
               Collect ₹{due ?? dueNow}{panel && pickupLane(order) === 'ready' ? ' & hand over' : ''}
             </Button>
           )}
@@ -380,7 +382,8 @@ function FullOrderCard({
   const print = usePrintOrder()
   const mergeable = order.status === 'confirmed' && !order.paidOnline && openBills.length > 0
   const splittable = order.status === 'confirmed' && !order.paidOnline && lineCount > 1
-  const cancellable = order.status === 'confirmed'
+  const { can, guard } = useAccess()
+  const cancellable = can('cancel_orders') && order.status === 'confirmed'
   // Lines grouped by KOT (1, 2, 3…) once more food went in; cancelled food stays, struck out.
   const kots = [...new Set(order.items.map((i) => i.kotNo ?? 1))].sort((a, b) => a - b)
   const cancelled = order.cancelledItems ?? []
@@ -587,7 +590,7 @@ function FullOrderCard({
             showMinutes={shopTimer}
             busy={busy}
             onAccept={(minutes) => onAction(order.id, 'confirmed', undefined, undefined, undefined, minutes)}
-            onReject={() => setCancelling(true)}
+            onReject={() => guard('cancel_orders', () => setCancelling(true))}
           />
         )}
         <TimerPanel order={order} lateRing={lateRing} compact={!shopTimer} />
@@ -616,7 +619,7 @@ function FullOrderCard({
               variant={billFirst && !billPrinted ? 'outline' : 'success'}
               className={cn('flex-1 font-extrabold', billFirst && !billPrinted && 'border-success/50 text-success')}
               leftIcon={<Wallet className="size-4" />}
-              onClick={() => setPaying(true)}
+              onClick={() => guard('settle_bills', () => setPaying(true))}
               disabled={busy}
             >
               Collect ₹{due ?? dueNow}

@@ -2,7 +2,7 @@
 
 export type ID = string
 
-export type UserRole = 'customer' | 'business_owner' | 'admin'
+export type UserRole = 'customer' | 'business_owner' | 'staff' | 'admin'
 
 export interface Timestamps {
   createdAt: string
