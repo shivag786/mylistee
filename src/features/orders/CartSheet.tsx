@@ -186,6 +186,10 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
     }
   }
 
+  // Table-QR and online orders are switched on and off apart by the shop.
+  const tableChoice =
+    serviceType === 'dine_in' && tableId ? { table: tableId, tableScanned: Boolean(preboundTableId) } : {}
+
   // The server prices the cart — bill discount and coupon included — exactly as
   // the order will be; the local sums only fill in until the first quote lands.
   const { data: quote } = useCartQuote(
@@ -194,6 +198,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
           business: current.businessSlug,
           items: orderLines(current),
           serviceType,
+          ...tableChoice,
           couponCode: couponCode ?? undefined,
           // The server caps these as the order will; GST is worked out after them.
           coinsToUse: useCoins && balance > 0 ? balance : undefined,
@@ -264,7 +269,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
         coinsToUse: coinsToApply,
         note: note.trim() || undefined,
         serviceType,
-        table: serviceType === 'dine_in' ? tableId ?? undefined : undefined,
+        ...tableChoice,
         serviceAddress: isDelivery ? delivery.address.trim() || undefined : undefined,
         deliveryPhone: isDelivery ? deliveryPhone : undefined,
         deliveryLat: isDelivery ? delivery.point?.lat : undefined,

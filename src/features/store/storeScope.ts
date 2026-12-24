@@ -12,6 +12,8 @@ export interface StoreScope {
   slug: string
   name: string
   logoUrl: string | null
+  /** The table whose QR brought them here, so the Menu tab still knows it. */
+  tableId?: string | null
   /** Last activity (ms) — the scope lapses STORE_TTL after it. */
   at: number
 }
@@ -47,7 +49,11 @@ function write(scope: StoreScope | null) {
 
 export const storeScope = {
   get: read,
-  enter: (scope: Omit<StoreScope, 'at'>) => write({ ...scope, at: Date.now() }),
+  enter: (scope: Omit<StoreScope, 'at'>) => {
+    const before = read()
+    const tableId = scope.tableId ?? (before?.slug === scope.slug ? before.tableId : null)
+    write({ ...scope, tableId, at: Date.now() })
+  },
   /** Keep the visit alive while the customer is using it. */
   touch: () => {
     const current = read()

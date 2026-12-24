@@ -8,6 +8,7 @@ import { ErrorState } from '@/components/feedback/ErrorState'
 import { ConfirmationDialog } from '@/components/feedback/ConfirmationDialog'
 import { Stagger, StaggerItem } from '@/components/motion/Stagger'
 import { ImageLightbox } from '@/components/media/ImageLightbox'
+import type { ServiceType } from '@/features/orders/serviceTypes'
 import { cart, useCart, type CartItem } from '@/features/orders/cartStore'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { usePublicBusiness } from '@/features/businesses/hooks/usePublicBusiness'
@@ -54,8 +55,8 @@ export function BusinessProfilePage() {
   // Every shop visit — from listee.org or the shop's own link — is the same:
   // the app wears this shop (header, Menu tab) until the customer moves on.
   useEffect(() => {
-    if (business) storeScope.enter({ slug: business.slug, name: business.name, logoUrl: business.logoUrl })
-  }, [business])
+    if (business) storeScope.enter({ slug: business.slug, name: business.name, logoUrl: business.logoUrl, tableId: tableParam })
+  }, [business, tableParam])
 
   if (isLoading) {
     return (
@@ -80,16 +81,23 @@ export function BusinessProfilePage() {
   const galleryImages = business.gallery.filter((image) => image.url)
 
   // The table bound from a scanned table QR (?table=…), if it belongs to this shop.
-  const boundTable = tableParam ? business.tables.find((t) => t.id === tableParam) ?? null : null
+  // Where only table orders are open, the Menu tab (no ?table=) keeps the scanned one.
+  const onlineOff = Boolean(business.ordersPaused)
+  const scope = storeScope.get()
+  const scannedId = tableParam ?? (onlineOff && scope?.slug === slug ? scope.tableId : null)
+  const boundTable = scannedId ? business.tables.find((t) => t.id === scannedId) ?? null : null
+  const tableOff = Boolean(business.tableOrdersPaused ?? business.ordersPaused)
+  // Online orders off: the scanned table is the only way to be served.
+  const tableOnly = boundTable !== null && onlineOff
 
   // Service config captured into the cart so the global checkout sheet is self-sufficient.
   function serviceContext() {
     return {
       service: {
-        modes: business!.service.modes,
-        defaultMode: business!.service.defaultMode,
+        modes: tableOnly ? (['dine_in'] satisfies ServiceType[]) : business!.service.modes,
+        defaultMode: tableOnly ? 'dine_in' : business!.service.defaultMode,
         deliveryFee: business!.service.deliveryFee,
-        tables: business!.tables.map((t) => ({ id: t.id, label: t.label, capacity: t.capacity })),
+        tables: (tableOnly ? [boundTable!] : business!.tables).map((t) => ({ id: t.id, label: t.label, capacity: t.capacity })),
         payment: business!.service.payment,
         layout: business!.service.layout,
         prepMinutes: business!.service.prepMinutes,
@@ -99,8 +107,13 @@ export function BusinessProfilePage() {
     }
   }
 
-  // Closed or orders paused: the menu is a catalogue only, with no add buttons.
-  const takingOrders = !business.closedUntil && !business.ordersPaused
+  // Closed, or this kind of order is off: the menu is a catalogue only, with no
+  // add buttons. "Order more" on an order already placed still works.
+  const addingMore = cart.addingTo()?.slug === slug && !(onlineOff && tableOff)
+  const takingOrders =
+    !business.closedUntil &&
+    (addingMore ||
+      (boundTable ? !tableOff && (!onlineOff || business.service.modes.includes('dine_in')) : !onlineOff))
 
   function handleAdd(item: Omit<CartItem, 'quantity'>, opts?: { quiet?: boolean; quantity?: number }) {
     const res = cart.add({ slug, name: business!.name }, item, opts?.quantity ?? 1, serviceContext())
@@ -149,11 +162,23 @@ export function BusinessProfilePage() {
               <b>Menu only for now.</b> See what {business.name} has and the prices — order at the shop{business.phone ? ' or call them' : ''}. Online ordering opens soon.
             </span>
           </div>
-        ) : business.ordersPaused ? (
+        ) : !takingOrders ? (
           <div className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning-soft px-3 py-2.5 text-caption text-foreground">
             <Clock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <span>
-              <b>We are not taking orders right now.</b> Have a look at the menu — please check back in a little while.
+              {boundTable ? (
+                <>
+                  <b>Ordering from the table QR is off right now.</b> Have a look at the menu and order with the staff.
+                </>
+              ) : onlineOff && !tableOff && business.tables.length > 0 ? (
+                <>
+                  <b>Online ordering is off.</b> At the shop? Scan the QR on your table to order.
+                </>
+              ) : (
+                <>
+                  <b>We are not taking orders right now.</b> Have a look at the menu — please check back in a little while.
+                </>
+              )}
             </span>
           </div>
         ) : null}
@@ -190,7 +215,9 @@ export function BusinessProfilePage() {
               <span className="block text-small font-semibold uppercase tracking-wide text-text-muted">You are at</span>
               <span className="block text-title font-extrabold leading-tight text-foreground">{boundTable.label}</span>
               <span className="block text-caption text-text-secondary">
-                {boundTable.capacity ? `${boundTable.capacity} seats · ` : ''}Your order will be served here. You can change it in the cart.
+                {boundTable.capacity ? `${boundTable.capacity} seats` : ''}
+                {boundTable.capacity && takingOrders ? ' · ' : ''}
+                {takingOrders ? `Your order will be served here.${tableOnly ? '' : ' You can change it in the cart.'}` : ''}
               </span>
             </span>
           </div>

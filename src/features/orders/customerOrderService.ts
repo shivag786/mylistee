@@ -14,6 +14,8 @@ export interface PlaceOrderPayload {
   serviceType?: ServiceType
   /** Table uuid for a dine-in order (optional — "order to the waiter" leaves it out). */
   table?: string
+  /** The table came from its scanned QR, not picked in the cart. */
+  tableScanned?: boolean
   /** Delivery address (required when serviceType is 'delivery'). */
   serviceAddress?: string
   /** Home delivery: the number the shop calls (required for delivery). */

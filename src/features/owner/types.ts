@@ -43,8 +43,10 @@ export interface OwnerBusiness {
   /** Owner closed the shop until this time (ISO); null = not closed. */
   closedUntil?: string | null
   closedNote?: string | null
-  /** Open, but not taking new orders right now. */
+  /** Online orders (without a table QR) are off. */
   ordersPaused?: boolean
+  /** Orders from a scanned table QR are off. */
+  tableOrdersPaused?: boolean
   /** Ordering on Listee is on (false = new shop, menu only until the Listee team switches it on). */
   orderingApproved?: boolean
   /** Premium store mode — the shop's QR/link shows only this shop. */

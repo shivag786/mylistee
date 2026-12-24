@@ -138,8 +138,10 @@ export interface PublicBusiness {
   /** Owner closed the shop until this time (ISO); null = not closed. */
   closedUntil?: string | null
   closedNote?: string | null
-  /** Open, but not taking new orders right now. */
+  /** Not taking online orders right now (someone at a table: see tableOrdersPaused). */
   ordersPaused?: boolean
+  /** Not taking orders from a scanned table QR right now. */
+  tableOrdersPaused?: boolean
   /** Premium: arriving by link/QR keeps the customer inside this shop. */
   storeMode?: boolean
   /** The shop takes table bookings from home. */

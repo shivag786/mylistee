@@ -8,6 +8,7 @@ import {
   ChefHat,
   ChevronRight,
   Clock,
+  Globe,
   Link2,
   MessageCircle,
   PauseCircle,
@@ -37,6 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import type { OwnerBusiness } from '@/features/owner/types'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
 import { ROUTES } from '@/constants/routes'
@@ -48,6 +50,8 @@ import { setOrderSound, useOrderSound } from '@/features/owner/orderSound'
 import { beep } from '@/utils/beep'
 import {
   formatClosedUntil,
+  takingOrdersText,
+  useSwitchOrders,
   useCloseShop,
   usePauseOrders,
   useReopenShop,
@@ -128,9 +132,7 @@ export function OwnerSettingsPage() {
   const closedUntil = business.closedUntil ?? null
   const shopSummary = closedUntil
     ? `Closed until ${formatClosedUntil(closedUntil)}`
-    : business.ordersPaused
-      ? 'Menu only — new orders paused'
-      : 'Open · taking orders'
+    : takingOrdersText(business)
   const modes = service.data?.modes.map((m) => SERVICE_META[m]?.label ?? m).join(', ')
 
   const boxes: Box[] = [
@@ -148,7 +150,7 @@ export function OwnerSettingsPage() {
       icon: <Store className="size-5" />,
       title: 'Shop open / closed',
       summary: shopSummary,
-      tone: closedUntil ? 'danger' : business.ordersPaused ? 'warning' : undefined,
+      tone: closedUntil ? 'danger' : business.ordersPaused && business.tableOrdersPaused ? 'warning' : undefined,
     },
     { to: ROUTES.owner.settingsAlerts, icon: <Bell className="size-5" />, title: 'Notifications', summary: `Order alerts · sound ${onOff(sound)}` },
   ]
@@ -222,9 +224,11 @@ export function OrderKotSettingsPage() {
     <div className="mx-auto max-w-2xl space-y-5">
       <SettingsHeader
         title="Order & KOT"
-        hint="Kitchen ticket, final bill print and the UPI QR — the same on every device of your shop."
+        hint="Customer orders, kitchen ticket, final bill print and the UPI QR — the same on every device of your shop."
         icon={<Settings2 className="size-5" />}
       />
+
+      {business && <CustomerOrdersSection business={business} />}
 
       {isLoading ? (
         <div className="flex min-h-[30dvh] items-center justify-center">
@@ -296,6 +300,75 @@ export function OrderKotSettingsPage() {
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * Where customers can order by themselves: from the QR on their table, and
+ * from the online menu without scanning one. Each on its own switch; with
+ * either off, that menu still shows, without the Add button.
+ */
+function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
+  const change = useSwitchOrders()
+  const service = useServiceSettings()
+  const tableOn = !business.tableOrdersPaused
+  const onlineOn = !business.ordersPaused
+  const blocked =
+    business.orderingApproved === false
+      ? 'The Listee team has not switched ordering on for your shop yet. Until then customers see only the menu.'
+      : business.closedUntil
+        ? `Your shop is closed until ${formatClosedUntil(business.closedUntil)}. These start working after that.`
+        : null
+  const noDineIn = tableOn && service.data && !service.data.modes.includes('dine_in')
+
+  function flip(next: { online?: boolean; table?: boolean }, done: string) {
+    change.mutate(next, { onSuccess: () => toast.success(done), onError: (e) => toast.error(e.message) })
+  }
+
+  return (
+    <Section title="Customer orders">
+      <Row
+        icon={<QrCode className="size-5" />}
+        title="Table QR orders"
+        hint={
+          tableOn
+            ? 'On: a customer who scans the QR on a table can add food and order.'
+            : 'Off: scanning a table QR shows only the menu, without the Add button.'
+        }
+      >
+        <Switch
+          checked={tableOn}
+          disabled={change.isPending}
+          onCheckedChange={(v) => flip({ table: v }, v ? 'Table QR orders are on' : 'Table QR orders are off')}
+          aria-label="Table QR orders"
+        />
+      </Row>
+      <Row
+        icon={<Globe className="size-5" />}
+        title="Online menu orders"
+        hint={
+          onlineOn
+            ? 'On: customers can order from your menu on Listee without scanning a table QR.'
+            : 'Off: without a table QR, your menu on Listee is only for viewing.'
+        }
+      >
+        <Switch
+          checked={onlineOn}
+          disabled={change.isPending}
+          onCheckedChange={(v) => flip({ online: v }, v ? 'Online orders are on' : 'Online orders are off')}
+          aria-label="Online menu orders"
+        />
+      </Row>
+      {blocked && <p className="bg-warning-soft px-4 py-3 text-small font-medium text-foreground">{blocked}</p>}
+      {noDineIn && (
+        <p className="bg-warning-soft px-4 py-3 text-small font-medium text-foreground">
+          Dine-in is off, so table QR orders can&apos;t come in.{' '}
+          <Link to={ROUTES.owner.tables} className="font-semibold text-primary underline">
+            Turn on Dine-in
+          </Link>
+        </p>
+      )}
+    </Section>
   )
 }
 
@@ -379,15 +452,15 @@ export function ShopAvailabilityPage() {
         <Row
           icon={<PauseCircle className="size-5" />}
           title="Show menu only (pause orders)"
-          tone={business.ordersPaused ? 'warning' : undefined}
+          tone={business.ordersPaused && business.tableOrdersPaused ? 'warning' : undefined}
           hint={
-            business.ordersPaused
+            business.ordersPaused && business.tableOrdersPaused
               ? 'Customers see your menu as a catalogue and “We are not taking orders right now”. Switch off when you are ready.'
-              : 'Too busy right now? Keep showing your menu but stop new orders for a while.'
+              : 'Too busy right now? Keep showing your menu but stop all new orders, online and table QR. To stop only one, use Order & KOT.'
           }
         >
           <Switch
-            checked={Boolean(business.ordersPaused)}
+            checked={Boolean(business.ordersPaused && business.tableOrdersPaused)}
             onCheckedChange={(v) =>
               pause.mutate(v, {
                 onSuccess: () => toast.success(v ? 'New orders paused' : 'Taking orders again'),

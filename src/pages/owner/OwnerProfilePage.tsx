@@ -112,7 +112,7 @@ function ProfileForm({ business }: { business: OwnerBusiness }) {
             <span className="block text-caption text-text-secondary">
               {business?.closedUntil
                 ? 'Shop is closed right now'
-                : business?.ordersPaused
+                : business?.ordersPaused && business.tableOrdersPaused
                   ? 'New orders are paused'
                   : 'Order notifications, close shop, pause orders'}
             </span>

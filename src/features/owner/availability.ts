@@ -8,6 +8,8 @@ export const availabilityService = {
   close: (hours: number, note?: string) => apiClient.post<OwnerBusiness>('business/close', { hours, note }),
   reopen: () => apiClient.post<OwnerBusiness>('business/reopen'),
   pauseOrders: (paused: boolean) => apiClient.put<OwnerBusiness>('business/orders-paused', { paused }),
+  /** One kind of customer order on or off, leaving the other as it is. */
+  switchOrders: (change: { online?: boolean; table?: boolean }) => apiClient.put<OwnerBusiness>('business/orders-paused', change),
 }
 
 function useBusinessMutation<A>(fn: (args: A) => Promise<OwnerBusiness>) {
@@ -22,6 +24,16 @@ export const useCloseShop = () =>
   useBusinessMutation(({ hours, note }: { hours: number; note?: string }) => availabilityService.close(hours, note))
 export const useReopenShop = () => useBusinessMutation((_: void) => availabilityService.reopen())
 export const usePauseOrders = () => useBusinessMutation((paused: boolean) => availabilityService.pauseOrders(paused))
+export const useSwitchOrders = () =>
+  useBusinessMutation((change: { online?: boolean; table?: boolean }) => availabilityService.switchOrders(change))
+
+/** Which customer orders the shop takes, in a few words. */
+export function takingOrdersText(b: Pick<OwnerBusiness, 'ordersPaused' | 'tableOrdersPaused'>): string {
+  if (b.ordersPaused && b.tableOrdersPaused) return 'Menu only · new orders paused'
+  if (b.ordersPaused) return 'Table QR orders on · online orders off'
+  if (b.tableOrdersPaused) return 'Online orders on · table QR orders off'
+  return 'Open · taking orders'
+}
 
 /** "18 Oct, 2:30 PM" — how long a closure lasts, as owners and customers read it. */
 export function formatClosedUntil(iso: string): string {
