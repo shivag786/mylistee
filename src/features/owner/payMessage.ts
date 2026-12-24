@@ -139,3 +139,8 @@ export interface FinalBillPreview {
 export function finalBillPreview(orderId: string) {
   return apiClient.get<FinalBillPreview>(`business/orders/${orderId}/final-bill`)
 }
+
+/** An old customer's name for a mobile, or null when they are new here. */
+export function finalBillCustomer(phone: string) {
+  return apiClient.post<{ name: string | null }>('business/final-bill/customer', { phone })
+}

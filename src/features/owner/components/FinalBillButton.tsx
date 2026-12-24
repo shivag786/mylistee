@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { motion } from 'framer-motion'
 import { AlertTriangle, MessageCircle, Printer, ReceiptText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
-import { errorText, finalBill, finalBillPreview, PAY_MESSAGE_KEY } from '../payMessage'
+import { errorText, finalBill, finalBillCustomer, finalBillPreview, PAY_MESSAGE_KEY } from '../payMessage'
 import { useEditOrder } from '../hooks/useOrders'
 import type { Order, OrderEditInput } from '../orderTypes'
 
@@ -62,6 +63,8 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
   )
   const [reason, setReason] = useState(order.discountReason ?? '')
   const [phone, setPhone] = useState('')
+  // Null until the owner types: an old customer's name fills in by itself.
+  const [typedName, setTypedName] = useState<string | null>(null)
   const [doPrint, setDoPrint] = useState(true)
   const [doWhatsApp, setDoWhatsApp] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -76,6 +79,15 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
   const p = preview.data
   const phoneDigits = phone.replace(/\D/g, '').slice(-10)
   const addingPhone = !order.hasMobile && phoneDigits.length === 10
+  const known = useQuery({
+    queryKey: ['owner', 'final-bill-customer', phoneDigits],
+    queryFn: () => finalBillCustomer(phoneDigits),
+    enabled: addingPhone,
+    staleTime: 60_000,
+    retry: false,
+  })
+  const oldName = addingPhone ? (known.data?.name ?? null) : null
+  const name = typedName ?? oldName ?? order.customerName ?? ''
   const noMobileOnly = p?.whatsappBlocked === 'This order has no customer mobile number.'
   // Off in Settings: no switch at all. Blocked: shown, off, with the reason as a tag.
   const waOff = !p || p.mode === 'off'
@@ -99,6 +111,7 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
       const input: OrderEditInput = {}
       if (discChanged) input.discount = { type: discType, value: discNum, reason: reason.trim() || undefined }
       if (addingPhone) input.customerPhone = phoneDigits
+      if (!order.hasMobile && name.trim() && name.trim() !== (order.customerName ?? '').trim()) input.customerName = name.trim()
       if (Object.keys(input).length) await edit.mutateAsync({ id: order.id, input })
 
       const res = await finalBill(order.id, { print: doPrint, whatsapp: !waOff && !waBlocked && doWhatsApp })
@@ -236,16 +249,33 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
                     </p>
                   )}
                   {noMobileOnly && (
-                    <Input
-                      inputMode="numeric"
-                      value={phone}
-                      onChange={(e) => {
-                        setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
-                        if (e.target.value.replace(/\D/g, '').length === 10 && !lowBalance) setDoWhatsApp(true)
-                      }}
-                      placeholder="Customer mobile, 10 digits"
-                      aria-label="Customer mobile for WhatsApp"
-                    />
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <Input
+                          inputMode="numeric"
+                          value={phone}
+                          onChange={(e) => {
+                            setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
+                            if (e.target.value.replace(/\D/g, '').length === 10 && !lowBalance) setDoWhatsApp(true)
+                          }}
+                          placeholder="Mobile, 10 digits"
+                          aria-label="Customer mobile for WhatsApp"
+                        />
+                        <Input
+                          value={name}
+                          maxLength={80}
+                          autoComplete="off"
+                          onChange={(e) => setTypedName(e.target.value)}
+                          placeholder="Name (optional)"
+                          aria-label="Customer name, optional"
+                        />
+                      </div>
+                      {oldName && (
+                        <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} role="status" className="text-small font-semibold text-success">
+                          ✓ Old customer · {oldName}
+                        </motion.p>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
