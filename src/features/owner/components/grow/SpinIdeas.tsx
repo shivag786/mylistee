@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Gift, Package, Plus, Tag } from 'lucide-react'
+import { Check, Gift, Package, Pencil, Tag } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -40,10 +40,11 @@ interface SpinIdeasProps {
   busy: boolean
   onAdd: (prize: SpinPrize) => void
   onChange: (prize: SpinPrize) => void
+  onNotNow: (prize: SpinPrize) => void
 }
 
-/** Ready prizes from the shop's own dishes and combos: add in one tap, or change first. */
-export function SpinIdeas({ ideas, hasCombos, busy, onAdd, onChange }: SpinIdeasProps) {
+/** Ready prizes from the shop's own dishes and combos: approve in one tap, edit first, or not now. */
+export function SpinIdeas({ ideas, hasCombos, busy, onAdd, onChange, onNotNow }: SpinIdeasProps) {
   return (
     <div className="space-y-3">
       <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
@@ -54,7 +55,7 @@ export function SpinIdeas({ ideas, hasCombos, busy, onAdd, onChange }: SpinIdeas
               layout
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+              exit={{ opacity: 0, scale: 0.95, pointerEvents: 'none' }}
             >
               <Card padding="sm" className="flex h-full flex-col gap-3">
                 <div className="flex items-start gap-3">
@@ -69,30 +70,53 @@ export function SpinIdeas({ ideas, hasCombos, busy, onAdd, onChange }: SpinIdeas
                     <GiveLine prize={idea} />
                   </div>
                 </div>
-                <div className="mt-auto flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-surface-muted px-2.5 py-1 text-small font-semibold text-text-secondary">
+                <div className="mt-auto space-y-3">
+                  <span className="inline-block rounded-full bg-surface-muted px-2.5 py-1 text-small font-semibold text-text-secondary">
                     Comes {HOW_OFTEN[idea.draft.often].label.toLowerCase()}
                   </span>
-                  <span className="flex gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => onChange(idea)}>
-                      Change
-                    </Button>
+                  <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2">
                     <Button
                       size="sm"
-                      leftIcon={<Plus className="size-4" />}
+                      variant="success"
+                      className="px-2"
+                      leftIcon={<Check className="size-4" />}
                       disabled={busy}
-                      aria-label={`Add ${idea.title}`}
+                      aria-label={`Approve ${idea.title}`}
                       onClick={() => onAdd(idea)}
                     >
-                      Add
+                      Approve
                     </Button>
-                  </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="px-2"
+                      leftIcon={<Pencil className="size-4" />}
+                      aria-label={`Edit ${idea.title}`}
+                      onClick={() => onChange(idea)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="whitespace-nowrap px-2"
+                      aria-label={`Not now: ${idea.title}`}
+                      onClick={() => onNotNow(idea)}
+                    >
+                      Not now
+                    </Button>
+                  </div>
                 </div>
               </Card>
             </motion.li>
           ))}
         </AnimatePresence>
       </ul>
+      {ideas.length === 0 && (
+        <p className="text-caption text-text-secondary">
+          No more ideas for this day. Make your own prize below.
+        </p>
+      )}
       {!hasCombos && (
         <p className="text-caption text-text-secondary">
           Want “something free with a combo”?{' '}

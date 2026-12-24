@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { growService, type GrowStopType } from '@/features/owner/services/growService'
+import { ownerKeys } from '@/features/owner/hooks/useOwner'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
@@ -9,6 +10,20 @@ export const growKeys = { summary: ['owner', 'grow'] as const }
 /** What is running on the Grow page, with use counts. */
 export function useGrow() {
   return useQuery({ queryKey: growKeys.summary, queryFn: growService.get })
+}
+
+/** Run the last day's spin prizes again, today. */
+export function useSpinAgain() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: growService.spinAgain,
+    onSuccess: (data) => {
+      qc.setQueryData(growKeys.summary, data)
+      void qc.invalidateQueries({ queryKey: ownerKeys.offers })
+      toast.success('Your prizes are back on the wheel for today')
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
+  })
 }
 
 /** Stop one running combo / offer / coupon / spin prize. */

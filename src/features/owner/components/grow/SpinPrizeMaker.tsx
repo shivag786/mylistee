@@ -20,6 +20,7 @@ import {
   type SpinWin,
 } from '@/features/owner/spinIdeas'
 import { SpinnerWheel } from '@/features/spinner/components/SpinnerWheel'
+import { wheelSlices } from '@/features/spinner/wheel'
 import { CustomerPreview, WithPreview } from '../CustomerPreview'
 import { GiveLine } from './SpinIdeas'
 import { rupees } from './growTime'
@@ -103,7 +104,8 @@ export function SpinPrizeMaker({
                 Spin &amp; <span className="text-stage-gold">win</span>
               </p>
               <SpinnerWheel
-                offers={[
+                label={prize?.title ?? 'your prizes'}
+                slices={wheelSlices([
                   ...(prize && !exists
                     ? [
                         {
@@ -118,7 +120,7 @@ export function SpinPrizeMaker({
                       ]
                     : []),
                   ...onWheel,
-                ]}
+                ])}
                 className="mx-auto w-full max-w-56"
               />
               <p className="rounded-2xl bg-stage-gold px-3 py-2 text-caption font-extrabold text-stage-ink">

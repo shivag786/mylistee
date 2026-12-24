@@ -5,7 +5,7 @@
  */
 import { apiClient } from '@/services/apiClient'
 import { shopPreview, withPreview } from '@/features/store/shopPreview'
-import type { PublicBusinessResponse, SpinResult } from '../publicTypes'
+import type { PublicBusinessResponse, SpinDraw, SpinResult } from '../publicTypes'
 
 export const publicBusinessService = {
   /** Public profile. Sends the token when present so the spin state is accurate. */
@@ -15,8 +15,13 @@ export const publicBusinessService = {
     return withPreview(await apiClient.get<PublicBusinessResponse>(`businesses/${slug}`, { query }))
   },
 
-  /** Spin the wheel — the backend decides the winning reward. */
-  async spin(businessSlug: string): Promise<SpinResult> {
-    return apiClient.post<SpinResult>('spinner/spin', { businessSlug })
+  /** Turn the wheel, signed in or not — the backend decides. `token` goes on with "1 more spin". */
+  async draw(businessSlug: string, token: string | null): Promise<SpinDraw> {
+    return apiClient.post<SpinDraw>('spinner/draw', { businessSlug, token })
+  },
+
+  /** Open the box the wheel stopped on. Needs a signed-in customer. */
+  async openBox(businessSlug: string, token: string): Promise<SpinResult> {
+    return apiClient.post<SpinResult>('spinner/open', { businessSlug, token })
   },
 }

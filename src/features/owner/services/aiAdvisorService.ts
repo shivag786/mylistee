@@ -121,8 +121,8 @@ export type AdvisorEdits = Partial<{
   sendTime: string | null
   sendNow: boolean
   offer: { type: 'percent' | 'flat'; value: number; minOrder?: number | null; validityDays?: number } | null
-  /** Last day it runs, YYYY-MM-DD (Grow page: today = 24 h, tomorrow = 48 h). */
-  until: string
+  /** The exact end, as an ISO time (Grow page: 2, 4 or 24 hours from now, or picked). */
+  endsAt: string
 }>
 
 export const aiAdvisorService = {

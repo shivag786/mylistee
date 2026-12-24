@@ -239,7 +239,7 @@ export function BusinessProfilePage() {
           onAdd={takingOrders ? handleAdd : undefined}
           onShowMenu={showMenu}
         />
-        <SpinSection business={business} spin={spinState} />
+        <SpinSection business={business} spin={spinState} tableId={tableParam} />
         {data.perks?.loyalty && <LoyaltyJourney loyalty={data.perks.loyalty} />}
 
         {/* Tabs */}

@@ -173,6 +173,8 @@ export interface SpinState {
   available: boolean
   requiresLogin: boolean
   alreadySpunToday: boolean | null
+  /** Coins that may be in the box; 0 or absent = none here. */
+  coins?: number
 }
 
 export interface PublicBusinessResponse {
@@ -195,9 +197,15 @@ export interface WonReward {
   business: { id: string | null; name: string | null; slug: string | null; logoUrl: string | null }
 }
 
+/** Where the wheel stopped: turn it again, or a locked box to open with `token`. */
+export interface SpinDraw {
+  result: 'again' | 'box'
+  token: string
+}
+
+/** What was in the box: a shop prize, or coins (then `reward` is null). */
 export interface SpinResult {
-  reward: WonReward
-  offer: PublicOffer
+  reward: WonReward | null
   coinsEarned: number
 }
 

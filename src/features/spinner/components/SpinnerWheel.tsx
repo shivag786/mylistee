@@ -1,8 +1,7 @@
-import { useEffect, useId, useMemo, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion'
-import type { PublicOffer } from '@/features/businesses/publicTypes'
 import { cn } from '@/utils/cn'
-import { BOX, CENTRE, wheelSlices } from '../wheel'
+import { BOX, CENTRE, type Slice } from '../wheel'
 
 const BULBS = Array.from({ length: 16 }, (_, i) => {
   const t = (i * 22.5 * Math.PI) / 180
@@ -12,8 +11,10 @@ const SPIN_SECONDS = 4.8
 const TURNS = 6
 
 interface SpinnerWheelProps {
-  offers: PublicOffer[]
-  /** Index of the prize won; when set, the wheel turns to it. */
+  slices: Slice[]
+  /** What is on it, for people who can not see it. */
+  label: string
+  /** Index of the slice won; when set, the wheel turns to it. Null between spins. */
   resultIndex?: number | null
   onRest?: () => void
   /** Each time a slice passes the pointer. */
@@ -26,10 +27,9 @@ interface SpinnerWheelProps {
  * the slices pass. Fills the width it is given. The server picks the prize;
  * this only turns to it.
  */
-export function SpinnerWheel({ offers, resultIndex = null, onRest, onTick, className }: SpinnerWheelProps) {
+export function SpinnerWheel({ slices, label, resultIndex = null, onRest, onTick, className }: SpinnerWheelProps) {
   const reduce = useReducedMotion()
   const id = useId()
-  const slices = useMemo(() => wheelSlices(offers), [offers])
   const step = 360 / Math.max(1, slices.length)
   const spinning = resultIndex !== null
 
@@ -47,13 +47,15 @@ export function SpinnerWheel({ offers, resultIndex = null, onRest, onTick, class
 
   useEffect(() => {
     if (resultIndex === null) return
-    const target = 360 * TURNS + 360 - (resultIndex * step + step / 2)
+    // On from where it stands: "1 more spin" turns the same wheel again.
+    const from = rotation.get()
+    const target = Math.ceil(from / 360) * 360 + 360 * TURNS + 360 - (resultIndex * step + step / 2)
     if (reduce) {
       rotation.set(target)
       handlers.current.onRest?.()
       return
     }
-    let edge = 0
+    let edge = Math.floor(from / step)
     const spin = animate(rotation, target, {
       duration: SPIN_SECONDS,
       ease: [0.16, 1, 0.3, 1],
@@ -69,7 +71,7 @@ export function SpinnerWheel({ offers, resultIndex = null, onRest, onTick, class
 
   return (
     // The pointer stands above the rim, so the box is a little taller than the wheel.
-    <div className={cn('relative aspect-[330/352]', className)} role="img" aria-label={`Prize wheel: ${offers.map((o) => o.title).join(', ')}`}>
+    <div className={cn('relative aspect-[330/352]', className)} role="img" aria-label={`Prize wheel: ${label}`}>
       <svg viewBox={`0 0 ${BOX} ${BOX}`} className="absolute inset-x-0 bottom-0 w-full" aria-hidden>
         <defs>
           <radialGradient id={`${id}rim`} cx="35%" cy="30%" r="80%">
@@ -86,6 +88,14 @@ export function SpinnerWheel({ offers, resultIndex = null, onRest, onTick, class
         {slices.map((s) => (
           <g key={s.key}>
             <path d={s.path} fill={s.fill} stroke="#FFF3D1" strokeWidth="2" />
+            {s.gift ? (
+              <g transform={`rotate(${s.middle} ${CENTRE} ${CENTRE}) translate(${CENTRE} 62)`}>
+                <rect x="-17" y="-6" width="34" height="24" rx="3" fill="#FFFFFF" />
+                <rect x="-20" y="-13" width="40" height="10" rx="3" fill="#FFE9B8" />
+                <rect x="-4" y="-13" width="8" height="31" fill="#E8A21C" />
+                <path d="M0-13c-4-12-18-10-14-2 2 3 9 2 14 2 5 0 12 1 14-2 4-8-10-10-14 2" fill="none" stroke="#E8A21C" strokeWidth="4" />
+              </g>
+            ) : (
             <g transform={`rotate(${s.middle} ${CENTRE} ${CENTRE})`} fill={s.ink} textAnchor="middle" fontWeight="800">
               <text x={CENTRE} y={s.bottom ? 58 : 66} fontSize={s.topSize}>
                 {s.top}
@@ -94,6 +104,7 @@ export function SpinnerWheel({ offers, resultIndex = null, onRest, onTick, class
                 {s.bottom}
               </text>
             </g>
+            )}
           </g>
         ))}
       </motion.svg>

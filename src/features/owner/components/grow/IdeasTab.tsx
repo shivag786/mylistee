@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Check, Pencil, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { SkeletonList } from '@/components/feedback/skeletons'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { toast } from '@/utils/toast'
@@ -13,12 +15,13 @@ import { MESSAGES } from '@/constants/messages'
 import { growKeys } from '@/features/owner/hooks/useGrow'
 import {
   aiAdvisorService,
+  type AdvisorEdits,
   type AdvisorState,
   type AdvisorSuggestion,
 } from '@/features/owner/services/aiAdvisorService'
 import { StarterIdeasNote } from '@/features/owner/components/StarterIdeasNote'
-import { UntilPicker } from './UntilPicker'
-import { dayFromToday, rupees, untilDate, type UntilChoice } from './growTime'
+import { RunForPicker } from './RunForPicker'
+import { endTime, rupees, withNumber, type RunFor } from './growTime'
 
 type Kind = 'combo' | 'offer'
 
@@ -292,93 +295,160 @@ function NoIdeas({
   )
 }
 
+/** What the number of an idea is, for the edit box; null when it has none. */
+function valueLabel(type: string): string | null {
+  if (type === 'combo') return 'Combo price ₹'
+  if (type === 'flat') return '₹ off'
+  return type === 'bogo' ? null : '% off'
+}
+
+/** One AI idea: Approve starts it for the chosen time, Edit changes it first, Not now puts it away. */
 function IdeaCard({ idea, queryKey }: { idea: AdvisorSuggestion; queryKey: string[] }) {
   const qc = useQueryClient()
-  const [choice, setChoice] = useState<UntilChoice>('today')
-  const [date, setDate] = useState(dayFromToday(2))
-  const tone = TONE[toneOf(idea)]
-  const price = priceLine(idea)
+  const [choice, setChoice] = useState<RunFor>('24')
+  const [custom, setCustom] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(String(idea.details.value ?? ''))
+  const number = valueLabel(idea.type)
+  const was = Number(idea.details.value)
+  // Null until the owner types in it; words they left alone follow the new price.
+  const [ownTitle, setTitle] = useState<string | null>(null)
+  const [ownMessage, setMessage] = useState<string | null>(null)
+  const title = ownTitle ?? withNumber(idea.title, was, Number(value))
+  const message = ownMessage ?? withNumber(idea.message ?? '', was, Number(value))
+  // Only what the owner changed is sent: the server does the same with the rest.
+  const edits: AdvisorEdits = {
+    ...(ownTitle !== null && { title: title.trim() }),
+    ...(ownMessage !== null && { message: message.trim() || null }),
+    ...(number && Number(value) !== was && { value: Number(value) }),
+  }
+  const changed = Object.keys(edits).length > 0
+  const ready = title.trim() !== '' && (!number || Number(value) > 0) && endTime(choice, custom) !== null
+  const tone = TONE[toneOf({ ...idea, details: { ...idea.details, ...(number && { value: Number(value) }) } })]
+  const price = priceLine({ ...idea, details: { ...idea.details, ...(number && { value: Number(value) }) } })
 
   const done = () => {
     void qc.invalidateQueries({ queryKey })
     void qc.invalidateQueries({ queryKey: growKeys.summary })
   }
   const start = useMutation({
-    mutationFn: () => aiAdvisorService.approve(idea.id, { until: untilDate(choice, date) }),
+    mutationFn: (endsAt: Date) => aiAdvisorService.approve(idea.id, { ...edits, endsAt: endsAt.toISOString() }),
     onSuccess: (s) => {
       toast.success(s.result?.summary ?? 'Started')
+      // The safety limits changed what the owner typed: say so.
+      if (changed) s.details.adjustments?.forEach((note) => toast.info(note))
       done()
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+    onError: (err) => toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
   })
   const dismiss = useMutation({
     mutationFn: () => aiAdvisorService.dismiss(idea.id),
     onSuccess: done,
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+    onError: (err) => toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
   })
 
   return (
     <Card padding="md" className={cn('flex h-full flex-col gap-2', tone.ring)}>
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-small font-bold',
-            tone.pill,
-          )}
-        >
-          <span className={cn('size-2 rounded-full', tone.dot)} aria-hidden />
-          {tone.label}
-        </span>
-        <button
-          type="button"
-          aria-label="Not now"
-          onClick={() => dismiss.mutate()}
-          disabled={dismiss.isPending}
-          className="grid size-9 place-items-center rounded-full text-text-muted hover:bg-surface-muted"
-        >
-          <X className="size-4" aria-hidden />
-        </button>
-      </div>
-      <p className="text-body font-extrabold text-foreground">{idea.title}</p>
+      <span
+        className={cn(
+          'inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-small font-bold',
+          tone.pill,
+        )}
+      >
+        <span className={cn('size-2 rounded-full', tone.dot)} aria-hidden />
+        {tone.label}
+      </span>
+      {!editing && <p className="text-body font-extrabold text-foreground">{title}</p>}
       {idea.products.length > 0 && (
         <p className="text-caption text-text-secondary">
           {idea.products.map((p) => p.name).join(' + ')}
         </p>
       )}
-      {idea.message && <p className="text-caption italic text-text-secondary">“{idea.message}”</p>}
+      {editing ? (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="space-y-3 rounded-xl bg-surface-muted p-3"
+        >
+          <div className="space-y-1">
+            <Label htmlFor={`title-${idea.id}`}>Name</Label>
+            <Input id={`title-${idea.id}`} className="h-11" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          {number && (
+            <div className="space-y-1">
+              <Label htmlFor={`value-${idea.id}`}>{number}</Label>
+              <Input id={`value-${idea.id}`} className="h-11" type="number" inputMode="decimal" min={1} value={value} onChange={(e) => setValue(e.target.value)} />
+            </div>
+          )}
+          <div className="space-y-1">
+            <Label htmlFor={`message-${idea.id}`}>Message to customers</Label>
+            <Input id={`message-${idea.id}`} className="h-11" value={message} maxLength={300} onChange={(e) => setMessage(e.target.value)} />
+          </div>
+        </motion.div>
+      ) : (
+        message && <p className="text-caption italic text-text-secondary">“{message}”</p>
+      )}
       {idea.details.expectedImpact && (
         <p className="text-small font-semibold text-success">{idea.details.expectedImpact}</p>
       )}
-      <UntilPicker
-        name={idea.title}
-        choice={choice}
-        date={date}
-        onChange={(c, d) => {
-          setChoice(c)
-          setDate(d)
-        }}
-      />
-      <div className="mt-auto flex items-center justify-between gap-3 pt-1">
-        <p className="flex items-baseline gap-2">
-          <span className="text-body-lg font-extrabold text-foreground">{price.now}</span>
-          {price.was && (
-            <span
-              className={cn(
-                'text-caption text-text-muted',
-                idea.type === 'combo' && 'line-through',
-              )}
-            >
-              {price.was}
-            </span>
-          )}
-        </p>
-        <Button
-          variant={tone.button as 'success' | 'primary' | 'danger'}
-          isLoading={start.isPending}
-          onClick={() => start.mutate()}
-        >
-          Start
-        </Button>
+      <p className="flex items-baseline gap-2">
+        <span className="text-body-lg font-extrabold text-foreground">{price.now}</span>
+        {price.was && (
+          <span
+            className={cn(
+              'text-caption text-text-muted',
+              idea.type === 'combo' && 'line-through',
+            )}
+          >
+            {price.was}
+          </span>
+        )}
+      </p>
+      <div className="mt-auto space-y-3">
+        <RunForPicker
+          name={idea.title}
+          choice={choice}
+          custom={custom}
+          onChange={(c, t) => {
+            setChoice(c)
+            setCustom(t)
+          }}
+        />
+        <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2">
+          <Button
+            variant={tone.button as 'success' | 'primary' | 'danger'}
+            className="px-2"
+            leftIcon={<Check className="size-4" />}
+            isLoading={start.isPending}
+            disabled={!ready || dismiss.isPending}
+            onClick={() => {
+              // Counted from the press, not from when the card was drawn.
+              const end = endTime(choice, custom)
+              if (end) start.mutate(end)
+            }}
+          >
+            Approve
+          </Button>
+          <Button
+            variant="outline"
+            className="px-2"
+            leftIcon={<Pencil className="size-4" />}
+            aria-expanded={editing}
+            disabled={start.isPending}
+            onClick={() => setEditing((v) => !v)}
+          >
+            {editing ? 'Done' : 'Edit'}
+          </Button>
+          <Button
+            variant="ghost"
+            className="whitespace-nowrap px-2"
+            isLoading={dismiss.isPending}
+            disabled={start.isPending}
+            onClick={() => dismiss.mutate()}
+          >
+            Not now
+          </Button>
+        </div>
       </div>
     </Card>
   )

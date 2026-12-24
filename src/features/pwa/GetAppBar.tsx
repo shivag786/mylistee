@@ -4,8 +4,8 @@ import { X } from 'lucide-react'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { useStoreScope } from '@/features/store/storeScope'
 import { useCart, cartCount } from '@/features/orders/cartStore'
+import { PLAY_STORE, isIos } from './appLinks'
 
-const PLAY_FALLBACK = 'https://play.google.com/store/apps/details?id=org.listee.app'
 const KEY = 'listee:getapp:closedAt'
 const QUIET_DAYS = 3
 
@@ -22,7 +22,6 @@ export function GooglePlayIcon({ className = 'size-7' }: { className?: string })
 }
 
 export const isAndroid = () => typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)
-const isIos = () => typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent)
 
 function closedRecently(): boolean {
   try {
@@ -52,7 +51,7 @@ export function GetAppBar() {
     return () => window.clearTimeout(t)
   }, [])
 
-  const href = config?.apps?.customerPlayStore || PLAY_FALLBACK
+  const href = config?.apps?.customerPlayStore || PLAY_STORE
   const coins = config?.welcomeCoins ?? 50
   if (store || cartItems > 0) return null
 

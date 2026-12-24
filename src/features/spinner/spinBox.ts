@@ -1,0 +1,52 @@
+import { storage } from '@/utils/storage'
+
+/**
+ * The locked box a guest won, kept on this device while they sign in (Google
+ * may leave the page). Only its key is here; what is inside is on the server.
+ */
+const key = (slug: string) => `listee.spinBox.${slug}`
+/** The server keeps an unopened box for an hour; let go of it a little sooner. */
+const KEEP_MS = 55 * 60_000
+
+export const spinBox = {
+  save(slug: string, token: string): void {
+    storage.set(key(slug), JSON.stringify({ token, at: Date.now() }))
+  },
+  get(slug: string): string | null {
+    try {
+      const box = JSON.parse(storage.get(key(slug)) ?? 'null') as { token?: unknown; at?: unknown } | null
+      return box && typeof box.token === 'string' && Date.now() - Number(box.at) < KEEP_MS ? box.token : null
+    } catch {
+      return null
+    }
+  },
+  clear(slug: string): void {
+    storage.remove(key(slug))
+  },
+}
+
+/** Where this visit began, read once before the app moves on to other pages. */
+const LANDED = typeof window === 'undefined' ? '' : window.location.pathname
+const FROM = typeof document === 'undefined' ? '' : document.referrer
+
+/**
+ * Came straight to this shop — a scanned QR opens the shop page first and from
+ * no other website — and has not been shown the wheel here today.
+ */
+export function shouldOfferSpin(slug: string, tableId: string | null, today = new Date()): boolean {
+  const scanned = Boolean(tableId) || (FROM === '' && LANDED.replace(/\/$/, '').endsWith(`/b/${slug}`))
+  return scanned && storage.get(`listee.spinShown.${slug}`) !== today.toDateString()
+}
+
+export function markSpinOffered(slug: string, today = new Date()): void {
+  storage.set(`listee.spinShown.${slug}`, today.toDateString())
+}
+
+/** "Aaj raat tak use karo" / "28 Dec tak use karo" for a prize's last moment. */
+export function tillText(expiresAt: string | null, now = new Date()): string | null {
+  if (!expiresAt) return null
+  const end = new Date(expiresAt)
+  if (Number.isNaN(end.getTime())) return null
+  if (end.toDateString() === now.toDateString()) return 'Aaj raat tak use karo'
+  return `${end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} tak use karo`
+}

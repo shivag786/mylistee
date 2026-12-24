@@ -41,6 +41,10 @@ export interface GrowSummary {
     minPrizes: number
     running: boolean
     prizes: GrowPrize[]
+    /** Prizes set for a coming day. */
+    upcoming: { id: string; title: string; startsAt: string; endsAt: string }[]
+    /** Names of the last day's prizes that are not on the wheel now. */
+    again: string[]
     spins: number
     spinsToday: number
     players: number
@@ -51,6 +55,8 @@ export type GrowStopType = 'combo' | 'promotion' | 'coupon' | 'prize'
 
 export const growService = {
   get: () => apiClient.get<GrowSummary>('business/grow'),
+  /** Put the last day's prizes back on the wheel, for today. */
+  spinAgain: () => apiClient.post<GrowSummary>('business/grow/spin-again'),
   stop: (type: GrowStopType, id: string) =>
     apiClient.post<GrowSummary>('business/grow/stop', { type, id }),
 }

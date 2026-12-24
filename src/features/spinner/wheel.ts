@@ -38,6 +38,8 @@ export interface Slice {
   path: string
   fill: string
   ink: string
+  /** A gift is drawn instead of words: the box says what it is. */
+  gift?: boolean
 }
 
 function point(angle: number): string {
@@ -53,6 +55,38 @@ function fit(text: string, r: number, step: number, max: number): number {
 
 function shorten(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+/** What each slice of the box wheel is: gifts (a locked box) and "1 more spin", mixed about as they come. */
+export const BOX_WHEEL = ['gift', 'again', 'gift', 'gift', 'again', 'gift', 'again', 'gift'] as const
+/** Gift slices and "+1 spin" slices never share a colour. */
+const BOX_COLOURS = [1, 4, 2, 3, 0, 5, 4, 6]
+
+function slicePath(i: number, step: number): string {
+  return `M${CENTRE} ${CENTRE} L${point(i * step)} A${RADIUS} ${RADIUS} 0 0 1 ${point((i + 1) * step)} Z`
+}
+
+/** The wheel customers turn on the website: it does not give the prize away. */
+export function boxSlices(): Slice[] {
+  const step = 360 / BOX_WHEEL.length
+  return BOX_WHEEL.map((kind, i) => ({
+    key: `${kind}-${i}`,
+    top: kind === 'again' ? '+1' : '',
+    bottom: kind === 'again' ? 'SPIN' : '',
+    topSize: 24,
+    bottomSize: 13,
+    middle: i * step + step / 2,
+    path: slicePath(i, step),
+    gift: kind === 'gift',
+    ...COLOURS[BOX_COLOURS[i]],
+  }))
+}
+
+/** A slice of that kind for the wheel to stop on. */
+export function sliceFor(result: 'again' | 'box', random = Math.random()): number {
+  const want = result === 'again' ? 'again' : 'gift'
+  const fits = BOX_WHEEL.flatMap((k, i) => (k === want ? [i] : []))
+  return fits[Math.floor(random * fits.length)]
 }
 
 /**
@@ -75,7 +109,7 @@ export function wheelSlices(prizes: PublicOffer[]): Slice[] {
       topSize: fit(top, 108, step, 24),
       bottomSize: fit(bottom, 88, step, 12),
       middle: i * step + step / 2,
-      path: `M${CENTRE} ${CENTRE} L${point(i * step)} A${RADIUS} ${RADIUS} 0 0 1 ${point((i + 1) * step)} Z`,
+      path: slicePath(i, step),
       ...prizeColour(i % prizes.length, prizes.length),
     }
   })
