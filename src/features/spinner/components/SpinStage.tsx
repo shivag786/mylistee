@@ -50,7 +50,20 @@ const reasonOf = (err: unknown) => (err instanceof ApiError ? err.reason : MESSA
  * spin" or on a locked treasure box. Signing in turns the key, and what was
  * won rises out of the box. What may be inside is never told before that.
  */
-export function SpinStage({ business, used, spinNow, onClose }: { business: PublicBusiness; used: boolean; spinNow: boolean; onClose: () => void }) {
+export function SpinStage({
+  business,
+  used,
+  opened,
+  spinNow,
+  onClose,
+}: {
+  business: PublicBusiness
+  used: boolean
+  /** How many people opened a box here, in words. */
+  opened: string | null
+  spinNow: boolean
+  onClose: () => void
+}) {
   const reduce = useReducedMotion()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -110,7 +123,6 @@ export function SpinStage({ business, used, spinNow, onClose }: { business: Publ
     setStep(turning.draw.result)
   }
 
-  /** The box itself, or the button under it. */
   function handleBox() {
     if (isAuthenticated) void handleOpen()
     else setAskSignIn(true)
@@ -217,15 +229,13 @@ export function SpinStage({ business, used, spinNow, onClose }: { business: Publ
         {boxed && (
           <TreasureChest
             opening={step !== 'box'}
+            paused={askSignIn}
             onPrize={() => {
               spinWin()
               setStep('won')
             }}
-            className="size-full [mask-image:linear-gradient(transparent,#000_12%,#000_90%,transparent)]"
+            className="size-full"
           />
-        )}
-        {step === 'box' && (
-          <button type="button" onClick={handleBox} disabled={busy} tabIndex={-1} aria-hidden className="absolute inset-0 cursor-pointer" />
         )}
         <AnimatePresence>
           {step === 'won' && won && (
@@ -264,6 +274,7 @@ export function SpinStage({ business, used, spinNow, onClose }: { business: Publ
               {busy ? 'Good luck…' : spent ? 'Kal phir aana' : step === 'again' ? 'DOBARA GHUMAO' : 'SPIN NOW'}
             </button>
             <p className="line-clamp-2 text-caption text-stage-muted">Inaam {business.name} ki taraf se</p>
+            {opened && <p className="text-caption font-bold text-stage-gold">{opened}</p>}
           </>
         )}
         {(step === 'box' || step === 'opening') && (

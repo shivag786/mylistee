@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { markSpinOffered, shouldOfferSpin, spinBox, tillText } from './spinBox'
+import { markSpinOffered, openedText, shouldOfferSpin, spinBox, tillText } from './spinBox'
 import { BOX_WHEEL, boxSlices, sliceFor } from './wheel'
 
 beforeEach(() => localStorage.clear())
@@ -32,6 +32,13 @@ describe('shouldOfferSpin', () => {
     expect(shouldOfferSpin('cafe', 'table-1', new Date(2026, 11, 25))).toBe(true)
     expect(shouldOfferSpin('cafe', null, new Date(2026, 11, 25))).toBe(false)
   })
+})
+
+it('tells how many opened a box, only when the server says so', () => {
+  expect(openedText({ people: 12, period: 'today' })).toBe('Aaj 12 logon ne box khola')
+  expect(openedText({ people: 7, period: 'week' })).toBe('Is hafte 7 logon ne box khola')
+  expect(openedText(null)).toBeNull()
+  expect(openedText(undefined)).toBeNull()
 })
 
 it('says till when a prize can be used', () => {

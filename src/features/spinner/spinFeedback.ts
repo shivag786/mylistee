@@ -38,6 +38,18 @@ export function spinTick(): void {
   buzz(8)
 }
 
+/** The locked box is shaken: the wood knocks and whatever is inside jingles. */
+export function spinRattle(): void {
+  if (on.sound) {
+    for (let i = 0; i < 3; i++) note(170 + Math.random() * 40, i * 0.13, 0.08, 0.3, 80)
+    for (let i = 0; i < 9; i++) {
+      const freq = 2300 + Math.random() * 2600
+      note(freq, i * 0.045 + Math.random() * 0.03, 0.09 + Math.random() * 0.08, 0.05 + Math.random() * 0.06, freq * 0.94)
+    }
+  }
+  buzz([30, 50, 30, 50, 20])
+}
+
 /** The key turns, the lock springs open. */
 export function spinUnlock(): void {
   if (on.sound) [320, 480].forEach((freq, i) => note(freq, i * 0.07, 0.06, 0.18, freq * 0.6))

@@ -175,6 +175,8 @@ export interface SpinState {
   alreadySpunToday: boolean | null
   /** Coins that may be in the box; 0 or absent = none here. */
   coins?: number
+  /** Customers who really opened a box here; null or absent while too few did. */
+  opened?: { people: number; period: 'today' | 'week' } | null
 }
 
 export interface PublicBusinessResponse {

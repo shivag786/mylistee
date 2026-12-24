@@ -1,3 +1,4 @@
+import type { SpinState } from '@/features/businesses/publicTypes'
 import { storage } from '@/utils/storage'
 
 /**
@@ -50,6 +51,11 @@ export function shouldOfferSpin(slug: string, tableId: string | null, today = ne
 
 export function markSpinOffered(slug: string, today = new Date()): void {
   storage.set(`listee.spinShown.${slug}`, today.toDateString())
+}
+
+/** "Aaj 12 logon ne box khola": the real count, or null when there is none to tell. */
+export function openedText(opened: SpinState['opened']): string | null {
+  return opened ? `${opened.period === 'today' ? 'Aaj' : 'Is hafte'} ${opened.people} logon ne box khola` : null
 }
 
 /** "Aaj raat tak use karo" / "28 Dec tak use karo" for a prize's last moment. */

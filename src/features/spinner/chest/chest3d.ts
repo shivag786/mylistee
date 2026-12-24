@@ -8,11 +8,13 @@ import * as T from 'three'
 export interface Chest {
   /** Turn the key and open; `onPrize` runs when the prize should rise out. */
   open: (onPrize: () => void) => void
+  /** Rock the locked box once, as if someone shook it. */
+  shake: () => void
   dispose: () => void
 }
 
 /** Moments worth a sound or a buzz. */
-export type ChestMoment = 'land' | 'turn' | 'unlock'
+export type ChestMoment = 'land' | 'rattle' | 'turn' | 'unlock'
 
 export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: (m: ChestMoment) => void): Chest {
   const W = 3, H = 1.3, D = 2
@@ -154,19 +156,20 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   const soft = (k: number) => k * k * (3 - 2 * k)
   const back = (k: number) => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2
   const bounce = (k: number) => { const n = 7.5625, d = 2.75; return k < 1 / d ? n * k * k : k < 2 / d ? n * (k -= 1.5 / d) * k + 0.75 : k < 2.5 / d ? n * (k -= 2.25 / d) * k + 0.9375 : n * (k -= 2.625 / d) * k + 0.984375 }
-  const TURN = 1.25, POP = 1.75, LIFT = 2.25, PRIZE = 2.95, END = 6.4
+  const TURN = 1.25, POP = 1.75, LIFT = 2.25, PRIZE = 2.95, END = 6.4, SHAKE = 0.75, FIRST_RATTLE = 1.4
 
-  /** The whole picture: s seconds since the box appeared, t since it began to open (or -1). */
-  function pose(s: number, t: number) {
-    all.position.y = mix(6, 0, bounce(seg(s, 0, 0.9)))
+  /** The whole picture: s seconds since the box appeared, t since it began to open (or -1), h since it was last shaken. */
+  function pose(s: number, t: number, h = SHAKE) {
+    const shook = t < 0 && h < SHAKE ? Math.sin(h * 40) * (1 - h / SHAKE) ** 1.5 : 0
+    all.position.set(shook * 0.13, mix(6, 0, bounce(seg(s, 0, 0.9))) + Math.abs(shook) * 0.12, 0)
     const rattle = t < 0 ? Math.max(0, Math.sin(((s - 1.2) % 2.6) * 24)) * (((s - 1.2) % 2.6) < 0.5 && s > 1.4 ? 1 : 0) : 0
     const heave = t > LIFT - 0.45 && t < LIFT ? Math.sin(t * 62) * 0.02 : 0
-    chest.rotation.set(0, mix(-0.5, -0.12, soft(seg(t, POP, LIFT + 0.7))) + (t < 0 ? Math.sin(s * 0.9) * 0.1 : 0), rattle * 0.018 + heave)
+    chest.rotation.set(0, mix(-0.5, -0.12, soft(seg(t, POP, LIFT + 0.7))) + (t < 0 ? Math.sin(s * 0.9) * 0.1 : 0), rattle * 0.018 + heave + shook * 0.075)
     const squash = Math.sin(seg(s, 0.32, 0.55) * Math.PI) * 0.05; chest.scale.set(1 + squash, 1 - squash, 1 + squash)
     // The key comes in, goes in, turns.
     key.visible = t >= 0 && t < LIFT + 0.5
     const come = soft(seg(t, 0, 0.8)), push = soft(seg(t, 0.85, 1.15)), turn = back(seg(t, TURN, TURN + 0.4)), drop = Math.max(0, t - POP - 0.2)
-    lock.position.set(drop * 0.5, LY - 4.6 * drop * drop, LZ + drop * 1.5); lock.rotation.set(drop * 2.2, 0, rattle * 0.16 - drop * 1.6)
+    lock.position.set(drop * 0.5, LY - 4.6 * drop * drop, LZ + drop * 1.5); lock.rotation.set(drop * 2.2, 0, rattle * 0.16 + shook * 0.55 - drop * 1.6)
     shackle.position.y = 0.26 + 0.14 * back(seg(t, POP - 0.12, POP + 0.12)); shackle.rotation.y = 0.9 * soft(seg(t, POP, POP + 0.25))
     lock.visible = lock.position.y > -3
     key.position.set(mix(2.3, 0, come) + lock.position.x, mix(LY + 2.1, LY, come) + (lock.position.y - LY), LZ + mix(1.5, mix(0.5, -0.02, push), come) + drop * 1.5)
@@ -199,17 +202,21 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   }
 
   const born = performance.now()
-  let raf = 0, opened = 0, done: (() => void) | null = null
+  let raf = 0, opened = 0, shaken = -Infinity, done: (() => void) | null = null
   const cues: [ChestMoment, () => number][] = [
     ['land', () => (performance.now() - born) / 1000 - 0.33],
+    ['rattle', () => (performance.now() - born) / 1000 - FIRST_RATTLE],
     ['turn', () => (opened ? (performance.now() - opened) / 1000 - TURN : -1)],
     ['unlock', () => (opened ? (performance.now() - opened) / 1000 - POP : -1)],
   ]
   function frame(now: number) {
     // The first frame's clock can be a moment behind.
-    pose(Math.max(0, now - born) / 1000, opened ? Math.max(0, now - opened) / 1000 : -1)
+    pose(Math.max(0, now - born) / 1000, opened ? Math.max(0, now - opened) / 1000 : -1, Math.max(0, now - shaken) / 1000)
     renderer.render(scene, cam)
-    if (cues.length && cues[0][1]() >= 0) onMoment?.(cues.shift()![0])
+    if (cues.length && cues[0][1]() >= 0) {
+      const cue = cues.shift()![0]
+      if (cue !== 'rattle' || !opened) onMoment?.(cue)
+    }
     if (done && now - opened >= PRIZE * 1000) {
       const prize = done
       done = null
@@ -234,6 +241,9 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
       }
       done = onPrize
       opened = performance.now()
+    },
+    shake() {
+      shaken = performance.now()
     },
     dispose() {
       cancelAnimationFrame(raf)

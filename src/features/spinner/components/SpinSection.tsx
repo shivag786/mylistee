@@ -6,7 +6,7 @@ import { useAuth } from '@/features/auth/hooks/useAuth'
 import type { PublicBusiness, SpinState } from '@/features/businesses/publicTypes'
 import { shopPreview } from '@/features/store/shopPreview'
 import { cn } from '@/utils/cn'
-import { markSpinOffered, shouldOfferSpin, spinBox } from '../spinBox'
+import { markSpinOffered, openedText, shouldOfferSpin, spinBox } from '../spinBox'
 import { boxSlices } from '../wheel'
 import { SpinnerWheel } from './SpinnerWheel'
 import { GOLD_BUTTON, Glow, SpinStage } from './SpinStage'
@@ -34,6 +34,7 @@ export function SpinSection({ business, spin, tableId }: { business: PublicBusin
   if (!spin.available) return null
 
   const keptTill = used ? null : spinBox.keptTill(business.slug)
+  const opened = openedText(spin.opened)
   const play = () => {
     setTapped(true)
     setOpen(true)
@@ -74,6 +75,7 @@ export function SpinSection({ business, spin, tableId }: { business: PublicBusin
         <div className="min-w-0">
           <h2 className="text-body-lg font-extrabold leading-tight sm:text-title">{title}</h2>
           <p className="text-small text-stage-muted sm:text-caption">{line}</p>
+          {opened && <p className="text-small font-bold text-stage-gold sm:text-caption">{opened}</p>}
         </div>
         <button
           type="button"
@@ -85,7 +87,7 @@ export function SpinSection({ business, spin, tableId }: { business: PublicBusin
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        {open && <SpinStage business={business} used={used} spinNow={tapped} onClose={() => setOpen(false)} />}
+        {open && <SpinStage business={business} used={used} opened={opened} spinNow={tapped} onClose={() => setOpen(false)} />}
       </Dialog>
     </motion.section>
   )
