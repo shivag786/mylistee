@@ -69,6 +69,24 @@ export function CartSuggestions({ current, lines, addingTo }: Props) {
     )
   }
 
+  return <SuggestionsBox options={options} dishes={dishes} onOption={applyOption} onDish={addDish} />
+}
+
+export type OptionSuggestion = Extract<Suggestion, { kind: 'addon' | 'upgrade' }>
+export type DishSuggestion = Extract<Suggestion, { kind: 'item' }>
+
+/** How the suggestions look: in the cart, and in the preview in the shop's settings. */
+export function SuggestionsBox({
+  options,
+  dishes,
+  onOption,
+  onDish,
+}: {
+  options: OptionSuggestion[]
+  dishes: DishSuggestion[]
+  onOption: (s: OptionSuggestion) => void
+  onDish: (s: DishSuggestion) => void
+}) {
   return (
     <div className="min-w-0 space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50/70 p-3 dark:border-amber-700 dark:bg-amber-950/30">
       <p className="flex items-center gap-1.5 text-caption font-bold text-foreground">
@@ -81,7 +99,7 @@ export function CartSuggestions({ current, lines, addingTo }: Props) {
             <button
               key={`${s.kind}-${s.for.id}-${s.kind === 'addon' ? s.addon.id : s.variant.id}`}
               type="button"
-              onClick={() => applyOption(s)}
+              onClick={() => onOption(s)}
               className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-white px-3 py-1.5 text-caption font-semibold text-foreground hover:bg-amber-100 dark:bg-surface"
             >
               {s.kind === 'upgrade' ? (
@@ -117,7 +135,7 @@ export function CartSuggestions({ current, lines, addingTo }: Props) {
               </p>
               <span className="mb-1.5 grid h-16 place-items-center overflow-hidden rounded-lg bg-surface-muted">
                 {s.product.imageUrl ? (
-                  <img src={s.product.imageUrl} alt="" className="size-full object-cover" />
+                  <img src={s.product.imageUrl} alt="" loading="lazy" className="size-full object-cover" />
                 ) : (
                   <Utensils className="size-4 text-text-muted" aria-hidden />
                 )}
@@ -128,7 +146,7 @@ export function CartSuggestions({ current, lines, addingTo }: Props) {
                 <span className="text-caption font-bold">₹{s.product.price}</span>
                 <button
                   type="button"
-                  onClick={() => addDish(s)}
+                  onClick={() => onDish(s)}
                   aria-label={`Add ${s.product.name}`}
                   className="inline-flex items-center gap-0.5 rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground"
                 >

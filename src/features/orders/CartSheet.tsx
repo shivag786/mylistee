@@ -1,10 +1,18 @@
-import { TableArt } from './TableArt'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Minus, Plus, Trash2, Coins, Utensils, Smartphone, Banknote, CheckCircle2, Info, Store, Bike, Clock, Timer, PlusCircle } from 'lucide-react'
-import { SERVICE_META, type ServiceType } from './serviceTypes'
+import { AnimatePresence } from 'framer-motion'
+import { Minus, Plus, Trash2, Coins, Utensils, Info, Clock, PlusCircle } from 'lucide-react'
+import type { ServiceType } from './serviceTypes'
+import {
+  CounterShopNote,
+  FulfilmentPicker,
+  PaymentPicker,
+  PickupWhenPicker,
+  ReadyInNote,
+  ShopModePicker,
+  YourTableCard,
+} from './CheckoutChoices'
 import { DeliveryDetails } from './delivery/DeliveryDetails'
 import {
   isValidPhone,
@@ -45,16 +53,6 @@ import { CartSuggestions } from './CartSuggestions'
 
 /** ₹ value of one coin — mirrors backend config('loyalty.coin_value') default. */
 const COIN_VALUE = 1
-
-const PAYMENT_OPTIONS = [
-  { key: 'online', icon: Smartphone },
-  { key: 'cod', icon: Banknote },
-] as const satisfies ReadonlyArray<{ key: PaymentChoice; icon: typeof Smartphone }>
-
-/** "Cash on delivery" only reads right for delivery; otherwise it is paid at the counter. */
-function codLabel(serviceType: ServiceType): string {
-  return serviceType === 'delivery' ? 'Cash on delivery' : 'Pay at counter'
-}
 
 /** Today's date in India, "2026-12-15". */
 function istToday(): string {
@@ -434,128 +432,22 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                     </div>
                   )}
 
-                  {!addTo && isCounterShop && (
-                    <p className="flex items-center gap-2 rounded-xl bg-info-soft px-3 py-2 text-caption font-semibold text-info">
-                      <Store className="size-4 shrink-0" aria-hidden /> Pickup only · you’ll get a token number
-                    </p>
-                  )}
+                  {!addTo && isCounterShop && <CounterShopNote />}
 
                   {/* Order at shop vs home delivery — only when the shop delivers. */}
                   {!addTo && offersDelivery && (
-                    <div className="space-y-2">
-                      <p className="text-caption font-bold text-foreground">How would you like your order?</p>
-                      <div role="radiogroup" className="relative grid grid-cols-2 gap-1 rounded-2xl bg-surface-muted p-1">
-                        {([
-                          { key: 'shop', label: 'Order at shop', hint: 'Pick up or eat here', icon: Store },
-                          {
-                            key: 'delivery',
-                            label: 'Home delivery',
-                            hint: deliveryFee > 0 ? `₹${deliveryFee} delivery` : 'Free delivery',
-                            icon: Bike,
-                          },
-                        ] as const).map((opt) => {
-                          const active = opt.key === 'delivery' ? isDelivery : !isDelivery
-                          const Icon = opt.icon
-                          return (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              onClick={() => chooseFulfilment(opt.key)}
-                              className="relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left"
-                            >
-                              {active && (
-                                <motion.span
-                                  layoutId="fulfilment-pill"
-                                  className="absolute inset-0 rounded-xl bg-surface shadow-soft ring-1 ring-primary/40"
-                                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                                />
-                              )}
-                              <span
-                                className={cn(
-                                  'relative grid size-9 shrink-0 place-items-center rounded-lg transition-colors',
-                                  active ? 'bg-primary text-primary-foreground' : 'bg-surface text-text-muted',
-                                )}
-                              >
-                                <Icon className="size-4" aria-hidden />
-                              </span>
-                              <span className="relative min-w-0">
-                                <span className="block text-caption font-bold text-foreground">{opt.label}</span>
-                                <span
-                                  className={cn(
-                                    'block truncate text-small',
-                                    opt.key === 'delivery' && deliveryFee === 0 ? 'font-semibold text-success' : 'text-text-muted',
-                                  )}
-                                >
-                                  {opt.hint}
-                                </span>
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
+                    <FulfilmentPicker delivery={isDelivery} deliveryFee={deliveryFee} onChoose={chooseFulfilment} />
                   )}
 
                   {/* At the shop: pickup / dine-in / takeaway, when the shop offers more than one. */}
                   {!addTo && showShopModes && (
-                    <div className="space-y-2">
-                      {!offersDelivery && <p className="text-caption font-medium text-foreground">How would you like it?</p>}
-                      <div className="grid grid-cols-2 gap-2">
-                        {shopModes.map((mode) => {
-                          const meta = SERVICE_META[mode]
-                          const Icon = meta.icon
-                          const active = serviceType === mode
-                          return (
-                            <button
-                              key={mode}
-                              type="button"
-                              onClick={() => setServiceType(mode)}
-                              className={cn(
-                                'flex items-center gap-2 rounded-xl border p-3 text-left transition-colors',
-                                active
-                                  ? 'border-primary bg-primary-soft text-foreground'
-                                  : 'border-border bg-surface text-text-secondary hover:bg-surface-muted',
-                              )}
-                              aria-pressed={active}
-                            >
-                              <Icon className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-text-muted')} aria-hidden />
-                              <span className="min-w-0">
-                                <span className="block text-caption font-medium text-foreground">{meta.label}</span>
-                                <span className="block truncate text-small text-text-muted">{meta.hint}</span>
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
+                    <ShopModePicker modes={shopModes} value={serviceType} onChange={setServiceType} titled={!offersDelivery} />
                   )}
 
                   {/* Dine-in table (Phase 7.6). Pre-bound from a table QR, else pickable. */}
                   {!addTo && serviceType === 'dine_in' && (
                     pickedTable && !changingTable ? (
-                      <div className="flex items-center gap-3 rounded-2xl border-2 border-primary bg-primary/10 p-3">
-                        <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-primary p-1 text-primary-foreground">
-                          <TableArt seats={pickedTable.capacity} label={pickedTable.label} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-small font-semibold uppercase tracking-wide text-text-muted">Your table</span>
-                          <span className="block truncate text-subtitle font-extrabold text-foreground">{pickedTable.label}</span>
-                          {pickedTable.capacity ? (
-                            <span className="block text-small text-text-secondary">{pickedTable.capacity} seats</span>
-                          ) : null}
-                        </span>
-                        {tables.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => setChangingTable(true)}
-                            className="rounded-full border border-border bg-surface px-3 py-1.5 text-caption font-semibold text-primary"
-                          >
-                            Change
-                          </button>
-                        )}
-                      </div>
+                      <YourTableCard table={pickedTable} onChange={tables.length > 1 ? () => setChangingTable(true) : undefined} />
                     ) : tables.length > 0 ? (
                       <label className="block space-y-1">
                         <span className="text-caption font-medium text-foreground">Table</span>
@@ -586,27 +478,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                   {/* Pickup: as soon as possible, or a time later today. */}
                   {!addTo && offersLater && (
                     <div className="space-y-2">
-                      <p className="text-caption font-bold text-foreground">When will you pick it up?</p>
-                      <div role="radiogroup" className="grid gap-2">
-                        {([
-                          { key: 'asap', label: prepMinutes ? `As soon as possible · ~${prepMinutes} min` : 'As soon as possible' },
-                          { key: 'later', label: 'Later today · pick a time' },
-                        ] as const).map((opt) => (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            role="radio"
-                            aria-checked={pickupWhen === opt.key}
-                            onClick={() => setPickupWhen(opt.key)}
-                            className={cn(
-                              'flex h-12 items-center rounded-xl border px-3.5 text-left text-caption font-semibold transition-colors',
-                              pickupWhen === opt.key ? 'border-2 border-primary bg-primary-soft text-primary' : 'border-border bg-surface text-foreground hover:bg-surface-muted',
-                            )}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
+                      <PickupWhenPicker value={pickupWhen} onChange={setPickupWhen} prepMinutes={prepMinutes} />
                       {pickupWhen === 'later' && (
                         <label className="flex items-center gap-3">
                           <span className="text-caption font-medium text-foreground">Pickup at</span>
@@ -621,14 +493,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                     </div>
                   )}
 
-                  {!addTo && prepMinutes && !isDelivery && (
-                    <p className="flex items-center gap-2 rounded-xl bg-surface-muted px-3 py-2 text-caption text-text-secondary">
-                      <Timer className="size-4 shrink-0 text-primary" aria-hidden />
-                      <span>
-                        Ready in about <b className="text-foreground">{prepMinutes} min</b> after the shop accepts. You’ll see a live timer.
-                      </span>
-                    </p>
-                  )}
+                  {!addTo && prepMinutes && !isDelivery && <ReadyInNote minutes={prepMinutes} />}
 
                   {!addTo && isAuthenticated && coinsAccepted && (
                     <label className="flex items-center justify-between gap-4 rounded-xl bg-surface-muted p-3">
@@ -660,39 +525,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                   )}
 
                   {!addTo && showPaymentPicker && (
-                    <div className="space-y-2">
-                      <p className="text-caption font-bold text-foreground">Pay with</p>
-                      <div role="radiogroup" className="grid grid-cols-2 gap-2">
-                        {PAYMENT_OPTIONS.map(({ key, icon: Icon }) => {
-                          const active = paymentChoice === key
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              onClick={() => setPaymentChoice(key)}
-                              className={cn(
-                                'relative flex flex-col items-start gap-1 rounded-2xl border-2 p-3 text-left transition-all active:scale-[0.98]',
-                                active ? 'border-primary bg-primary-soft' : 'border-border bg-surface hover:border-border-strong',
-                              )}
-                            >
-                              {active && <CheckCircle2 className="absolute right-2.5 top-2.5 size-4 text-primary" aria-hidden />}
-                              <span className={cn('grid size-9 place-items-center rounded-xl', active ? 'bg-primary text-primary-foreground' : 'bg-surface-muted text-text-secondary')}>
-                                <Icon className="size-5" aria-hidden />
-                              </span>
-                              <span className="text-caption font-bold text-foreground">
-                                {key === 'online' ? 'Pay online' : codLabel(serviceType)}
-                              </span>
-                              <span className="text-[11px] leading-tight text-text-muted">
-                                {key === 'online' ? 'UPI · Cards · Wallets' : serviceType === 'delivery' ? 'Pay when it arrives' : 'Pay when you collect'}
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                      <p className="text-small text-text-muted">Same price either way — no extra charges.</p>
-                    </div>
+                    <PaymentPicker value={paymentChoice} onChange={setPaymentChoice} serviceType={serviceType} />
                   )}
 
                   {addTo && (

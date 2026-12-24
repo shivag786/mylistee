@@ -66,15 +66,37 @@ function ReadyTimer({ order }: { order: Order }) {
     )
   }
   if (!order.readyBy) return null
-  const left = new Date(order.readyBy).getTime() - now
-  const total = Math.max(60_000, (order.prepMinutes ?? 15) * 60_000)
+  return (
+    <ReadyRing
+      left={new Date(order.readyBy).getTime() - now}
+      prepMinutes={order.prepMinutes ?? 15}
+      readyBy={order.readyBy}
+      showCountdown={order.showCountdown !== false}
+    />
+  )
+}
+
+/** The countdown itself: on the order, and in the preview in the shop's settings. */
+export function ReadyRing({
+  left,
+  prepMinutes,
+  readyBy,
+  showCountdown,
+}: {
+  /** Milliseconds left; below zero when late. */
+  left: number
+  prepMinutes: number
+  readyBy: string
+  showCountdown: boolean
+}) {
+  const total = Math.max(60_000, prepMinutes * 60_000)
   const pct = Math.min(1, Math.max(0, left / total))
   const late = left < 0
   const r = 34
   const c = 2 * Math.PI * r
   return (
     <div className="flex items-center gap-4 rounded-xl bg-surface-muted p-3">
-      {order.showCountdown !== false ? (
+      {showCountdown ? (
         <svg width="84" height="84" className="shrink-0" viewBox="0 0 84 84" role="img" aria-label={late ? 'Almost ready' : `Ready in ${mmss(left)}`}>
           <circle cx="42" cy="42" r={r} fill="none" strokeWidth="8" className="stroke-border" />
           <circle
@@ -96,7 +118,7 @@ function ReadyTimer({ order }: { order: Order }) {
       ) : null}
       <div className="min-w-0 text-caption">
         <p className="font-bold text-foreground">{late ? 'Almost ready…' : 'Being made'}</p>
-        <p className="text-text-secondary">Ready by {clock(order.readyBy)}. We’ll tell you when it’s ready.</p>
+        <p className="text-text-secondary">Ready by {clock(readyBy)}. We’ll tell you when it’s ready.</p>
       </div>
     </div>
   )

@@ -40,6 +40,20 @@ export function WaitSuggestions({ order }: { order: Order }) {
     }
   }
 
+  return <WaitBox dishes={dishes} busy={busy} onAdd={(s) => void add(s)} />
+}
+
+/** How it looks: on the order, and in the preview in the shop's settings. */
+export function WaitBox({
+  dishes,
+  busy,
+  onAdd,
+}: {
+  dishes: Extract<Suggestion, { kind: 'item' }>[]
+  /** The dish being added right now. */
+  busy: string | null
+  onAdd: (s: Extract<Suggestion, { kind: 'item' }>) => void
+}) {
   return (
     <div className="min-w-0 space-y-2 rounded-xl border border-amber-300 bg-amber-50/70 p-2.5 dark:border-amber-700 dark:bg-amber-950/30">
       <p className="flex items-center gap-1.5 text-caption font-bold text-foreground">
@@ -50,7 +64,7 @@ export function WaitSuggestions({ order }: { order: Order }) {
           <li key={s.product.id} className="flex w-32 shrink-0 flex-col rounded-lg border border-border bg-white p-2 dark:bg-surface">
             <span className="mb-1.5 grid h-14 place-items-center overflow-hidden rounded-md bg-surface-muted">
               {s.product.imageUrl ? (
-                <img src={s.product.imageUrl} alt="" className="size-full object-cover" />
+                <img src={s.product.imageUrl} alt="" loading="lazy" className="size-full object-cover" />
               ) : (
                 <Utensils className="size-4 text-text-muted" aria-hidden />
               )}
@@ -62,7 +76,7 @@ export function WaitSuggestions({ order }: { order: Order }) {
               <button
                 type="button"
                 disabled={busy !== null}
-                onClick={() => void add(s)}
+                onClick={() => onAdd(s)}
                 aria-label={`Add ${s.product.name} to this order`}
                 className="inline-flex items-center gap-0.5 rounded-full bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground disabled:opacity-50"
               >

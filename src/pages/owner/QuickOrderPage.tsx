@@ -1994,7 +1994,7 @@ function TableBoard({
         </div>
         {/* More tables are added in Settings (Tables & service). */}
         <Link
-          to={ROUTES.owner.tables}
+          to={`${ROUTES.owner.tables}?add=1`}
           className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-caption font-bold text-text-secondary hover:border-primary hover:text-primary"
         >
           <Plus className="size-4" aria-hidden /> Add table

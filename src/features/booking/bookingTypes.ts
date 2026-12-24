@@ -138,13 +138,14 @@ export const TABLE_TAGS: { value: string; label: string; emoji: string }[] = [
   { value: 'private', label: 'Private', emoji: '🔒' },
 ]
 
-export const AREA_KINDS: { value: AreaKind; label: string; emoji: string }[] = [
-  { value: 'indoor', label: 'Café / dining floor', emoji: '☕' },
-  { value: 'rooftop', label: 'Rooftop', emoji: '🌃' },
-  { value: 'garden', label: 'Garden / lawn', emoji: '🌳' },
-  { value: 'hall', label: 'Hall / banquet', emoji: '🎊' },
-  { value: 'private', label: 'Private room', emoji: '🚪' },
-  { value: 'terrace', label: 'Terrace / balcony', emoji: '⛱️' },
+/** `short` is the ready place name offered when a table is added. */
+export const AREA_KINDS: { value: AreaKind; label: string; short: string; emoji: string }[] = [
+  { value: 'indoor', label: 'Café / dining floor', short: 'Cafe', emoji: '☕' },
+  { value: 'rooftop', label: 'Rooftop', short: 'Rooftop', emoji: '🌃' },
+  { value: 'garden', label: 'Garden / lawn', short: 'Garden', emoji: '🌳' },
+  { value: 'hall', label: 'Hall / banquet', short: 'Hall', emoji: '🎊' },
+  { value: 'private', label: 'Private room', short: 'Private room', emoji: '🚪' },
+  { value: 'terrace', label: 'Terrace / balcony', short: 'Terrace', emoji: '⛱️' },
 ]
 
 export const STATUS_LABEL: Record<BookingStatus, string> = {

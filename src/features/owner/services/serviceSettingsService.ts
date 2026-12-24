@@ -4,6 +4,7 @@
  * delivery fee, and CRUD for dine-in tables (each with a derived scan URL).
  */
 import { apiClient } from '@/services/apiClient'
+import type { AreaKind } from '@/features/booking/bookingTypes'
 import type { ServiceType } from '@/features/orders/serviceTypes'
 
 /** How the shop takes payment for orders. */
@@ -57,6 +58,8 @@ export interface OwnerTable {
   id: string
   label: string
   capacity: number | null
+  /** The place it stands in; null shows under "Other". */
+  areaId: string | null
   sortOrder: number
   scanCount: number
   status: 'active' | 'inactive'
@@ -64,9 +67,24 @@ export interface OwnerTable {
   qrUrl: string | null
 }
 
+/** A part of the shop (Cafe, Rooftop…), added once and picked per table. */
+export interface TableArea {
+  id: string
+  name: string
+  kind: AreaKind
+  /** How many tables stand in it. */
+  tables: number
+}
+
+export interface TableAreaInput {
+  name: string
+  kind: AreaKind
+}
+
 export interface TableInput {
   label: string
   capacity?: number | null
+  areaId?: string | null
   status?: 'active' | 'inactive'
 }
 
@@ -85,6 +103,14 @@ export const serviceSettingsService = {
     apiClient.put<OwnerTable>(`business/tables/${id}`, input),
 
   deleteTable: (id: string): Promise<void> => apiClient.delete(`business/tables/${id}`).then(() => undefined),
+
+  listAreas: (): Promise<TableArea[]> => apiClient.get<TableArea[]>('business/tables/areas'),
+
+  createArea: (input: TableAreaInput): Promise<Omit<TableArea, 'tables'>> =>
+    apiClient.post<Omit<TableArea, 'tables'>>('business/tables/areas', input),
+
+  deleteArea: (id: string): Promise<void> =>
+    apiClient.delete(`business/tables/areas/${id}`).then(() => undefined),
 }
 
 /** The six kinds of suggestion customers can see. Mirrors BusinessServiceSetting::UPSELL_KINDS. */
