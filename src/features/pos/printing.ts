@@ -279,14 +279,15 @@ export function kotAddedLines(order: Order): Line[] {
 }
 
 /**
- * CANCEL KOT: food taken off after the kitchen had it — the latest batch,
- * with the KOT it came in and the reason.
+ * CANCEL KOT: food taken off after the kitchen had it — all that still waits
+ * for its ticket (else the latest batch), with the KOT it came in and the reason.
  */
 export function kotCancelLines(order: Order): Line[] {
   const where = order.tableLabel ? `TABLE ${order.tableLabel}${order.tableTag ? ` · ${order.tableTag.toUpperCase()}` : ''}` : (order.serviceLabel ?? '').toUpperCase()
   const all = order.cancelledItems ?? []
   const last = all.reduce((m, c) => (c.at > m ? c.at : m), '')
-  const batch = all.filter((c) => c.at === last)
+  const waiting = all.filter((c) => c.kot === 'ask')
+  const batch = waiting.length ? waiting : all.filter((c) => c.at === last)
   const lines: Line[] = [
     { kind: 'center', text: '*** CANCEL KOT ***', bold: true, mid: true },
     { kind: 'center', text: `#${order.token}${order.serial ? `  ·  No. ${order.serial}` : ''}`, mid: true, bold: true },

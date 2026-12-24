@@ -18,6 +18,7 @@ import type { Order, OrderEditInput } from '@/features/owner/orderTypes'
 import type { Product } from '@/features/owner/productTypes'
 import { MenuPicker, type MenuPickerHandle, type PickedLine } from '@/features/pos/MenuPicker'
 import { OptionsDialog } from '@/features/pos/OptionsDialog'
+import { useKotFor } from '@/features/pos/usePrintOrder'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { toast } from '@/utils/toast'
@@ -41,6 +42,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
   const { data: combos = [] } = useCombos()
   const { data: categories } = useProductCategories()
   const edit = useEditOrder()
+  const kotFor = useKotFor()
   const menu = useRef<MenuPickerHandle>(null)
   const [table, setTable] = useState<string | null | undefined>(undefined)
   const [qty, setQty] = useState<Record<number, number>>({})
@@ -164,6 +166,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
     if (tableChanged) input.table = table ?? null
     if (changedQty.length)
       input.quantities = Object.fromEntries(changedQty.map(([id, q]) => [id, q]))
+    if (changedQty.length && kotFor(order)) input.askCancelKot = true
     if (added.length) {
       input.add = added.map((a) => ({
         type: a.type,

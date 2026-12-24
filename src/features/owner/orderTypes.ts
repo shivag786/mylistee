@@ -49,6 +49,8 @@ export interface CancelledLine {
   reason: string | null
   by: string | null
   at: string
+  /** Cancel KOT: still to be asked, or already answered. Not set: not asked. */
+  kot?: 'ask' | 'printed' | 'skipped' | null
 }
 
 /** The GST part of a bill. */
@@ -189,6 +191,8 @@ export interface OrderEditInput {
   table?: string | null
   /** Order line id -> new quantity (0 removes). */
   quantities?: Record<string, number>
+  /** Food taken off: ask on the bill whether to print a cancel KOT. */
+  askCancelKot?: boolean
   add?: { type: 'product' | 'combo'; id: string; quantity: number; variant?: string; addons?: string[]; note?: string }[]
   /** The customer typed at the counter; '' clears. */
   customerName?: string
@@ -222,3 +226,7 @@ export interface OrderWhatsApp {
   error: string | null
   at: string | null
 }
+
+/** Cancelled food on this bill whose KOT question is not answered yet. */
+export const cancelKotWaiting = (order: Order) =>
+  (order.cancelledItems ?? []).filter((c) => c.kot === 'ask')

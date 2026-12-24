@@ -17,6 +17,7 @@ import { useAddTime, useKitchenStatus } from '../hooks/useOrders'
 import { useKotFor, usePrintOrder } from '@/features/pos/usePrintOrder'
 import type { Order } from '../orderTypes'
 import { cn } from '@/utils/cn'
+import { CancelKotAsk } from './CancelKotAsk'
 import { mmss, useNow } from '../timer'
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : MESSAGES.errors.generic)
@@ -211,7 +212,7 @@ function alreadyPrinted(key: string): boolean {
 /**
  * What changed after the kitchen had the order. Added food: violet, with its
  * own ticket (printed once). Food cancelled: red, "do not make", until the
- * kitchen taps OK.
+ * kitchen taps OK; its ticket never prints by itself, the orange label asks.
  */
 export function AddedItems({ order }: { order: Order }) {
   const print = usePrintOrder()
@@ -224,7 +225,7 @@ export function AddedItems({ order }: { order: Order }) {
   const printedRef = useRef(false)
 
   useEffect(() => {
-    if (added.length + removed.length === 0 || printedRef.current) return
+    if (added.length === 0 || printedRef.current) return
     if (alreadyPrinted(key) || !kotFor(order)) return
     printedRef.current = true
     try {
@@ -232,9 +233,9 @@ export function AddedItems({ order }: { order: Order }) {
     } catch {
       // Private mode: may print again after a reload.
     }
-    void print(order, added.length ? 'kot-added' : 'kot-cancel')
+    void print(order, 'kot-added')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, added.length, removed.length])
+  }, [key, added.length])
 
   async function noted() {
     setNoting(true)
@@ -248,9 +249,12 @@ export function AddedItems({ order }: { order: Order }) {
     }
   }
 
-  if (added.length + removed.length === 0) return null
+  // The orange label asks, or was answered: no second Print here.
+  const asked = (order.cancelledItems ?? []).at(-1)?.kot != null
+  if (added.length + removed.length === 0) return <CancelKotAsk order={order} />
   return (
     <div className="space-y-2">
+      <CancelKotAsk order={order} />
       {removed.length > 0 && (
         <div className="space-y-1.5 rounded-xl border-2 border-red-500 bg-red-50 p-2.5 text-caption dark:bg-red-950/40" role="alert">
           <p className="flex items-center gap-1.5 font-extrabold text-red-700 dark:text-red-300">
@@ -264,10 +268,12 @@ export function AddedItems({ order }: { order: Order }) {
               </li>
             ))}
           </ul>
-          <div className="grid grid-cols-2 gap-1.5">
-            <Button size="sm" variant="outline" leftIcon={<Printer className="size-4" />} onClick={() => void print(order, 'kot-cancel')}>
-              Print
-            </Button>
+          <div className={cn('grid gap-1.5', !asked && 'grid-cols-2')}>
+            {!asked && (
+              <Button size="sm" variant="outline" leftIcon={<Printer className="size-4" />} onClick={() => void print(order, 'kot-cancel')}>
+                Print
+              </Button>
+            )}
             <Button size="sm" className="bg-red-600 text-white hover:bg-red-700" isLoading={noting} leftIcon={<Check className="size-4" />} onClick={() => void noted()}>
               OK, read
             </Button>

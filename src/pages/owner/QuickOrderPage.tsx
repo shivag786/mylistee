@@ -52,7 +52,7 @@ import {
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOrderStatus, useOwnerOrders } from '@/features/owner/hooks/useOrders'
 import type { Product } from '@/features/owner/productTypes'
-import type { Order, OrderChannel, OrderStatusKey, PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
+import { cancelKotWaiting, type Order, type OrderChannel, type OrderStatusKey, type PaymentInput, type PaymentMethodKey } from '@/features/owner/orderTypes'
 import { CHANNEL_META } from '@/features/owner/orderStage'
 import { PaymentDialog } from '@/features/pos/PaymentDialog'
 import { OptionsDialog } from '@/features/pos/OptionsDialog'
@@ -65,6 +65,7 @@ import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
 import { PosTopBar } from '@/features/owner/components/PosTopBar'
 import { MobileMenu } from '@/features/pos/MobileMenu'
 import { FinalBillButton, FinalBillDialog } from '@/features/owner/components/FinalBillButton'
+import { CancelKotAsk } from '@/features/owner/components/CancelKotAsk'
 import { CancelOrderDialog } from '@/features/owner/components/CancelOrderDialog'
 import { EditOrderDialog } from '@/features/owner/components/EditOrderDialog'
 import { apiClient } from '@/services/apiClient'
@@ -917,6 +918,14 @@ export function QuickOrderPage() {
         )}
       </AnimatePresence>
 
+      {/* Food cancelled on a table and the KOT question left open: it waits here too. */}
+      {onBoard &&
+        (activeOrders ?? [])
+          .filter((o) => o.serviceType === 'dine_in' && cancelKotWaiting(o).length > 0)
+          .map((o) => (
+            <CancelKotAsk key={o.id} order={o} name={o.tableLabel ?? `#${o.token}`} className="mb-3" />
+          ))}
+
       {isLoading ? (
         <div className="flex justify-center py-16">
           <Spinner size={28} label="Loading the menu" />
@@ -953,11 +962,6 @@ export function QuickOrderPage() {
           onNewBill={(t) =>
             openBill({ tableId: t.id, name: `${t.label}-${t.live.nextBill ?? 'B'}`, addTo: null })
           }
-          onEdit={(_t, b) => {
-            const order = activeOrders?.find((o) => o.id === b.id)
-            if (order) setEditing(order)
-            else toast.info('Loading the bill… try again in a second')
-          }}
           onAccept={(_t, b) => boardAction(b.id, 'confirmed', undefined, undefined, undefined, serviceSettings.data?.prepMinutes)}
           onReject={(_t, b) => {
             const order = activeOrders?.find((o) => o.id === b.id)
@@ -1090,6 +1094,7 @@ export function QuickOrderPage() {
               </button>
             )}
 
+            {!wide && step === 'menu' && runningOrder && <CancelKotAsk order={runningOrder} />}
             {!wide && step === 'menu' && (
               <MobileMenu
                 products={products}
@@ -1888,7 +1893,6 @@ function TableBoard({
   onCollect,
   onOpenBill,
   onNewBill,
-  onEdit,
   onAccept,
   onReject,
 }: {
@@ -1904,8 +1908,6 @@ function TableBoard({
   onOpenBill: (t: LiveTable, b: TableBill) => void
   /** A new party on this table (T5-B). */
   onNewBill: (t: LiveTable) => void
-  /** Edit one party's bill (the POS edit screen). */
-  onEdit: (t: LiveTable, b: TableBill) => void
   /** A table-QR order: accept it (the kitchen starts) or turn it down. */
   onAccept: (t: LiveTable, b: TableBill) => void
   onReject: (t: LiveTable, b: TableBill) => void
@@ -2055,7 +2057,6 @@ function TableBoard({
                     onOpen={() => onOpen(t)}
                     onOpenBill={(b) => onOpenBill(t, b)}
                     onNewBill={() => onNewBill(t)}
-                    onEdit={(b) => onEdit(t, b)}
                     onAccept={(b) => onAccept(t, b)}
                     onReject={(b) => onReject(t, b)}
                     onBillPrint={(b) => onBillPrint(t, b)}
@@ -2100,7 +2101,6 @@ function TableTree({
   onOpenBill: (b: TableBill) => void
   onNewBill: () => void
   /** Design 2 only (one party's box). */
-  onEdit?: (b: TableBill) => void
   onAccept?: (b: TableBill) => void
   onReject?: (b: TableBill) => void
   onBillPrint: (b: TableBill) => void
@@ -2278,7 +2278,6 @@ function TableRound(props: {
   onOpen: () => void
   onOpenBill: (b: TableBill) => void
   onNewBill: () => void
-  onEdit: (b: TableBill) => void
   onAccept: (b: TableBill) => void
   onReject: (b: TableBill) => void
   onBillPrint: (b: TableBill) => void
@@ -2412,7 +2411,6 @@ function TableBox({
   now,
   highlight,
   onOpenBill,
-  onEdit,
   onAccept,
   onReject,
   onBillPrint,
@@ -2423,7 +2421,6 @@ function TableBox({
   now: number
   highlight: boolean
   onOpenBill: (b: TableBill) => void
-  onEdit: (b: TableBill) => void
   onAccept: (b: TableBill) => void
   onReject: (b: TableBill) => void
   onBillPrint: (b: TableBill) => void
@@ -2497,7 +2494,7 @@ function TableBox({
       <div className="grid grid-cols-2 gap-1.5 border-t border-black/5 bg-white/60 p-1.5">
         <button
           type="button"
-          onClick={() => onEdit(b)}
+          onClick={() => onOpenBill(b)}
           className="flex h-8 items-center justify-center gap-1 rounded-lg border border-border bg-surface text-[12px] font-bold text-foreground hover:border-primary hover:text-primary"
         >
           <Pencil className="size-3.5" aria-hidden /> Edit
@@ -3213,7 +3210,6 @@ const CANCEL_REASONS = [
  */
 function RunningBill({ order }: { order: Order }) {
   const qc = useQueryClient()
-  const print = usePrintOrder()
   const kotFor = useKotFor()
   const [cancelling, setCancelling] = useState<{ id: number; name: string; max: number } | null>(
     null,
@@ -3228,12 +3224,13 @@ function RunningBill({ order }: { order: Order }) {
     if (!cancelling) return
     setBusy(true)
     try {
-      const updated = await apiClient.patch<Order>(`business/orders/${order.id}`, {
+      await apiClient.patch<Order>(`business/orders/${order.id}`, {
         quantities: { [cancelling.id]: cancelling.max - qty },
         cancelReason: reason.trim() || undefined,
+        // Never prints by itself: the orange label on the bill asks, once for all.
+        askCancelKot: kotFor(order),
       })
       toast.success(`${qty} × ${cancelling.name} cancelled`)
-      if (kotFor(updated)) await print(updated, 'kot-cancel')
       setCancelling(null)
       void qc.invalidateQueries({ queryKey: ['owner'] })
       void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
@@ -3245,6 +3242,8 @@ function RunningBill({ order }: { order: Order }) {
   }
 
   return (
+    <>
+    <CancelKotAsk order={order} className="sticky top-0 z-10" />
     <div className="overflow-hidden rounded-2xl border border-border bg-surface">
       <p className="flex items-center justify-between bg-surface-muted px-3 py-2 text-small font-bold uppercase tracking-wide text-text-secondary">
         <span>Already on {order.tableLabel ?? `#${order.token}`}</span>
@@ -3317,7 +3316,8 @@ function RunningBill({ order }: { order: Order }) {
           <DialogHeader>
             <DialogTitle>Cancel {cancelling?.name}?</DialogTitle>
             <DialogDescription>
-              The kitchen gets a CANCEL KOT. It stays on the bill struck out, not in the total.
+              It stays on the bill struck out, not in the total.
+              {kotFor(order) && ' Print KOT is asked on the bill, once for everything you cancel.'}
             </DialogDescription>
           </DialogHeader>
           {cancelling && cancelling.max > 1 && (
@@ -3386,6 +3386,7 @@ function RunningBill({ order }: { order: Order }) {
         </DialogContent>
       </Dialog>
     </div>
+    </>
   )
 }
 

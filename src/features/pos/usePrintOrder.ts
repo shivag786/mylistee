@@ -11,13 +11,14 @@ import { toast } from '@/utils/toast'
 /**
  * Print an order on this device's printer: the bill, the KOT, or both. "both"
  * adds the KOT only when the shop wants one for this order type (Settings →
- * Order & KOT), else when this device's KOT switch is on.
+ * Order & KOT), else when this device's KOT switch is on. False: it did not
+ * print (the reason is shown).
  */
 export function usePrintOrder() {
   const { data: business } = useOwnerBusiness()
   const qc = useQueryClient()
 
-  return async function print(order: Order, what: PrintWhat = 'both') {
+  return async function print(order: Order, what: PrintWhat = 'both'): Promise<boolean> {
     const device = loadPrinter()
     try {
       // The shop's UPI ID, for the pay-by-UPI QR on an unpaid bill (same cache as the POS).
@@ -39,8 +40,10 @@ export function usePrintOrder() {
       const name = business?.name ?? 'Bill'
       const upi = billing?.upiQrOnBill ? upiPayee(billing, name) : null
       await printPages(orderPages(order, { name, address: business?.address, phone: business?.phone, upi }, settings, what), settings)
+      return true
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not print.')
+      return false
     }
   }
 }
