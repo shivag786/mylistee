@@ -129,6 +129,10 @@ export function OwnerSettingsPage() {
         : printer.btName
           ? `Bluetooth · ${printer.btName} · not connected`
           : 'Bluetooth · no printer yet'
+      : printer.mode === 'usb'
+        ? printer.usbName
+          ? `${printer.usbName} · no print window`
+          : 'USB · no printer yet'
       : `Browser print · ${paperLabel(printer.paper)}`
   const closedUntil = business.closedUntil ?? null
   const shopSummary = closedUntil

@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Bluetooth, BluetoothOff, Printer, RefreshCw, Ruler, Search, X } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Bluetooth, BluetoothOff, Printer, RefreshCw, Ruler, Search, Usb, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -36,6 +36,8 @@ import {
   useConnectedPrinter,
   usePrinterSettings,
 } from './printerStore'
+import { onWindows } from './listeePrint'
+import { UsbPrinter } from './UsbPrinter'
 import { usePrintOrder } from './usePrintOrder'
 
 const TEST_ORDER: Order = {
@@ -68,8 +70,8 @@ const TEST_ORDER: Order = {
 /* ------------------------------------------------------------ the dialog -- */
 
 /**
- * The receipt printer for this computer or phone: browser print or a
- * Bluetooth printer (found by name, connected, remembered), paper width,
+ * The receipt printer for this computer or phone: a USB printer with no
+ * print window (Windows), browser print, or a Bluetooth printer (found by name, connected, remembered), paper width,
  * auto print, KOT and the bill's footer. `extra` adds more below (the POS
  * puts its UPI settings there).
  */
@@ -116,7 +118,14 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
   // The paper check is printed: waiting for what the shop sees on it.
   const [asking, setAsking] = useState(false)
   const supported = bluetoothSupported()
-  const change = (patch: Partial<PrinterSettings>) => setPrinterSettings({ ...settings, ...patch })
+  const change = useCallback(
+    (patch: Partial<PrinterSettings>) => setPrinterSettings({ ...settings, ...patch }),
+    [settings],
+  )
+  // Straight printing from a USB port needs the Windows program.
+  const usb = onWindows() || settings.mode === 'usb'
+  const straight =
+    (settings.mode === 'bluetooth' && supported && settings.btName) || (settings.mode === 'usb' && settings.usbName)
 
   async function find() {
     setBusy('find')
@@ -169,9 +178,10 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2">
+      <div className={cn('grid gap-2', usb ? 'sm:grid-cols-3' : 'grid-cols-2')}>
         {(
           [
+            ...(usb ? [['usb', 'USB printer', 'Prints straight away, no print window'] as const] : []),
             ['browser', 'Browser print', 'USB, Wi-Fi or a printer added to this computer'],
             ['bluetooth', 'Bluetooth', 'Thermal printer, connected straight from Chrome'],
           ] as const
@@ -188,7 +198,9 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
             )}
           >
             <span className="flex items-center gap-1.5 text-caption font-bold">
-              {m === 'bluetooth' ? (
+              {m === 'usb' ? (
+                <Usb className="size-4 text-success" aria-hidden />
+              ) : m === 'bluetooth' ? (
                 <Bluetooth className="size-4 text-info" aria-hidden />
               ) : (
                 <Printer className="size-4 text-text-secondary" aria-hidden />
@@ -199,6 +211,8 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
           </button>
         ))}
       </div>
+
+      {settings.mode === 'usb' && <UsbPrinter settings={settings} onChange={change} />}
 
       {settings.mode === 'bluetooth' &&
         (!supported ? (
@@ -326,7 +340,7 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
           Measure across the roll: about 8 cm is 3 inch, about 6 cm is 2 inch. Each slip is only as
           long as what is on it.
         </p>
-        {settings.mode === 'bluetooth' && supported && settings.btName && (
+        {straight && (
           <div className="space-y-2">
             <Button
               size="sm"
@@ -413,7 +427,11 @@ export function PrinterButton({ className, extra }: { className?: string; extra?
   useEffect(quietReconnect, [])
 
   const bt = settings.mode === 'bluetooth'
-  const label = bt ? (live ?? settings.btName ?? 'Connect printer') : 'Printer'
+  const label = bt
+    ? (live ?? settings.btName ?? 'Connect printer')
+    : settings.mode === 'usb'
+      ? (settings.usbName ?? 'Pick printer')
+      : 'Printer'
   return (
     <>
       <Button

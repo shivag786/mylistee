@@ -1,4 +1,4 @@
-import { PRINTABLE_MM, printSlips, type PaperWidth } from '@/features/pos/printing'
+import { PRINTABLE_MM, printPages, printSlips, type Line, type PaperWidth, type PrinterSettings } from '@/features/pos/printing'
 import { inr, kg } from './cakePrice'
 import type { CakeOrder } from './cakeTypes'
 
@@ -55,6 +55,48 @@ hr.d2 { border: 0; border-top: 2px dashed #111 } hr.d1 { border: 0; border-top: 
 </style></head><body>${orders.map(card).join('')}</body></html>`
 }
 
-export function printJobCards(orders: CakeOrder[], shop: string, paper: PaperWidth) {
-  printSlips(jobCardHtml(orders, shop, paper), paper)
+/** The same card as plain slip lines, for a printer that takes them straight. */
+export function jobCardLines(o: CakeOrder, shop: string): Line[] {
+  const lines: Line[] = [
+    { kind: 'center', text: shop.toUpperCase(), bold: true },
+    { kind: 'center', text: 'CAKE JOB CARD', bold: true },
+    { kind: 'rule', solid: true },
+    { kind: 'center', text: o.code, big: true, bold: true },
+  ]
+  if (o.eggless) lines.push({ kind: 'center', text: '*** EGGLESS ***', mid: true, bold: true })
+  lines.push(
+    { kind: 'center', text: o.fulfilment === 'pickup' ? 'PICKUP' : o.fulfilment === 'midnight' ? 'MIDNIGHT DELIVERY' : 'DELIVERY' },
+    { kind: 'center', text: o.when.toUpperCase(), mid: true, bold: true },
+    { kind: 'rule' },
+    { kind: 'row', left: 'Weight', right: o.weight ? kg(o.weight).toUpperCase() : o.people ? `FOR ${o.people} PEOPLE` : 'SEE PHOTO / NOTE', bold: true },
+    { kind: 'text', text: `Flavour: ${(o.flavour ?? 'see photo / note').toUpperCase()}`, bold: true },
+  )
+  if (o.style) lines.push({ kind: 'text', text: `Style: ${o.style.toUpperCase()}`, bold: true })
+  if (o.shape) lines.push({ kind: 'text', text: `Shape: ${o.shape.toUpperCase()}`, bold: true })
+  if (o.design) lines.push({ kind: 'text', text: `Design: ${o.design.name.toUpperCase()}`, bold: true })
+  const forWhom = [o.occasion, o.forWhom, o.age ? `turning ${o.age}` : ''].filter(Boolean).join(' - ')
+  if (forWhom) lines.push({ kind: 'text', text: `For: ${forWhom.toUpperCase()}` })
+  if (o.message) lines.push({ kind: 'rule' }, { kind: 'text', text: 'WRITE ON CAKE' }, { kind: 'center', text: o.message, mid: true, bold: true })
+  if (o.printPhotoUrl || o.extras.length) lines.push({ kind: 'rule' })
+  if (o.printPhotoUrl) lines.push({ kind: 'text', text: '[ ] PHOTO PRINT - photo in app', bold: true })
+  for (const e of o.extras) lines.push({ kind: 'text', text: `[ ] ${e.name}${e.qty > 1 ? ` x ${e.qty}` : ''}` })
+  if (o.note) lines.push({ kind: 'rule' }, { kind: 'text', text: 'NOTE FROM CUSTOMER' }, { kind: 'text', text: o.note, bold: true })
+  if (o.reaction === 'change' && o.changeNote) lines.push({ kind: 'text', text: 'CHANGE ASKED ON PHOTO' }, { kind: 'text', text: o.changeNote, bold: true })
+  if (o.photos.length) lines.push({ kind: 'text', text: `${o.photos.length} reference photo${o.photos.length > 1 ? 's' : ''} in app: ${o.code}` })
+  if (o.address) lines.push({ kind: 'rule' }, { kind: 'text', text: `Address: ${o.address}` })
+  lines.push(
+    { kind: 'rule' },
+    { kind: 'text', text: ['Customer:', o.name, o.phone].filter(Boolean).join(' ') },
+    { kind: 'row', left: 'Advance', right: o.advanceStatus === 'paid' ? `${inr(o.advanceAmount)} PAID` : 'NONE' },
+    { kind: 'row', left: 'COLLECT', right: inr(o.balance), bold: true },
+    { kind: 'rule', solid: true },
+    { kind: 'text', text: 'Made by: ________  Checked: [ ]' },
+  )
+  return lines
+}
+
+/** Prints the cards on this device's printer. Throws with a message to show. */
+export async function printJobCards(orders: CakeOrder[], shop: string, settings: PrinterSettings): Promise<void> {
+  if (settings.mode === 'browser') printSlips(jobCardHtml(orders, shop, settings.paper), settings.paper)
+  else await printPages(orders.map((o) => jobCardLines(o, shop)), settings)
 }

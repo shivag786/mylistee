@@ -19,7 +19,9 @@ export function PrinterPage() {
       : settings.btName
         ? `${settings.btName} · not connected`
         : 'No Bluetooth printer connected yet'
-    : 'Browser print'
+    : settings.mode === 'usb'
+      ? (settings.usbName ?? 'No USB printer picked yet')
+      : 'Browser print'
 
   return (
     <div className="mx-auto max-w-xl space-y-4">

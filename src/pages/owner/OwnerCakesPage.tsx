@@ -237,11 +237,11 @@ function OrdersTab() {
             variant="outline"
             className="ml-auto shrink-0"
             onClick={() =>
-              printJobCards(
+              void printJobCards(
                 list.data.items.filter((o) => o.status !== 'completed'),
                 business?.name ?? 'Cake job card',
-                loadPrinter().paper,
-              )
+                loadPrinter(),
+              ).catch((e: Error) => toast.error(e.message))
             }
           >
             <Printer className="mr-1.5 size-4" /> Print all job cards
@@ -942,7 +942,7 @@ function OrderSheet({
                   variant="outline"
                   className="flex-1"
                   onClick={() =>
-                    printJobCards([o], shopName, loadPrinter().paper)
+                    void printJobCards([o], shopName, loadPrinter()).catch((e: Error) => toast.error(e.message))
                   }
                 >
                   <Printer className="mr-1.5 size-4" /> Job card

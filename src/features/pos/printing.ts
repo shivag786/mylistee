@@ -1,13 +1,16 @@
 /**
  * Receipt printing for the shop: a bill or a kitchen ticket (KOT) from an
- * order, sent either through the browser's print dialog — any printer the
- * computer knows, USB, Wi-Fi or Bluetooth — or straight to a Bluetooth (BLE)
- * thermal printer as ESC/POS bytes, where the browser supports Web Bluetooth
- * (Chrome on Android, Windows, Mac).
+ * order, sent one of three ways: through the browser's print dialog (any
+ * printer the computer knows); straight to a USB or other Windows printer with
+ * the Listee Print program, no dialog; or straight to a Bluetooth (BLE) thermal
+ * printer where the browser supports Web Bluetooth. The last two get ESC/POS
+ * bytes, so a slip is exactly as long as what is on it.
  *
  * Printer choices live on this device only (localStorage).
  */
 import type { Order, OrderItemLine } from '@/features/owner/orderTypes'
+import { listeePrint, type WindowsPrinter } from './listeePrint'
+import { drawText, needsDrawing, rasterCommand, wrapWords } from './rasterText'
 import { qrModules, qrSvg, upiPayLink, type UpiPayee } from './upi'
 
 export type PaperWidth = 58 | 80
@@ -35,7 +38,29 @@ export function paperFromName(name: string | null | undefined): PaperWidth | nul
   return three === two ? null : three ? 80 : 58
 }
 
-export type PrintMode = 'browser' | 'bluetooth'
+/**
+ * The receipt printer among this computer's printers, with its paper: by its
+ * name, else by the roll chosen for it in Windows. Null when none looks like one.
+ */
+export function pickReceiptPrinter(printers: WindowsPrinter[]): { name: string; paper: PaperWidth } | null {
+  const found = printers.flatMap((p) => {
+    const paper = paperOf(p)
+    return paper ? [{ name: p.name, paper, works: !p.problem, isDefault: p.isDefault }] : []
+  })
+  const best = found.sort((a, b) => Number(b.works) - Number(a.works) || Number(b.isDefault) - Number(a.isDefault))[0]
+  return best ? { name: best.name, paper: best.paper } : null
+}
+
+/** This Windows printer's roll, or null when neither its name nor Windows tells. */
+export function paperOf(p: WindowsPrinter): PaperWidth | null {
+  const named = paperFromName(p.name)
+  if (named) return named
+  const mm = p.paperMm ?? 0
+  return mm >= 70 && mm <= 83 ? 80 : mm >= 46 && mm <= 60 ? 58 : null
+}
+
+/** usb: any Windows printer, through the Listee Print program. */
+export type PrintMode = 'browser' | 'usb' | 'bluetooth'
 
 export interface PrinterSettings {
   mode: PrintMode
@@ -48,6 +73,8 @@ export interface PrinterSettings {
   /** The Bluetooth printer last connected on this device: its name and the browser's id for it. */
   btName?: string | null
   btId?: string | null
+  /** The Windows printer slips go to in usb mode. */
+  usbName?: string | null
 }
 
 export interface ShopInfo {
@@ -87,7 +114,7 @@ export function savePrinter(settings: PrinterSettings): void {
 
 /* --------------------------------------------------------- the content -- */
 
-type Line =
+export type Line =
   // `dim`: printed lighter — there for reference, not what the eye should catch.
   // `mid`: a little larger than normal (full width kept), between normal and `big`.
   | { kind: 'center'; text: string; big?: boolean; mid?: boolean; bold?: boolean; dim?: boolean }
@@ -443,21 +470,28 @@ export function printSlips(html: string, paper: PaperWidth): void {
 
 /* ------------------------------------------------- ESC/POS + Bluetooth -- */
 
-/** ESC/POS bytes for the lines; non-ASCII is dropped (cheap printers lack it). */
+/**
+ * ESC/POS bytes for the lines. The printer's own letters are plain English
+ * only: lines in Hindi and other scripts go as pictures.
+ */
 export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
   const cols = paper === 80 ? 48 : 32
   const out: number[] = []
-  const ascii = (s: string) => s.replace(/₹/g, 'Rs').replace(/[^\x20-\x7e]/g, '')
+  const ascii = (s: string) =>
+    s.replace(/₹/g, 'Rs').replace(/[–—·]/g, '-').replace(/×/g, 'x').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7e]/g, '')
   const write = (s: string) => {
     for (const ch of ascii(s)) out.push(ch.charCodeAt(0))
     out.push(0x0a)
   }
-  const cmd = (...b: number[]) => out.push(...b)
-  const wrap = (s: string, width: number) => {
-    const text = ascii(s)
-    const parts: string[] = []
-    for (let i = 0; i < text.length; i += width) parts.push(text.slice(i, i + width))
-    return parts.length ? parts : ['']
+  const cmd = (...b: number[]) => {
+    for (const x of b) out.push(x)
+  }
+  const wrap = (s: string, width: number) => wrapWords(ascii(s).trimEnd(), (t) => t.length <= width)
+  /** Draws a line the printer has no letters for. False: print it as text. */
+  const drawn = (text: string, opts: { bold?: boolean; center?: boolean; large?: boolean; right?: string } = {}) => {
+    const picture = needsDrawing(text) ? drawText(text, { dots: dotsOf(paper), ...opts }) : null
+    if (picture) cmd(...picture)
+    return picture !== null
   }
 
   cmd(0x1b, 0x40) // initialise
@@ -466,6 +500,7 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
       cmd(0x1b, 0x45, 'bold' in l && l.bold ? 1 : 0)
       switch (l.kind) {
         case 'center':
+          if (drawn(l.text, { bold: l.bold, center: true, large: l.big || l.mid })) break
           cmd(0x1b, 0x61, 1)
           // big: double width + height; mid: double height only (full width).
           cmd(0x1d, 0x21, l.big ? 0x11 : l.mid ? 0x01 : 0x00)
@@ -474,6 +509,7 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           cmd(0x1b, 0x61, 0)
           break
         case 'row': {
+          if (drawn(l.left, { bold: l.bold, right: l.right })) break
           const right = ascii(l.right)
           const room = Math.max(4, cols - right.length - 1)
           const left = wrap(l.left, room)
@@ -481,6 +517,7 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           break
         }
         case 'text':
+          if (drawn(l.text, { bold: l.bold, large: l.big })) break
           // Big text is double height only, so a dish name keeps its full width.
           cmd(0x1d, 0x21, l.big ? 0x01 : 0x00)
           for (const part of wrap(l.text, cols)) write(part)
@@ -500,16 +537,21 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           } else if (paper === 80) {
             const nums = qty.padStart(4) + rate.padStart(9) + amount.padStart(10)
             const room = cols - nums.length
+            if (drawn(l.name)) {
+              write(' '.repeat(room) + nums)
+              break
+            }
             const name = wrap(l.name, room)
             name.forEach((part, i) => write(i === 0 ? part.padEnd(room) + nums : part))
           } else {
-            for (const part of wrap(l.name, cols)) write(part)
+            if (!drawn(l.name)) for (const part of wrap(l.name, cols)) write(part)
             const left = `  ${qty} x ${rate}`
             write(left + amount.padStart(cols - left.length))
           }
           break
         }
         case 'sub':
+          if (drawn(`  ${l.text}`)) break
           for (const part of wrap(`  ${l.text}`, cols)) write(part)
           break
         case 'gap':
@@ -526,6 +568,9 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
   }
   return new Uint8Array(out)
 }
+
+/** Dots across the part of the paper the printer reaches. */
+const dotsOf = (paper: PaperWidth) => (paper === 80 ? 576 : 384)
 
 /**
  * A small slip to find the paper's width: one line as wide as 3 inch paper.
@@ -544,7 +589,7 @@ export function widthCheckBytes(): Uint8Array {
 function rasterQr(data: string, paper: PaperWidth): number[] {
   const m = qrModules(data)
   const n = m.length
-  const dots = paper === 80 ? 576 : 384
+  const dots = dotsOf(paper)
   const scale = Math.min(10, Math.max(3, Math.floor((paper === 80 ? 360 : 260) / n)))
   const widthBytes = dots / 8
   const side = n * scale
@@ -564,7 +609,7 @@ function rasterQr(data: string, paper: PaperWidth): number[] {
       }
     }
   }
-  return [0x1b, 0x61, 0, 0x1d, 0x76, 0x30, 0x00, widthBytes & 0xff, widthBytes >> 8, height & 0xff, height >> 8, ...raster]
+  return rasterCommand(widthBytes, height, raster)
 }
 
 /** Services common BLE receipt printers expose a write characteristic on. */
@@ -707,15 +752,22 @@ async function sendBluetooth(bytes: Uint8Array, settings: PrinterSettings): Prom
   await connected.write(bytes)
 }
 
-/** Prints the paper check on the Bluetooth printer. Throws with a message to show. */
+/** Sends bytes straight to the saved printer, no print window. Throws with a message to show. */
+async function sendStraight(bytes: Uint8Array, settings: PrinterSettings): Promise<void> {
+  if (settings.mode === 'bluetooth') return sendBluetooth(bytes, settings)
+  if (!settings.usbName) throw new Error('Pick your printer first (Settings → Printer).')
+  return listeePrint(bytes, settings.usbName)
+}
+
+/** Prints the paper check on the saved USB or Bluetooth printer. Throws with a message to show. */
 export function printWidthCheck(settings: PrinterSettings): Promise<void> {
-  return sendBluetooth(widthCheckBytes(), settings)
+  return sendStraight(widthCheckBytes(), settings)
 }
 
 /** Prints with the device's chosen method. Throws with a message to show. */
 export async function printPages(pages: Line[][], settings: PrinterSettings): Promise<void> {
-  if (settings.mode === 'bluetooth') {
-    await sendBluetooth(escPos(pages, settings.paper), settings)
+  if (settings.mode !== 'browser') {
+    await sendStraight(escPos(pages, settings.paper), settings)
     return
   }
   printInBrowser(pages, settings.paper)
