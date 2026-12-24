@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, Plus } from 'lucide-react'
@@ -6,16 +6,22 @@ import { Link } from 'react-router-dom'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SkeletonList } from '@/components/feedback/skeletons'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { ROUTES } from '@/constants/routes'
+import { useCombos } from '@/features/owner/hooks/useCombos'
+import { ownerKeys, useOffers } from '@/features/owner/hooks/useOwner'
 import { useProducts } from '@/features/owner/hooks/useProducts'
 import { growKeys } from '@/features/owner/hooks/useGrow'
 import { offerService } from '@/features/owner/services/offerService'
 import type { GrowSummary } from '@/features/owner/services/growService'
+import { spinIdeas, spinTargets, type SpinDraft } from '@/features/owner/spinIdeas'
 import type { OfferType } from '@/features/owner/types'
 import { RunningList } from './RunningList'
+import { SpinIdeas } from './SpinIdeas'
+import { SpinPrizeMaker } from './SpinPrizeMaker'
 import { UntilPicker } from './UntilPicker'
 import { dayFromToday, rupees, untilDate, type UntilChoice } from './growTime'
 
@@ -29,15 +35,48 @@ interface PrizeIdea {
 
 /**
  * Spin tab: the wheel needs at least 3 live prizes. Shows the count, the
- * players and wins, each prize with Stop, and one-tap prizes from the menu.
+ * players and wins, each prize with Stop, then prizes to add: ready ones on the
+ * shop's own dishes and combos, a maker with the wheel drawn live, and quick ones.
  */
 export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   const qc = useQueryClient()
-  const { data: products } = useProducts()
+  const { data: products, isLoading: loadingDishes } = useProducts()
+  const { data: combos, isLoading: loadingCombos } = useCombos()
+  const { data: offers } = useOffers()
   const [choice, setChoice] = useState<UntilChoice>('today')
   const [date, setDate] = useState(dayFromToday(2))
   const [custom, setCustom] = useState('')
   const need = Math.max(0, spin.minPrizes - spin.prizes.length)
+
+  // Prizes on a dish or combo. The maker opens on the first idea.
+  const until = untilDate(choice, date)
+  const targets = useMemo(
+    () => spinTargets(products ?? [], combos ?? [], until),
+    [products, combos, until],
+  )
+  const menuIdeas = useMemo(
+    () =>
+      spinIdeas(
+        targets,
+        products ?? [],
+        spin.prizes.map((p) => p.title),
+      ),
+    [targets, products, spin.prizes],
+  )
+  const [picked, setPicked] = useState<SpinDraft | null>(null)
+  const draft: SpinDraft = picked ??
+    menuIdeas[0]?.draft ?? { target: '', win: 'off', amount: '', gift: '', often: 'sometimes' }
+  const maker = useRef<HTMLElement>(null)
+  // The wheel's words live on the offer, not in the Grow summary.
+  const onWheel = spin.prizes.map((p) => ({
+    id: p.id,
+    title: p.title,
+    description: null,
+    type: '',
+    typeLabel: '',
+    rewardValue: offers?.find((o) => o.id === p.id)?.rewardValue ?? null,
+    imageUrl: null,
+  }))
 
   // Cheap menu items make good free prizes; plus a small ₹ and % off.
   const ideas = useMemo<PrizeIdea[]>(() => {
@@ -67,11 +106,12 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
         rewardValue: i.rewardValue,
         weight: i.weight,
         startsAt: dayFromToday(0),
-        endsAt: untilDate(choice, date),
+        endsAt: until,
       }),
     onSuccess: (o) => {
       toast.success(`Added “${o.title}”`)
       void qc.invalidateQueries({ queryKey: growKeys.summary })
+      void qc.invalidateQueries({ queryKey: ownerKeys.offers })
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
   })
@@ -135,7 +175,69 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-body-lg font-bold text-foreground">Add a prize</h2>
+        <div>
+          <h2 className="text-body-lg font-bold text-foreground">Prize ideas from your menu</h2>
+          <p className="text-caption text-text-secondary">
+            They must buy the dish or combo to use the prize, so every win brings a bill.
+          </p>
+        </div>
+        <Card
+          padding="sm"
+          className="[&>div]:flex [&>div]:flex-wrap [&>div]:items-center [&>div]:gap-3 [&>div]:space-y-0 [&>div]:border-t-0 [&>div]:pt-0"
+        >
+          <UntilPicker
+            name="new prizes"
+            choice={choice}
+            date={date}
+            onChange={(c, d) => {
+              setChoice(c)
+              setDate(d)
+            }}
+          />
+          <p className="mt-2 text-small text-text-muted">
+            For every prize you add below. Customers can win it and use it till then.
+          </p>
+        </Card>
+        {loadingDishes || loadingCombos ? (
+          <SkeletonList rows={2} />
+        ) : targets.length === 0 ? (
+          <p className="text-caption text-text-secondary">
+            Ideas come from your dishes.{' '}
+            <Link to={ROUTES.owner.products} className="font-semibold text-primary hover:underline">
+              Add a dish first
+            </Link>
+          </p>
+        ) : (
+          <SpinIdeas
+            ideas={menuIdeas}
+            hasCombos={targets.some((t) => t.kind === 'combo')}
+            busy={add.isPending}
+            onAdd={(p) => add.mutate(p)}
+            onChange={(p) => {
+              setPicked(p.draft)
+              maker.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }}
+          />
+        )}
+      </section>
+
+      {targets.length > 0 && (
+        <section ref={maker} className="scroll-mt-20 space-y-3">
+          <h2 className="text-body-lg font-bold text-foreground">Make your own</h2>
+          <SpinPrizeMaker
+            draft={draft}
+            onDraft={setPicked}
+            targets={targets}
+            products={products ?? []}
+            onWheel={onWheel}
+            saving={add.isPending}
+            onAdd={(p) => add.mutate(p, { onSuccess: () => setPicked(null) })}
+          />
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="text-body-lg font-bold text-foreground">Quick prizes</h2>
         <Card padding="sm" className="space-y-3 sm:p-5">
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             {ideas.map((i) => (
@@ -176,15 +278,6 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
               Add
             </Button>
           </form>
-          <UntilPicker
-            name="new prizes"
-            choice={choice}
-            date={date}
-            onChange={(c, d) => {
-              setChoice(c)
-              setDate(d)
-            }}
-          />
           {(products?.length ?? 0) > 0 && (
             <p className="text-small text-text-muted">
               Cheapest items first, so prizes cost you little (from{' '}

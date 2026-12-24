@@ -1,0 +1,219 @@
+/**
+ * Spin prizes made from the shop's own menu: ₹ off a dish or a combo, or
+ * something small free with it. Every idea says what the shop gives away.
+ */
+import type { Combo } from './comboTypes'
+import type { Product } from './productTypes'
+import { HOW_OFTEN, type HowOften } from './spinBuilder'
+import type { OfferType } from './types'
+import { rupees, ymd } from './components/grow/growTime'
+
+/** A dish or combo the customer buys to use the prize. */
+export interface SpinTarget {
+  key: string
+  kind: 'combo' | 'product'
+  id: string
+  name: string
+  price: number
+  imageUrl: string | null
+  /** Dishes already inside it: never offered free with it. */
+  contains: string[]
+}
+
+export type SpinWin = 'off' | 'free'
+
+/** What the owner has picked in "Make your own". */
+export interface SpinDraft {
+  target: string
+  win: SpinWin
+  amount: string
+  gift: string
+  often: HowOften
+}
+
+export interface SpinPrize {
+  draft: SpinDraft
+  target: SpinTarget
+  gift: Product | null
+  title: string
+  type: OfferType
+  /** The big words on the wheel. */
+  rewardValue: string
+  weight: number
+  /** Menu price of what the shop gives, and what the customer still pays. */
+  give: number
+  pays: number
+  /** `give` out of the full value, in %. */
+  share: number
+}
+
+/** Above this share of the full value the shop earns little. */
+export const LOW_PROFIT_SHARE = 25
+/** ₹ off that an idea starts from: about this share of the price, in round fives. */
+const OFF_SHARE = { combo: 0.08, product: 0.12 } as const
+const ROUND_TO = 5
+const MIN_OFF = 10
+/** Prizes up to this many ₹ can come often; up to the second, sometimes. */
+const OFTEN_UPTO = 20
+const SOMETIMES_UPTO = 60
+/** Ideas of each sort, so the list stays short and mixed. */
+const PER_SORT = 2
+
+export const dishPrice = (p: Product) => p.effectivePrice ?? p.sellingPrice
+
+const sellable = (p: Product) => p.isVisible && p.inStock && dishPrice(p) > 0
+
+export function oftenFor(give: number): HowOften {
+  if (give <= OFTEN_UPTO) return 'often'
+  return give <= SOMETIMES_UPTO ? 'sometimes' : 'rarely'
+}
+
+/**
+ * What a prize can be on: combos first, then dishes, best sellers on top. A
+ * combo that stops before the prize does is left out, or the prize is useless.
+ */
+export function spinTargets(products: Product[], combos: Combo[], until: string): SpinTarget[] {
+  const dishes = products
+    .filter(sellable)
+    .sort((a, b) => Number(b.isBestseller) - Number(a.isBestseller) || dishPrice(b) - dishPrice(a))
+  const live = combos.filter(
+    (c) =>
+      c.isActiveNow &&
+      c.comboPrice > 0 &&
+      !(c.autoDisable && c.endsAt && ymd(new Date(c.endsAt)) < until),
+  )
+  return [
+    ...live.map<SpinTarget>((c) => ({
+      key: `combo:${c.id}`,
+      kind: 'combo',
+      id: c.id,
+      name: c.name,
+      price: c.comboPrice,
+      imageUrl: c.imageUrl ?? c.items.find((i) => i.imageUrl)?.imageUrl ?? null,
+      contains: c.items.map((i) => i.productId),
+    })),
+    ...dishes.map<SpinTarget>((p) => ({
+      key: `product:${p.id}`,
+      kind: 'product',
+      id: p.id,
+      name: p.name,
+      price: dishPrice(p),
+      imageUrl: p.imageUrl,
+      contains: [p.id],
+    })),
+  ]
+}
+
+/** What can be given free with it, cheapest first. */
+export function giftsFor(target: SpinTarget, products: Product[]): Product[] {
+  return products
+    .filter((p) => sellable(p) && !target.contains.includes(p.id) && dishPrice(p) < target.price)
+    .sort((a, b) => dishPrice(a) - dishPrice(b))
+}
+
+/** A fair ₹ off to start from. */
+export function fairOff(target: SpinTarget): number {
+  return Math.max(
+    MIN_OFF,
+    Math.round((target.price * OFF_SHARE[target.kind]) / ROUND_TO) * ROUND_TO,
+  )
+}
+
+/** The prize for a draft, or null while something is missing or makes no sense. */
+export function spinPrize(
+  draft: SpinDraft,
+  targets: SpinTarget[],
+  products: Product[],
+): SpinPrize | null {
+  const target = targets.find((t) => t.key === draft.target)
+  if (!target) return null
+  const often = { draft, target, weight: HOW_OFTEN[draft.often].weight }
+
+  if (draft.win === 'off') {
+    const give = Number(draft.amount)
+    if (!Number.isInteger(give) || give <= 0 || give >= target.price) return null
+    return {
+      ...often,
+      gift: null,
+      title: `${rupees(give)} off ${target.name}`,
+      type: 'flat',
+      rewardValue: `${rupees(give)} OFF ${target.name}`,
+      give,
+      pays: target.price - give,
+      share: Math.round((give / target.price) * 100),
+    }
+  }
+
+  const gift = giftsFor(target, products).find((p) => p.id === draft.gift)
+  if (!gift) return null
+  const give = dishPrice(gift)
+  return {
+    ...often,
+    gift,
+    title: `Free ${gift.name} with ${target.name}`,
+    type: 'free_item',
+    rewardValue: `FREE ${gift.name}`,
+    give,
+    pays: target.price,
+    share: Math.round((give / (give + target.price)) * 100),
+  }
+}
+
+/**
+ * Ready prizes from the menu, mixed: ₹ off a combo, something free with a
+ * combo, the same for dishes. Low-profit ones and those already on the wheel
+ * are left out.
+ */
+export function spinIdeas(
+  targets: SpinTarget[],
+  products: Product[],
+  onWheel: string[],
+): SpinPrize[] {
+  const have = onWheel.map((t) => t.toLowerCase())
+  // Any ₹ off (or anything free) with it counts: one of each is enough.
+  const running = (target: SpinTarget, win: SpinWin) =>
+    have.some((t) => t.endsWith(` ${win === 'off' ? 'off' : 'with'} ${target.name.toLowerCase()}`))
+  const usedGifts = new Set<string>()
+
+  const make = (target: SpinTarget, win: SpinWin): SpinPrize | null => {
+    if (running(target, win)) return null
+    const gifts = win === 'free' ? giftsFor(target, products) : []
+    // A new gift each time, so the ideas are not all "Free cold drink".
+    const gift = gifts.find((g) => !usedGifts.has(g.id)) ?? gifts[0]
+    const amount = fairOff(target)
+    const prize = spinPrize(
+      {
+        target: target.key,
+        win,
+        amount: String(amount),
+        gift: gift?.id ?? '',
+        often: oftenFor(gift ? dishPrice(gift) : amount),
+      },
+      targets,
+      products,
+    )
+    if (!prize || prize.share > LOW_PROFIT_SHARE) return null
+    if (prize.gift) usedGifts.add(prize.gift.id)
+    return prize
+  }
+
+  const sort = (kind: SpinTarget['kind'], win: SpinWin) => {
+    const out: SpinPrize[] = []
+    for (const t of targets) {
+      if (out.length === PER_SORT) break
+      const prize = t.kind === kind ? make(t, win) : null
+      if (prize) out.push(prize)
+    }
+    return out
+  }
+
+  const sorts = [
+    sort('combo', 'free'),
+    sort('combo', 'off'),
+    sort('product', 'free'),
+    sort('product', 'off'),
+  ]
+  return Array.from({ length: PER_SORT }, (_, i) => sorts.map((s) => s[i]))
+    .flat()
+    .filter(Boolean)
+}
