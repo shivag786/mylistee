@@ -36,6 +36,7 @@ import { CakeArt } from '@/features/cakes/CakeArt'
 import { CakeImg } from '@/features/cakes/CakeImg'
 import { PhotoSlots } from '@/features/cakes/PhotoSlots'
 import { printJobCards } from '@/features/cakes/jobCard'
+import { loadPrinter } from '@/features/pos/printing'
 import { cakeLine, inr, kg, slotLabel } from '@/features/cakes/cakePrice'
 import {
   CAKE_FOR_WHOM,
@@ -239,7 +240,8 @@ function OrdersTab() {
               printJobCards(
                 list.data.items.filter((o) => o.status !== 'completed'),
                 business?.name ?? 'Cake job card',
-              ) || toast.error('Allow pop-ups to print')
+                loadPrinter().paper,
+              )
             }
           >
             <Printer className="mr-1.5 size-4" /> Print all job cards
@@ -940,7 +942,7 @@ function OrderSheet({
                   variant="outline"
                   className="flex-1"
                   onClick={() =>
-                    printJobCards([o], shopName) || toast.error('Allow pop-ups to print')
+                    printJobCards([o], shopName, loadPrinter().paper)
                   }
                 >
                   <Printer className="mr-1.5 size-4" /> Job card

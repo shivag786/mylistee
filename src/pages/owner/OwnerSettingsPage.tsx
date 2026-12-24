@@ -71,6 +71,7 @@ import {
 } from '@/features/owner/payMessage'
 import { SettingsHeader } from '@/features/owner/components/SettingsHeader'
 import { useConnectedPrinter, usePrinterSettings } from '@/features/pos/printerStore'
+import { paperLabel } from '@/features/pos/printing'
 import { UpiSettings } from '@/features/pos/UpiSettings'
 import { usePosBilling } from '@/features/pos/upi'
 
@@ -128,7 +129,7 @@ export function OwnerSettingsPage() {
         : printer.btName
           ? `Bluetooth · ${printer.btName} · not connected`
           : 'Bluetooth · no printer yet'
-      : `Browser print · ${printer.paper} mm`
+      : `Browser print · ${paperLabel(printer.paper)}`
   const closedUntil = business.closedUntil ?? null
   const shopSummary = closedUntil
     ? `Closed until ${formatClosedUntil(closedUntil)}`

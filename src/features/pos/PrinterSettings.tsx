@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bluetooth, BluetoothOff, Printer, RefreshCw, Search, X } from 'lucide-react'
+import { Bluetooth, BluetoothOff, Printer, RefreshCw, Ruler, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,7 +22,12 @@ import {
   bluetoothSupported,
   connectBluetoothPrinter,
   disconnectBluetoothPrinter,
+  paperFromName,
+  paperLabel,
+  PAPERS,
+  printWidthCheck,
   reconnectBluetoothPrinter,
+  type PaperWidth,
   type PrinterSettings,
 } from './printing'
 import {
@@ -107,7 +112,9 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
   const print = usePrintOrder()
   const shop = usePayMessage().data
   const shopKot = shop != null && (shop.kotDineIn != null || shop.kotPickup != null)
-  const [busy, setBusy] = useState<'find' | 'again' | null>(null)
+  const [busy, setBusy] = useState<'find' | 'again' | 'check' | null>(null)
+  // The paper check is printed: waiting for what the shop sees on it.
+  const [asking, setAsking] = useState(false)
   const supported = bluetoothSupported()
   const change = (patch: Partial<PrinterSettings>) => setPrinterSettings({ ...settings, ...patch })
 
@@ -115,8 +122,11 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
     setBusy('find')
     try {
       const { name, id } = await connectBluetoothPrinter()
-      change({ mode: 'bluetooth', btName: name, btId: id })
-      toast.success(`Connected to ${name}`)
+      // A new printer whose name tells its paper sets it; the shop can still change it.
+      const paper = id === settings.btId ? null : paperFromName(name)
+      change({ mode: 'bluetooth', btName: name, btId: id, ...(paper && { paper }) })
+      setAsking(false)
+      toast.success(paper ? `Connected to ${name}. Paper: ${paperLabel(paper)}` : `Connected to ${name}`)
     } catch (err) {
       // Closing the picker without a choice is not an error.
       if (!(err instanceof Error && err.name === 'NotFoundError')) {
@@ -133,6 +143,23 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
     setBusy(null)
     if (ok) toast.success(`Connected to ${settings.btName ?? 'the printer'}`)
     else toast.error('Printer not reachable. Turn it on and keep it near, or tap “Find printers”.')
+  }
+
+  async function check() {
+    setBusy('check')
+    try {
+      await printWidthCheck(settings)
+      setAsking(true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not print.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function pickPaper(paper: PaperWidth) {
+    change({ paper })
+    setAsking(false)
   }
 
   function forget() {
@@ -262,7 +289,8 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
       {settings.mode === 'browser' && (
         <p className="rounded-xl bg-surface-muted p-3 text-small text-text-secondary">
           Add the receipt printer to this computer once (Settings → Printers &amp; Bluetooth; Wi-Fi
-          printers by their IP). In the print window pick it, set margins to “None”, and tick
+          printers by their IP) and choose the same roll size there. In the print window pick it, set
+          margins to “None”, and tick
           “Always use” so the next bills print faster.
           <span className="mt-1.5 block font-semibold text-foreground">
             No print window every time: make the receipt printer the computer’s default printer,
@@ -274,24 +302,59 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
       )}
 
       <div className="space-y-1.5">
-        <Label>Paper width</Label>
+        <Label>Paper size</Label>
         <div className="flex gap-2">
-          {([58, 80] as const).map((w) => (
+          {PAPERS.map(({ mm, inch }) => (
             <button
-              key={w}
+              key={mm}
               type="button"
-              onClick={() => change({ paper: w })}
+              aria-pressed={settings.paper === mm}
+              onClick={() => pickPaper(mm)}
               className={cn(
                 'flex-1 rounded-lg border py-2 text-caption font-bold',
-                settings.paper === w
+                settings.paper === mm
                   ? 'border-primary bg-primary-soft text-primary'
                   : 'border-border',
               )}
             >
-              {w} mm
+              {inch}
+              <span className="block text-small font-medium text-text-secondary">{mm} mm</span>
             </button>
           ))}
         </div>
+        <p className="text-small text-text-secondary">
+          Measure across the roll: about 8 cm is 3 inch, about 6 cm is 2 inch. Each slip is only as
+          long as what is on it.
+        </p>
+        {settings.mode === 'bluetooth' && supported && settings.btName && (
+          <div className="space-y-2">
+            <Button
+              size="sm"
+              variant="outline"
+              leftIcon={<Ruler className="size-4" />}
+              isLoading={busy === 'check'}
+              disabled={busy !== null}
+              onClick={() => void check()}
+            >
+              Not sure? Print a paper check
+            </Button>
+            {asking && (
+              <div className="space-y-2 rounded-xl bg-primary-soft p-3" role="status">
+                <p className="text-caption font-semibold text-foreground">
+                  On the slip, are START and END on the same line?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => pickPaper(80)}>
+                    Yes, 3 inch
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => pickPaper(58)}>
+                    No, 2 inch
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <label className="flex items-center justify-between gap-3">

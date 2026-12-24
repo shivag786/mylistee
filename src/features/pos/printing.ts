@@ -11,6 +11,30 @@ import type { Order, OrderItemLine } from '@/features/owner/orderTypes'
 import { qrModules, qrSvg, upiPayLink, type UpiPayee } from './upi'
 
 export type PaperWidth = 58 | 80
+/** The rolls shops buy, by both names: printers are sold in inches, rolls in mm. */
+export const PAPERS: { mm: PaperWidth; inch: string }[] = [
+  { mm: 58, inch: '2 inch' },
+  { mm: 80, inch: '3 inch' },
+]
+
+/** "3 inch (80 mm)". */
+export function paperLabel(paper: PaperWidth): string {
+  return `${PAPERS.find((p) => p.mm === paper)?.inch} (${paper} mm)`
+}
+
+/**
+ * The paper width a printer's name gives away ("XP-58", "POS-80C", "TM-T82"),
+ * else null. Printers have no common way to be asked for it.
+ */
+export function paperFromName(name: string | null | undefined): PaperWidth | null {
+  const n = name ?? ''
+  // Not inside a longer number or an address tail ("MPT_80A3").
+  const has = (size: string) => new RegExp(`(^|[^0-9])(${size})(mm|[a-z])?($|[^0-9a-z])`, 'i').test(n)
+  const three = has('80') || /3 ?inch|TM-?(T8[1238]|M30)/i.test(n)
+  const two = has('5[78]') || /2 ?inch|TM-?(P20|M10)|MPT-?(2|II)(?![0-9I])|MTP-?(2|II)(?![0-9I])/i.test(n)
+  return three === two ? null : three ? 80 : 58
+}
+
 export type PrintMode = 'browser' | 'bluetooth'
 
 export interface PrinterSettings {
@@ -307,7 +331,7 @@ export function kotCancelLines(order: Order): Line[] {
 /* ---------------------------------------------------- browser printing -- */
 
 /** What the printer can actually reach on each paper (the rest is margin). */
-const PRINTABLE_MM: Record<PaperWidth, number> = { 58: 48, 80: 72 }
+export const PRINTABLE_MM: Record<PaperWidth, number> = { 58: 48, 80: 72 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -371,13 +395,15 @@ hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0 } hr.solid { border
 /**
  * Each receipt's page as tall as the receipt itself (named pages), so the
  * print preview and the paper show the whole bill on one strip -- never cut
- * off at a default page height, never a long blank tail.
+ * off at a default page height, never a long blank tail. A page wider than it
+ * is tall counts as landscape and thermal printers turn it sideways, so a very
+ * short ticket is kept just taller than the paper is wide.
  */
 function fitPages(doc: Document, paper: PaperWidth): void {
   const mmPerPx = 25.4 / 96
   const rules = Array.from(doc.querySelectorAll('section')).map((section, i) => {
     const mm = Math.ceil(section.getBoundingClientRect().height * mmPerPx) + 2
-    return `@page p${i} { size: ${paper}mm ${Math.max(30, mm)}mm; margin: 0 }`
+    return `@page p${i} { size: ${paper}mm ${Math.max(paper + 1, mm)}mm; margin: 0 }`
   })
   const style = doc.createElement('style')
   style.textContent = rules.join('\n')
@@ -386,6 +412,14 @@ function fitPages(doc: Document, paper: PaperWidth): void {
 
 /** Opens the print dialog with the receipts, in a hidden frame. */
 export function printInBrowser(pages: Line[][], paper: PaperWidth): void {
+  printSlips(receiptHtml(pages, paper), paper)
+}
+
+/**
+ * Prints a page of slips: each <section style="page: p0"> (p1, p2…) gets a
+ * strip of its own, as long as it needs.
+ */
+export function printSlips(html: string, paper: PaperWidth): void {
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' })
@@ -395,7 +429,7 @@ export function printInBrowser(pages: Line[][], paper: PaperWidth): void {
   // Laid out at the paper's real width, so the measured heights are right.
   Object.assign(frame.style, { left: '-10000px', right: 'auto', width: `${paper}mm`, height: '10px' })
   doc.open()
-  doc.write(receiptHtml(pages, paper))
+  doc.write(html)
   doc.close()
   const done = () => setTimeout(() => frame.remove(), 1000)
   frame.contentWindow?.addEventListener('afterprint', done)
@@ -491,6 +525,16 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
     cmd(0x1d, 0x56, 0x42, 0x00) // cut (ignored by printers without a cutter)
   }
   return new Uint8Array(out)
+}
+
+/**
+ * A small slip to find the paper's width: one line as wide as 3 inch paper.
+ * On 2 inch paper it breaks, so START and END land apart (or END is missing).
+ */
+export function widthCheckBytes(): Uint8Array {
+  const line = `START${'-'.repeat(40)}END`
+  const text = `PAPER CHECK\n\n${line}\n\nSTART and END on one line?\nYes = 3 inch, No = 2 inch\n`
+  return new Uint8Array([0x1b, 0x40, ...new TextEncoder().encode(text), 0x1b, 0x64, 3, 0x1d, 0x56, 0x42, 0x00])
 }
 
 /**
@@ -650,18 +694,28 @@ export function disconnectBluetoothPrinter(): void {
   changed()
 }
 
+/** Sends bytes to the saved Bluetooth printer. Throws with a message to show. */
+async function sendBluetooth(bytes: Uint8Array, settings: PrinterSettings): Promise<void> {
+  if (!connected) await reconnectBluetoothPrinter(settings.btId)
+  if (!connected) {
+    throw new Error(
+      settings.btName
+        ? `Printer “${settings.btName}” is not connected. Turn it on, then Printer → Connect.`
+        : 'Connect your Bluetooth printer first (Printer → Connect).',
+    )
+  }
+  await connected.write(bytes)
+}
+
+/** Prints the paper check on the Bluetooth printer. Throws with a message to show. */
+export function printWidthCheck(settings: PrinterSettings): Promise<void> {
+  return sendBluetooth(widthCheckBytes(), settings)
+}
+
 /** Prints with the device's chosen method. Throws with a message to show. */
 export async function printPages(pages: Line[][], settings: PrinterSettings): Promise<void> {
   if (settings.mode === 'bluetooth') {
-    if (!connected) await reconnectBluetoothPrinter(settings.btId)
-    if (!connected) {
-      throw new Error(
-        settings.btName
-          ? `Printer “${settings.btName}” is not connected. Turn it on, then Printer → Connect.`
-          : 'Connect your Bluetooth printer first (Printer → Connect).',
-      )
-    }
-    await connected.write(escPos(pages, settings.paper))
+    await sendBluetooth(escPos(pages, settings.paper), settings)
     return
   }
   printInBrowser(pages, settings.paper)

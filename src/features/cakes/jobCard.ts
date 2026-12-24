@@ -1,11 +1,13 @@
+import { PRINTABLE_MM, printSlips, type PaperWidth } from '@/features/pos/printing'
 import { inr, kg } from './cakePrice'
 import type { CakeOrder } from './cakeTypes'
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-/** The baker's job card: 80 mm slip, big type for what matters, a tick list of extras. */
-export function jobCardHtml(orders: CakeOrder[], shop: string): string {
-  const card = (o: CakeOrder) => {
+/** The baker's job card, on the shop's own paper size: big type for what matters, a tick list of extras. */
+export function jobCardHtml(orders: CakeOrder[], shop: string, paper: PaperWidth): string {
+  const side = (paper - PRINTABLE_MM[paper]) / 2
+  const card = (o: CakeOrder, i: number) => {
     const rows = [
       ['WEIGHT', o.weight ? kg(o.weight).toUpperCase() : o.people ? `FOR ${o.people} PEOPLE` : 'SEE PHOTO / NOTE'],
       ['FLAVOUR', (o.flavour ?? 'SEE PHOTO / NOTE').toUpperCase()],
@@ -13,7 +15,7 @@ export function jobCardHtml(orders: CakeOrder[], shop: string): string {
       ['SHAPE', (o.shape ?? '—').toUpperCase()],
       ['DESIGN', (o.design?.name ?? '—').toUpperCase()],
     ]
-    return `<section class="card">
+    return `<section class="card" style="page: p${i}">
   <div class="c">${esc(shop.toUpperCase())}<br><small>CAKE JOB CARD · printed ${new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</small></div>
   <hr class="d2">
   <div class="row"><b class="big">${esc(o.code)}</b>${o.eggless ? '<span class="tag">EGGLESS</span>' : ''}</div>
@@ -38,23 +40,21 @@ export function jobCardHtml(orders: CakeOrder[], shop: string): string {
   }
   return `<!doctype html><html><head><meta charset="utf-8"><title>Cake job cards</title>
 <style>
-@page { size: 80mm auto; margin: 4mm }
-body { font-family: 'Roboto Mono', ui-monospace, Menlo, monospace; color: #111; margin: 0 }
-.card { width: 72mm; padding: 2mm 0 6mm; page-break-after: always; font-size: 12px; line-height: 1.35 }
+@page { size: ${paper}mm 200mm; margin: 0 }
+* { box-sizing: border-box }
+body { width: ${paper}mm; background: #fff; font-family: 'Roboto Mono', ui-monospace, Menlo, monospace; color: #111; margin: 0 }
+.card { width: ${paper}mm; padding: 3mm ${side}mm 6mm; break-after: page; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 1.35 }
+.card:last-child { break-after: auto }
 .c { text-align: center; font-weight: 700 } small { font-size: 10px; display: inline-block; margin-top: 4px }
 hr.d2 { border: 0; border-top: 2px dashed #111 } hr.d1 { border: 0; border-top: 1px dashed #111 }
-.row { display: flex; justify-content: space-between; gap: 8px } .big { font-size: 22px } .big2 { font-size: 15px; font-weight: 700 }
+.row { display: flex; justify-content: space-between; gap: 8px } .row > :last-child { text-align: right; min-width: 0 } .big { font-size: 22px } .big2 { font-size: 15px; font-weight: 700 }
 .tag { border: 2px solid #111; padding: 0 4px; font-weight: 700; align-self: center }
 .due { background: #111; color: #fff; padding: 4px 6px; margin: 4px 0 } .due b { font-size: 16px }
 .msg { font-size: 18px; font-weight: 700; border: 2px solid #111; padding: 5px; text-align: center; margin: 2px 0 4px }
 .note { font-weight: 700 }
-</style></head><body>${orders.map(card).join('')}<script>window.onload=()=>{window.print()}</script></body></html>`
+</style></head><body>${orders.map(card).join('')}</body></html>`
 }
 
-export function printJobCards(orders: CakeOrder[], shop: string) {
-  const w = window.open('', '_blank', 'width=420,height=720')
-  if (!w) return false
-  w.document.write(jobCardHtml(orders, shop))
-  w.document.close()
-  return true
+export function printJobCards(orders: CakeOrder[], shop: string, paper: PaperWidth) {
+  printSlips(jobCardHtml(orders, shop, paper), paper)
 }
