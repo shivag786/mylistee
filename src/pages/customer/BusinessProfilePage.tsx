@@ -151,7 +151,9 @@ export function BusinessProfilePage() {
             document.getElementById('shop-tabs')?.scrollIntoView({ behavior: 'smooth' })
           }}
           actions={<FavoriteButton slug={business.slug} name={business.name} isFavorite={business.isFollowing} />}
-        />
+        >
+          <SpinSection business={business} spin={spinState} tableId={tableParam} />
+        </ShopHero>
 
         {/* Owner closed the shop for a while, or paused orders. */}
         {business.closedUntil ? (
@@ -239,7 +241,6 @@ export function BusinessProfilePage() {
           onAdd={takingOrders ? handleAdd : undefined}
           onShowMenu={showMenu}
         />
-        <SpinSection business={business} spin={spinState} tableId={tableParam} />
         {data.perks?.loyalty && <LoyaltyJourney loyalty={data.perks.loyalty} />}
 
         {/* Tabs */}

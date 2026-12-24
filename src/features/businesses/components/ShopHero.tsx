@@ -23,11 +23,14 @@ export function ShopHero({
   business,
   actions,
   onReviews,
+  children,
 }: {
   business: PublicBusiness
   actions?: ReactNode
   /** Opens the reviews when the rating is tapped. */
   onReviews: () => void
+  /** Shown right under the name and status, on the first screen of any phone. */
+  children?: ReactNode
 }) {
   const reduce = useReducedMotion()
   const hasHours = Boolean(business.openingTime && business.closingTime)
@@ -88,6 +91,8 @@ export function ShopHero({
           </span>
         )}
       </div>
+
+      {children}
 
       {business.description && <ExpandableText text={business.description} limit={110} />}
 

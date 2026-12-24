@@ -8,17 +8,27 @@ const key = (slug: string) => `listee.spinBox.${slug}`
 /** The server keeps an unopened box for an hour; let go of it a little sooner. */
 const KEEP_MS = 55 * 60_000
 
+function read(slug: string): { token: string; at: number } | null {
+  try {
+    const box = JSON.parse(storage.get(key(slug)) ?? 'null') as { token?: unknown; at?: unknown } | null
+    const at = Number(box?.at)
+    return box && typeof box.token === 'string' && Date.now() - at < KEEP_MS ? { token: box.token, at } : null
+  } catch {
+    return null
+  }
+}
+
 export const spinBox = {
   save(slug: string, token: string): void {
     storage.set(key(slug), JSON.stringify({ token, at: Date.now() }))
   },
   get(slug: string): string | null {
-    try {
-      const box = JSON.parse(storage.get(key(slug)) ?? 'null') as { token?: unknown; at?: unknown } | null
-      return box && typeof box.token === 'string' && Date.now() - Number(box.at) < KEEP_MS ? box.token : null
-    } catch {
-      return null
-    }
+    return read(slug)?.token ?? null
+  },
+  /** "9:20 pm": till when the box waiting here can be opened. */
+  keptTill(slug: string): string | null {
+    const box = read(slug)
+    return box && new Date(box.at + KEEP_MS).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
   },
   clear(slug: string): void {
     storage.remove(key(slug))

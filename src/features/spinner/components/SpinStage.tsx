@@ -37,6 +37,9 @@ export function Glow({ className }: { className: string }) {
   )
 }
 
+/** The dialog is on screen before the wheel starts by itself. */
+const START_MS = 350
+
 /** wheel → (again → wheel) → box, locked → opening → won */
 type Step = 'wheel' | 'again' | 'box' | 'opening' | 'won'
 
@@ -45,9 +48,9 @@ const reasonOf = (err: unknown) => (err instanceof ApiError ? err.reason : MESSA
 /**
  * The whole game in one dialog. Anyone turns the wheel; it stops on "1 more
  * spin" or on a locked treasure box. Signing in turns the key, and what was
- * won rises out of the box.
+ * won rises out of the box. What may be inside is never told before that.
  */
-export function SpinStage({ business, used, coins, onClose }: { business: PublicBusiness; used: boolean; coins: number; onClose: () => void }) {
+export function SpinStage({ business, used, spinNow, onClose }: { business: PublicBusiness; used: boolean; spinNow: boolean; onClose: () => void }) {
   const reduce = useReducedMotion()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -64,9 +67,11 @@ export function SpinStage({ business, used, coins, onClose }: { business: Public
   const [askSignIn, setAskSignIn] = useState(false)
   // This spin was still free when the dialog opened; winning it here must not grey out the end.
   const [spent, setSpent] = useState(used)
+  // Opened by a tap on "SPIN NOW": that tap is the spin.
+  const [starting, setStarting] = useState(spinNow && !used && !token)
   const sound = useSpinFeedback('sound')
   const buzz = useSpinFeedback('buzz')
-  const busy = draw.isPending || turning !== null || openBox.isPending || step === 'opening'
+  const busy = starting || draw.isPending || turning !== null || openBox.isPending || step === 'opening'
 
   // The chest is fetched while the wheel is being looked at.
   useEffect(() => {
@@ -84,12 +89,31 @@ export function SpinStage({ business, used, coins, onClose }: { business: Public
     }
   }
 
+  const spin = useRef(handleSpin)
+  useEffect(() => {
+    spin.current = handleSpin
+  })
+  useEffect(() => {
+    if (!starting) return
+    const t = window.setTimeout(() => {
+      setStarting(false)
+      void spin.current()
+    }, START_MS)
+    return () => window.clearTimeout(t)
+  }, [starting])
+
   function handleRest() {
     if (!turning) return
     setTurning(null)
     spinWin()
     if (turning.draw.result === 'box') spinBox.save(business.slug, turning.draw.token)
     setStep(turning.draw.result)
+  }
+
+  /** The box itself, or the button under it. */
+  function handleBox() {
+    if (isAuthenticated) void handleOpen()
+    else setAskSignIn(true)
   }
 
   // One box, one ask: signing in can report back more than once.
@@ -122,8 +146,12 @@ export function SpinStage({ business, used, coins, onClose }: { business: Public
   const getApp = coinsWon > 0 && !isIos()
 
   const [title, line] = {
-    wheel: ['Ghumao aur jeeto', spent ? 'Aaj ka spin ho gaya. Kal naya free spin milega.' : 'Roz 1 free spin, login ki zaroorat nahi'],
-    again: ['1 aur spin mil gaya!', 'Turant dobara ghumao'],
+    wheel: spent
+      ? ['Kal phir ek box!', 'Aaj ka spin ho gaya. Kal naya free spin milega.']
+      : busy
+        ? ['Kya niklega?', 'Wheel ruka to pata chalega']
+        : ['Ghumao aur jeeto', isAuthenticated ? 'Aaj ka 1 free spin' : 'Aaj ka 1 free spin, bina login'],
+    again: busy ? ['Kya niklega?', 'Ek aur mauka'] : ['1 aur spin mil gaya!', 'Turant dobara ghumao'],
     box: ['Inaam box mein hai!', isAuthenticated ? 'Taala kholo aur dekho kya mila' : 'Login karo, taala khul jayega'],
     opening: ['Taala khul raha hai…', business.name],
     won: ['Mubarak ho!', reward ? 'Aapke Listee wallet mein aa gaya' : 'Aapne jeeta'],
@@ -172,7 +200,8 @@ export function SpinStage({ business, used, coins, onClose }: { business: Public
               key="wheel"
               exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
               transition={{ duration: 0.3 }}
-              className="absolute inset-0 grid place-items-center"
+              onClick={() => !busy && !spent && void handleSpin()}
+              className={cn('absolute inset-0 grid place-items-center', !busy && !spent && 'cursor-pointer')}
             >
               <SpinnerWheel
                 slices={slices}
@@ -194,6 +223,9 @@ export function SpinStage({ business, used, coins, onClose }: { business: Public
             }}
             className="size-full [mask-image:linear-gradient(transparent,#000_12%,#000_90%,transparent)]"
           />
+        )}
+        {step === 'box' && (
+          <button type="button" onClick={handleBox} disabled={busy} tabIndex={-1} aria-hidden className="absolute inset-0 cursor-pointer" />
         )}
         <AnimatePresence>
           {step === 'won' && won && (
@@ -228,20 +260,14 @@ export function SpinStage({ business, used, coins, onClose }: { business: Public
       <div className="relative z-10 space-y-3 text-center">
         {(step === 'wheel' || step === 'again') && (
           <>
-            <ul className="flex flex-wrap justify-center gap-1.5" aria-label="Is box mein ho sakta hai">
-              {[...business.offers.map((p) => ({ id: p.id, title: p.title })), ...(coins > 0 ? [{ id: 'coins', title: `${coins} coins` }] : [])].map((p) => (
-                <li key={p.id} className="max-w-full truncate rounded-full border border-white/20 bg-white/10 px-3 py-1 text-small font-bold">
-                  {p.title}
-                </li>
-              ))}
-            </ul>
             <button type="button" onClick={() => void handleSpin()} disabled={busy || spent} className={BIG_BUTTON}>
               {busy ? 'Good luck…' : spent ? 'Kal phir aana' : step === 'again' ? 'DOBARA GHUMAO' : 'SPIN NOW'}
             </button>
+            <p className="line-clamp-2 text-caption text-stage-muted">Inaam {business.name} ki taraf se</p>
           </>
         )}
         {(step === 'box' || step === 'opening') && (
-          <button type="button" onClick={() => (isAuthenticated ? void handleOpen() : setAskSignIn(true))} disabled={busy} className={BIG_BUTTON}>
+          <button type="button" onClick={handleBox} disabled={busy} className={BIG_BUTTON}>
             {busy ? 'Ruko…' : isAuthenticated ? 'BOX KHOLO' : 'LOGIN KARKE BOX KHOLO'}
           </button>
         )}

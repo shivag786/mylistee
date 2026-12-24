@@ -11,6 +11,8 @@ describe('spinBox', () => {
     spinBox.save('cafe', 'key-1')
     expect(spinBox.get('cafe')).toBe('key-1')
     expect(spinBox.get('other')).toBeNull()
+    expect(spinBox.keptTill('cafe')).toMatch(/\d:\d\d/)
+    expect(spinBox.keptTill('other')).toBeNull()
     vi.advanceTimersByTime(56 * 60_000)
     expect(spinBox.get('cafe')).toBeNull()
   })
