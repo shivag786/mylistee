@@ -37,6 +37,7 @@ export function useOrderStatus() {
       ownerOrderService.setStatus(v.id, v.status, v.paymentMethod, v.payment, v.reason, v.prepMinutes),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
+      void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
     },
   })
 }

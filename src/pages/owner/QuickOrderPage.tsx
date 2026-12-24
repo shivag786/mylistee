@@ -214,7 +214,7 @@ const QUICK_DISCOUNTS = [
 function fail(err: unknown) {
   toast.error(
     err instanceof ApiError
-      ? err.message
+      ? err.reason
       : err instanceof Error
         ? err.message
         : MESSAGES.errors.generic,
@@ -1194,7 +1194,7 @@ export function QuickOrderPage() {
                   {count === 1 ? 'item' : 'items'} {runningOrder ? 'to add' : 'on this bill'}
                 </p>
               )}
-              {runningOrder && <RunningBill order={runningOrder} />}
+              {runningOrder && <RunningBill order={runningOrder} unsent={count} onCancelled={resetBill} />}
               {!nothingNew && (
                 <BillLines
                   cart={cart}
@@ -1216,7 +1216,7 @@ export function QuickOrderPage() {
               ref={billBox}
               className="scroll-grab relative hidden min-h-20 space-y-2 overflow-y-auto pr-1 lg:block lg:flex-1"
             >
-              {runningOrder && <RunningBill order={runningOrder} />}
+              {runningOrder && <RunningBill order={runningOrder} unsent={count} onCancelled={resetBill} />}
               <BillLines
                 cart={cart}
                 flashKey={flash?.key}
@@ -1766,6 +1766,9 @@ export function QuickOrderPage() {
       {editing && (
         <EditOrderDialog
           order={editing}
+          onCancelled={(o) => {
+            if (target?.addTo?.id === o.id) resetBill()
+          }}
           onClose={() => {
             setEditing(null)
             void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
@@ -3246,9 +3249,21 @@ const CANCEL_REASONS = [
 /**
  * A running table bill: what each KOT took to the kitchen, with a cancel per
  * line (reason optional). Cancelled food stays, struck out, out of the total.
+ * Taking off the last item cancels the order: said before it happens.
  */
-function RunningBill({ order }: { order: Order }) {
+function RunningBill({
+  order,
+  unsent,
+  onCancelled,
+}: {
+  order: Order
+  /** New items picked for this bill and not sent yet. */
+  unsent: number
+  /** Its last item was cancelled, and the order with it. */
+  onCancelled: () => void
+}) {
   const qc = useQueryClient()
+  const setStatus = useOrderStatus()
   const kotFor = useKotFor()
   const [cancelling, setCancelling] = useState<{ id: number; name: string; max: number } | null>(
     null,
@@ -3258,11 +3273,20 @@ function RunningBill({ order }: { order: Order }) {
   const [busy, setBusy] = useState(false)
   const kots = [...new Set(order.items.map((i) => i.kotNo ?? 1))].sort((a, b) => a - b)
   const cancelled = order.cancelledItems ?? []
+  const wholeOrder =
+    !!cancelling && qty >= cancelling.max && order.items.every((i) => i.id === cancelling.id || i.quantity === 0)
 
   async function confirmCancel() {
     if (!cancelling) return
     setBusy(true)
     try {
+      if (wholeOrder) {
+        await setStatus.mutateAsync({ id: order.id, status: 'cancelled', reason: reason.trim() || undefined })
+        toast.success(`${order.tableLabel ? `Table ${order.tableLabel}` : `#${order.token}`} cancelled`)
+        setCancelling(null)
+        onCancelled()
+        return
+      }
       await apiClient.patch<Order>(`business/orders/${order.id}`, {
         quantities: { [cancelling.id]: cancelling.max - qty },
         cancelReason: reason.trim() || undefined,
@@ -3353,12 +3377,24 @@ function RunningBill({ order }: { order: Order }) {
       <Dialog open={!!cancelling} onOpenChange={(o) => !o && setCancelling(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Cancel {cancelling?.name}?</DialogTitle>
+            <DialogTitle>
+              {wholeOrder ? `Cancel the whole order #${order.token}?` : `Cancel ${cancelling?.name}?`}
+            </DialogTitle>
             <DialogDescription>
-              It stays on the bill struck out, not in the total.
-              {kotFor(order) && ' Print KOT is asked on the bill, once for everything you cancel.'}
+              {wholeOrder
+                ? `${cancelling?.name} is the last item on this bill.`
+                : 'It stays on the bill struck out, not in the total.'}
+              {!wholeOrder && kotFor(order) && ' Print KOT is asked on the bill, once for everything you cancel.'}
             </DialogDescription>
           </DialogHeader>
+          {wholeOrder && (
+            <p role="alert" className="rounded-xl bg-destructive-soft px-3 py-2.5 text-caption font-semibold text-destructive">
+              Taking it off cancels the order{order.tableLabel ? ` and frees table ${order.tableLabel}` : ''}. This can&apos;t be
+              undone.
+              {unsent > 0 && ` ${unsent} new ${unsent === 1 ? 'item' : 'items'} not sent yet will go too.`}
+              {!!order.paidOnline && (order.onlineAmount ?? 0) > 0 && ` ${money(order.onlineAmount ?? 0)} paid online goes back to the customer.`}
+            </p>
+          )}
           {cancelling && cancelling.max > 1 && (
             <div className="flex items-center gap-3">
               <span className="text-caption font-bold">How many</span>
@@ -3412,14 +3448,14 @@ function RunningBill({ order }: { order: Order }) {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" onClick={() => setCancelling(null)}>
-              Keep it
+              {wholeOrder ? 'Keep order' : 'Keep it'}
             </Button>
             <Button
               className="bg-red-600 text-white hover:bg-red-700"
               isLoading={busy}
               onClick={() => void confirmCancel()}
             >
-              Cancel {qty > 1 ? `${qty} items` : 'item'}
+              {wholeOrder ? 'Yes, cancel order' : `Cancel ${qty > 1 ? `${qty} items` : 'item'}`}
             </Button>
           </div>
         </DialogContent>

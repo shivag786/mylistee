@@ -42,6 +42,11 @@ export class ApiError extends Error {
     this.errors = errors
   }
 
+  /** What went wrong in words: the first field's own message, not "The given data was invalid". */
+  get reason(): string {
+    return Object.values(this.errors ?? {})[0]?.[0] ?? this.message
+  }
+
   get isNetworkError(): boolean {
     return this.status === 0
   }

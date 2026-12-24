@@ -13,9 +13,10 @@ import { Spinner } from '@/components/feedback/Spinner'
 import { useProductCategories, useProducts } from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useTables } from '@/features/owner/hooks/useServiceSettings'
-import { useEditOrder } from '@/features/owner/hooks/useOrders'
+import { useEditOrder, useOrderStatus } from '@/features/owner/hooks/useOrders'
 import type { Order, OrderEditInput } from '@/features/owner/orderTypes'
 import type { Product } from '@/features/owner/productTypes'
+import { CancelOrderDialog } from './CancelOrderDialog'
 import { MenuPicker, type MenuPickerHandle, type PickedLine } from '@/features/pos/MenuPicker'
 import { OptionsDialog } from '@/features/pos/OptionsDialog'
 import { useKotFor } from '@/features/pos/usePrintOrder'
@@ -36,12 +37,23 @@ const money = (n: number) => `₹${Math.round(n * 100) / 100}`
  * table, customer and the shop's discount. Ctrl+Enter saves. The server works
  * the bill out again.
  */
-export function EditOrderDialog({ order, onClose }: { order: Order | null; onClose: () => void }) {
+export function EditOrderDialog({
+  order,
+  onClose,
+  onCancelled,
+}: {
+  order: Order | null
+  onClose: () => void
+  /** Every item was taken off, so the whole order was cancelled. */
+  onCancelled?: (order: Order) => void
+}) {
   const { data: tables } = useTables()
   const { data: products = [], isLoading: menuLoading } = useProducts()
   const { data: combos = [] } = useCombos()
   const { data: categories } = useProductCategories()
   const edit = useEditOrder()
+  const setStatus = useOrderStatus()
+  const [cancelAsk, setCancelAsk] = useState(false)
   const kotFor = useKotFor()
   const menu = useRef<MenuPickerHandle>(null)
   const [table, setTable] = useState<string | null | undefined>(undefined)
@@ -63,6 +75,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
     setTable(undefined)
     setQty({})
     setAdded([])
+    setCancelAsk(false)
     setPane('menu')
     setName(order?.customerName ?? '')
     setPhone(order?.deliveryPhone ?? '')
@@ -130,6 +143,9 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
     lines.reduce((s, l) => s + (qty[l.id!] ?? l.quantity), 0) +
     added.reduce((s, a) => s + a.quantity, 0)
 
+  // A bill with no item left is a cancelled order: ask that, never save it empty.
+  const nothingLeft = lines.length > 0 && itemCount === 0
+
   // On the order already (by name) plus what is being added now.
   const qtyOf = (type: 'product' | 'combo', id: string) => {
     const now = added
@@ -161,7 +177,9 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
   }
 
   function save() {
-    if (!order || !dirty || phoneBad || discBad || edit.isPending) return
+    if (!order || !dirty || edit.isPending) return
+    if (nothingLeft) return setCancelAsk(true)
+    if (phoneBad || discBad) return
     const input: OrderEditInput = {}
     if (tableChanged) input.table = table ?? null
     if (changedQty.length)
@@ -188,7 +206,7 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
           onClose()
         },
         onError: (err) =>
-          toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),
+          toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
       },
     )
   }
@@ -471,19 +489,24 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
                 </span>
                 <span>{money(estimate - discEstimate)}</span>
               </p>
+              {nothingLeft && (
+                <p role="status" className="rounded-lg bg-destructive-soft px-3 py-2 text-caption font-semibold text-destructive">
+                  No item is left, so the whole order will be cancelled.
+                </p>
+              )}
               <div className="flex gap-2">
                 <Button variant="outline" size="md" onClick={onClose}>
                   Close
                 </Button>
                 <Button
-                  variant="success"
+                  variant={nothingLeft ? 'danger' : 'success'}
                   size="md"
                   className="flex-1"
                   isLoading={edit.isPending}
-                  disabled={!dirty || phoneBad || discBad}
+                  disabled={!dirty || (!nothingLeft && (phoneBad || discBad))}
                   onClick={save}
                 >
-                  Save changes{' '}
+                  {nothingLeft ? 'Cancel order' : 'Save changes'}{' '}
                   <kbd className="ml-2 hidden rounded bg-white/25 px-1.5 text-[0.65rem] md:inline">
                     Ctrl+Enter
                   </kbd>
@@ -492,6 +515,27 @@ export function EditOrderDialog({ order, onClose }: { order: Order | null; onClo
             </div>
           </div>
         </div>
+
+        <CancelOrderDialog
+          order={order}
+          open={cancelAsk}
+          busy={setStatus.isPending}
+          onClose={() => setCancelAsk(false)}
+          onConfirm={(reason) =>
+            setStatus.mutate(
+              { id: order.id, status: 'cancelled', reason },
+              {
+                onSuccess: () => {
+                  toast.success(`Order #${order.token} cancelled`)
+                  setCancelAsk(false)
+                  onCancelled?.(order)
+                  onClose()
+                },
+                onError: (err) => toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
+              },
+            )
+          }
+        />
 
         <OptionsDialog
           product={picking?.product ?? null}
