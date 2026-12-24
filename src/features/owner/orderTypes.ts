@@ -197,6 +197,8 @@ export interface OrderEditInput {
   /** The customer typed at the counter; '' clears. */
   customerName?: string
   customerPhone?: string
+  /** One of the customer's own coupons; '' takes it off. Replaces the shop's discount. */
+  couponCode?: string
   /** The shop's own discount on the bill; value 0 removes it. */
   discount?: { type: 'percent' | 'amount'; value: number; reason?: string }
 }

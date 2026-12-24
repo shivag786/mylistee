@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { AlertTriangle, MessageCircle, Printer, ReceiptText } from 'lucide-react'
+import { AlertTriangle, MessageCircle, Phone, Printer, ReceiptText, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -12,6 +12,7 @@ import { cn } from '@/utils/cn'
 import { errorText, finalBill, finalBillCustomer, finalBillPreview, PAY_MESSAGE_KEY } from '../payMessage'
 import { useEditOrder } from '../hooks/useOrders'
 import type { Order, OrderEditInput } from '../orderTypes'
+import { BillCoupons } from './BillCoupons'
 
 const money = (n: number) => `₹${(Math.round(n * 100) / 100).toLocaleString('en-IN')}`
 const QUICK = [
@@ -62,7 +63,9 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
     order.manualDiscountPercent != null ? String(order.manualDiscountPercent) : order.manualDiscount ? String(order.manualDiscount) : '',
   )
   const [reason, setReason] = useState(order.discountReason ?? '')
-  const [phone, setPhone] = useState('')
+  const startPhone = (order.deliveryPhone ?? '').replace(/\D/g, '').slice(-10)
+  const [phone, setPhone] = useState(startPhone)
+  const [coupon, setCoupon] = useState<string | null>(order.couponCode ?? null)
   // Null until the owner types: an old customer's name fills in by itself.
   const [typedName, setTypedName] = useState<string | null>(null)
   const [doPrint, setDoPrint] = useState(true)
@@ -77,41 +80,57 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
   }, [preview.data])
 
   const p = preview.data
-  const phoneDigits = phone.replace(/\D/g, '').slice(-10)
-  const addingPhone = !order.hasMobile && phoneDigits.length === 10
+  // An order from the customer's own Listee account keeps its name and number.
+  const locked = order.source !== 'counter' && !!order.hasMobile
+  const phoneOk = /^[6-9]\d{9}$/.test(phone)
+  const phoneBad = !locked && phone !== '' && !phoneOk && phone !== startPhone
+  const phoneChanged = !locked && phone !== startPhone && (phoneOk || phone === '')
   const known = useQuery({
-    queryKey: ['owner', 'final-bill-customer', phoneDigits],
-    queryFn: () => finalBillCustomer(phoneDigits),
-    enabled: addingPhone,
-    staleTime: 60_000,
+    queryKey: ['owner', 'final-bill-customer', order.id, order.total, locked ? '' : phone],
+    queryFn: () => finalBillCustomer(order.id, locked ? undefined : phone),
+    enabled: locked || phoneOk,
+    // A coupon can be used on another bill meanwhile: always ask again.
+    staleTime: 0,
     retry: false,
   })
-  const oldName = addingPhone ? (known.data?.name ?? null) : null
-  const name = typedName ?? oldName ?? order.customerName ?? ''
+  const oldName = locked || phoneOk ? (known.data?.name ?? null) : null
+  const name = typedName ?? (phoneChanged ? oldName : null) ?? order.customerName ?? oldName ?? ''
+  const coupons = locked || phoneOk ? (known.data?.coupons ?? []) : []
+  const applied = coupon
+    ? { code: coupon, saves: coupons.find((c) => c.code === coupon)?.saves ?? (coupon === order.couponCode ? (order.couponDiscount ?? 0) : 0) }
+    : null
+  const couponChanged = (coupon ?? '') !== (order.couponCode ?? '')
   const noMobileOnly = p?.whatsappBlocked === 'This order has no customer mobile number.'
   // Off in Settings: no switch at all. Blocked: shown, off, with the reason as a tag.
   const waOff = !p || p.mode === 'off'
-  const waBlocked = !waOff && !!p?.whatsappBlocked && !(noMobileOnly && addingPhone)
+  const noPhone = !locked && !phoneOk && !(order.hasMobile && phone === startPhone && phone === '')
+  const waBlocked = !waOff && (noPhone || (!!p?.whatsappBlocked && !noMobileOnly))
   const lowBalance = !!p?.shopPays && p.balance < p.price
 
   const oldDisc = order.manualDiscountPercent != null ? order.manualDiscountPercent : (order.manualDiscount ?? 0)
   const oldType = order.manualDiscountPercent != null || !order.manualDiscount ? 'percent' : 'amount'
-  const discNum = Number(discValue || 0)
-  const discBad = discValue !== '' && (Number.isNaN(discNum) || discNum < 0 || (discType === 'percent' && discNum > 100))
+  // One discount at a time: with a coupon on, the shop's own stays off.
+  const discNum = coupon ? 0 : Number(discValue || 0)
+  const discBad = !coupon && discValue !== '' && (Number.isNaN(discNum) || discNum < 0 || (discType === 'percent' && discNum > 100))
   const discChanged = discNum !== oldDisc || (discNum > 0 && (discType !== oldType || reason.trim() !== (order.discountReason ?? '')))
-  const newDisc = discNum > 0 ? (discType === 'percent' ? (order.subtotal * Math.min(discNum, 100)) / 100 : Math.min(discNum, order.subtotal)) : 0
-  const total = Math.max(0, order.total + (order.manualDiscount ?? 0) - newDisc)
+  // The shop's own bill offer steps aside for a coupon, and returns without it.
+  const billOffer = coupon ? 0 : order.couponCode ? (known.data?.billOffer ?? 0) : (order.billDiscount ?? 0)
+  const discBase = Math.max(0, order.subtotal - billOffer)
+  const newDisc = discNum > 0 ? (discType === 'percent' ? (discBase * Math.min(discNum, 100)) / 100 : Math.min(discNum, discBase)) : 0
+  const before = order.total + (order.manualDiscount ?? 0) + (order.couponDiscount ?? 0) + (order.billDiscount ?? 0)
+  const total = Math.max(0, before - billOffer - (applied?.saves ?? 0) - newDisc)
   const due = Math.max(0, total - (order.total - (order.amountDue ?? order.total)))
 
   async function submit() {
-    if (discBad || busy) return
+    if (discBad || phoneBad || busy) return
     setBusy(true)
     try {
       // The discount and a new number go on the order first, so the bill carries them.
       const input: OrderEditInput = {}
+      if (couponChanged) input.couponCode = coupon ?? ''
       if (discChanged) input.discount = { type: discType, value: discNum, reason: reason.trim() || undefined }
-      if (addingPhone) input.customerPhone = phoneDigits
-      if (!order.hasMobile && name.trim() && name.trim() !== (order.customerName ?? '').trim()) input.customerName = name.trim()
+      if (phoneChanged) input.customerPhone = phone
+      if (!locked && name.trim() !== (order.customerName ?? '').trim()) input.customerName = name.trim()
       if (Object.keys(input).length) await edit.mutateAsync({ id: order.id, input })
 
       const res = await finalBill(order.id, { print: doPrint, whatsapp: !waOff && !waBlocked && doWhatsApp })
@@ -128,7 +147,7 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
         if (res.whatsapp.sent) toast.success('Bill sent on WhatsApp')
         else toast.warning(res.whatsapp.message)
       } else if (waBlocked && doWhatsApp) {
-        toast.warning(lowBalance ? 'WhatsApp skipped · low balance' : 'WhatsApp skipped · no mobile number')
+        toast.warning(noPhone ? 'WhatsApp skipped · no mobile number' : 'WhatsApp skipped · low balance')
       }
       onClose()
     } catch (err) {
@@ -140,16 +159,77 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] max-w-md overflow-y-auto">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto px-4 pb-0 sm:max-w-lg sm:px-6">
         <DialogHeader>
           <DialogTitle>
             Final bill · #{order.token}
             {order.tableLabel ? <span className="ml-2 text-primary">· Table {order.tableLabel}</span> : null}
           </DialogTitle>
-          <DialogDescription>Add a discount if you want, check the total, then send the bill.</DialogDescription>
+          <DialogDescription>Add the customer, apply their coupon or a discount, then send the bill.</DialogDescription>
         </DialogHeader>
 
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
+            <section className="space-y-1.5" aria-label="Customer">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="fb-phone" className="flex items-center gap-1.5 text-caption font-bold">
+                    <Phone className="size-3.5 shrink-0 text-primary" aria-hidden /> Mobile
+                  </label>
+                  <Input
+                    id="fb-phone"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={phone}
+                    disabled={locked}
+                    aria-invalid={phoneBad}
+                    onChange={(e) => {
+                      const next = e.target.value.replace(/\D/g, '').slice(0, 10)
+                      setPhone(next)
+                      // A coupon is one customer's: another number starts without it.
+                      setCoupon(next === startPhone ? (order.couponCode ?? null) : null)
+                      if (!order.hasMobile && next.length === 10 && !lowBalance) setDoWhatsApp(true)
+                    }}
+                    placeholder={locked ? 'Listee account' : '10 digits'}
+                  />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="fb-name" className="flex items-center gap-1.5 text-caption font-bold">
+                    <User className="size-3.5 shrink-0 text-primary" aria-hidden /> Name
+                  </label>
+                  <Input
+                    id="fb-name"
+                    value={name}
+                    maxLength={80}
+                    autoComplete="off"
+                    disabled={locked}
+                    onChange={(e) => setTypedName(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+              </div>
+              {phoneBad && phone.length === 10 && <p className="text-small text-destructive">An Indian mobile starts with 6, 7, 8 or 9.</p>}
+              {phoneBad && phone.length < 10 && <p className="text-small text-text-muted">{phone.length}/10 digits</p>}
+              {phoneChanged && oldName && (
+                <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} role="status" className="text-small font-semibold text-success">
+                  ✓ Old customer · {oldName}
+                </motion.p>
+              )}
+              {known.isError && <p className="text-small text-warning">Could not check this customer&apos;s coupons. You can still make the bill.</p>}
+            </section>
+
+            {(coupons.length > 0 || applied) && (
+              <BillCoupons
+                coupons={coupons}
+                applied={applied}
+                onApply={(code) => {
+                  setCoupon(code)
+                  setDiscValue('')
+                  setReason('')
+                }}
+                onRemove={() => setCoupon(null)}
+              />
+            )}
+
             <ul className="max-h-36 space-y-0.5 overflow-y-auto rounded-xl border border-border p-2.5 text-caption">
               {order.items.map((i, k) => (
                 <li key={k} className="flex justify-between gap-2">
@@ -161,6 +241,11 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
               ))}
             </ul>
 
+            {coupon ? (
+              <p className="rounded-xl bg-surface-muted/70 px-3 py-2.5 text-caption text-text-secondary">
+                <b className="text-foreground">Shop discount is off.</b> Only one discount works at a time. Remove the coupon to give your own.
+              </p>
+            ) : (
             <section className="space-y-2">
               <p className="text-caption font-bold">
                 Shop discount <span className="font-normal text-text-secondary">(optional)</span>
@@ -212,15 +297,17 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
               )}
               {discBad && <p className="text-small text-destructive">A percent discount can be up to 100.</p>}
             </section>
+            )}
 
             <section className="space-y-1 rounded-xl bg-surface-muted/70 p-3 text-caption">
               <Line label="Items" value={money(order.subtotal)} />
-              {(order.couponDiscount ?? 0) > 0 && <Line label={`Coupon ${order.couponCode ?? ''}`} value={`− ${money(order.couponDiscount ?? 0)}`} green />}
+              {billOffer > 0 && <Line label="Bill offer" value={`− ${money(billOffer)}`} green />}
+              {applied && <Line label={`Coupon ${applied.code}`} value={`− ${money(applied.saves)}`} green />}
               {order.coinsUsed > 0 && <Line label="Coins" value={`− ${money(order.coinDiscount)}`} green />}
               {newDisc > 0 && <Line label={`Shop discount${discType === 'percent' ? ` ${discNum}%` : ''}`} value={`− ${money(newDisc)}`} green />}
               {order.deliveryFee > 0 && <Line label="Delivery" value={money(order.deliveryFee)} />}
               <p className="flex items-baseline justify-between border-t border-border pt-1.5 text-body font-extrabold text-foreground">
-                <span>Total{discChanged ? <span className="ml-1 text-small font-medium text-text-muted">(about, tax worked out on send)</span> : null}</span>
+                <span>Total{(discChanged || couponChanged) && order.tax ? <span className="ml-1 text-small font-medium text-text-muted">(about, tax worked out on send)</span> : null}</span>
                 <span className="text-title">{money(total)}</span>
               </p>
               {due < total && <Line label="Left to pay" value={money(due)} />}
@@ -245,43 +332,15 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
                   {waBlocked && (
                     <p className="flex items-start gap-1.5 text-small font-semibold text-warning">
                       <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
-                      {lowBalance ? `Skipped: low WhatsApp balance (${money(p!.balance)}). Recharge in Settings → WhatsApp.` : `Skipped: ${p!.whatsappBlocked}`}
+                      {noPhone ? 'Skipped: add the customer mobile above.' : lowBalance ? `Skipped: low WhatsApp balance (${money(p!.balance)}). Recharge in Settings → WhatsApp.` : `Skipped: ${p!.whatsappBlocked}`}
                     </p>
-                  )}
-                  {noMobileOnly && (
-                    <div className="space-y-1.5">
-                      <div className="grid grid-cols-2 gap-2">
-                        <Input
-                          inputMode="numeric"
-                          value={phone}
-                          onChange={(e) => {
-                            setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
-                            if (e.target.value.replace(/\D/g, '').length === 10 && !lowBalance) setDoWhatsApp(true)
-                          }}
-                          placeholder="Mobile, 10 digits"
-                          aria-label="Customer mobile for WhatsApp"
-                        />
-                        <Input
-                          value={name}
-                          maxLength={80}
-                          autoComplete="off"
-                          onChange={(e) => setTypedName(e.target.value)}
-                          placeholder="Name (optional)"
-                          aria-label="Customer name, optional"
-                        />
-                      </div>
-                      {oldName && (
-                        <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} role="status" className="text-small font-semibold text-success">
-                          ✓ Old customer · {oldName}
-                        </motion.p>
-                      )}
-                    </div>
                   )}
                 </div>
               )}
             </section>
 
-            <div className="flex gap-2">
+            {/* In reach however long the coupon list is. */}
+            <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6">
               <Button variant="outline" className="flex-1" onClick={onClose}>
                 Cancel
               </Button>
@@ -290,7 +349,7 @@ export function FinalBillDialog({ order, onClose }: { order: Order; onClose: () 
                 className="flex-[2] font-extrabold"
                 leftIcon={<ReceiptText className="size-4" />}
                 isLoading={busy}
-                disabled={discBad || preview.isLoading}
+                disabled={discBad || phoneBad || preview.isLoading}
                 onClick={() => void submit()}
               >
                 Final bill · {money(total)}

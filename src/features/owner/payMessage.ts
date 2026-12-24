@@ -140,7 +140,30 @@ export function finalBillPreview(orderId: string) {
   return apiClient.get<FinalBillPreview>(`business/orders/${orderId}/final-bill`)
 }
 
-/** An old customer's name for a mobile, or null when they are new here. */
-export function finalBillCustomer(phone: string) {
-  return apiClient.post<{ name: string | null }>('business/final-bill/customer', { phone })
+/** A coupon this bill's customer holds at this shop. */
+export interface BillCoupon {
+  code: string
+  title: string | null
+  /** "₹100 off", "20% off up to ₹100". */
+  label: string
+  minBill: number | null
+  expiresAt: string | null
+  /** False: it stays in the list with why it doesn't work. */
+  usable: boolean
+  reason: string | null
+  expired: boolean
+  saves: number
+}
+
+export interface BillCustomer {
+  /** An old customer's name, or null when they are new here. */
+  name: string | null
+  coupons: BillCoupon[]
+  /** The shop's own bill offer, back when a coupon is taken off. */
+  billOffer: number
+}
+
+/** Who the bill is for: their name and their coupons here (no phone: as saved on the bill). */
+export function finalBillCustomer(order: string, phone?: string) {
+  return apiClient.post<BillCustomer>('business/final-bill/customer', { order, phone })
 }
