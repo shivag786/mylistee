@@ -1,4 +1,5 @@
 import type { BusinessStatus } from '@/constants/statuses'
+import type { GameBox } from '@/features/games/types'
 
 export interface Category {
   id: string
@@ -123,6 +124,8 @@ export interface DashboardData {
   plan: DashboardPlan
   /** Missing for staff without sales access, and on an older API. */
   dailyIdea?: DailyIdea
+  /** The shop's games, the wheel first. Missing where the shop has none. */
+  games?: GameBox[]
 }
 
 /** Subscription plan (Milestone 13). Limits: null = unlimited. */

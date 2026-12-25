@@ -21,6 +21,7 @@ import { BusinessInfo } from '@/features/businesses/components/BusinessInfo'
 import { ReviewsSection } from '@/features/businesses/components/ReviewsSection'
 import { FavoriteButton } from '@/features/businesses/components/FavoriteButton'
 import { ShopHero } from '@/features/businesses/components/ShopHero'
+import { GameSection } from '@/features/games/components/GameSection'
 import { SpinSection } from '@/features/spinner/components/SpinSection'
 import { LoyaltyRewardsSection } from '@/features/wallet/components/LoyaltyRewardsSection'
 import { MESSAGES } from '@/constants/messages'
@@ -153,6 +154,7 @@ export function BusinessProfilePage() {
           actions={<FavoriteButton slug={business.slug} name={business.name} isFavorite={business.isFollowing} />}
         >
           <SpinSection business={business} spin={spinState} tableId={tableParam} />
+          {data.games && <GameSection slug={business.slug} shop={business.name} games={data.games} />}
         </ShopHero>
 
         {/* Owner closed the shop for a while, or paused orders. */}

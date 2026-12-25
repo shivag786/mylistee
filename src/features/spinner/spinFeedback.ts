@@ -28,7 +28,10 @@ export function useSpinFeedback(kind: Kind): boolean {
   )
 }
 
-function buzz(pattern: number | number[]) {
+/** For the other games on the shop page, which share these two switches. */
+export const soundOn = () => on.sound
+
+export function buzz(pattern: number | number[]) {
   if (on.buzz && canBuzz) navigator.vibrate(pattern)
 }
 

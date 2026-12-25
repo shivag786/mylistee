@@ -22,6 +22,7 @@ import { MetricCard } from '@/components/data/MetricCard'
 import { Reveal } from '@/components/motion/Reveal'
 import { ROUTES } from '@/constants/routes'
 import { useAuth } from '@/features/auth/hooks/useAuth'
+import { GameBoxes } from '@/features/games/components/GameBoxes'
 import { useDashboard, useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { OnboardingChecklist } from '@/features/owner/components/OnboardingChecklist'
 import { PersonalLinkCard } from '@/features/owner/components/PersonalLinkCard'
@@ -110,6 +111,8 @@ export function OwnerDashboardPage() {
           <MenuOnlyBanner />
         </>
       )}
+
+      {data.games && <GameBoxes games={data.games} />}
 
       <TodaySummary />
 

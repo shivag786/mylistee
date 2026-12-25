@@ -1,3 +1,4 @@
+import type { ShopGame } from '@/features/games/types'
 import type { ShopPerks } from '@/features/rewards/types'
 /** Customer-facing (public) business profile + spin types — mirror the Laravel
  * PublicBusinessResource / RewardResource. */
@@ -182,6 +183,8 @@ export interface SpinState {
 export interface PublicBusinessResponse {
   business: PublicBusiness
   spin: SpinState
+  /** Food Tower games running now. Absent on an older API. */
+  games?: ShopGame[]
   /** Bill discount, come-back, loyalty progress and coupons. Absent on an older API. */
   perks?: ShopPerks
 }

@@ -40,7 +40,7 @@ interface PrizeIdea {
  * prizes to run again, then prizes to add: ready ones on the shop's own dishes
  * and combos, a maker with the wheel drawn live, and quick ones.
  */
-export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
+export function SpinTab({ spin, numbers = true }: { spin: GrowSummary['spin']; /** Off where the page shows them itself. */ numbers?: boolean }) {
   const qc = useQueryClient()
   const { data: products, isLoading: loadingDishes } = useProducts()
   const { data: combos, isLoading: loadingCombos } = useCombos()
@@ -195,7 +195,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
         </Card>
       )}
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      {numbers && <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {[
           ['Spins', spin.spins],
           ['Today', spin.spinsToday],
@@ -206,7 +206,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
             <p className="text-caption text-text-secondary">{label}</p>
           </Card>
         ))}
-      </div>
+      </div>}
 
       <section className="space-y-3">
         <h2 className="text-body-lg font-bold text-foreground">On the wheel</h2>
