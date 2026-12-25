@@ -86,10 +86,7 @@ export function GameResultPanel({
               : 'You already took today’s coins'}
         </DialogTitle>
         {reward ? (
-          <motion.div
-            initial={{ scale: 0.85, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-          >
+          <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
             <PrizeTicket prize={reward} className="border-2 border-dashed border-gold" />
           </motion.div>
         ) : (
@@ -115,6 +112,48 @@ export function GameResultPanel({
     )
   }
 
+  const choices = (
+    <ul className="space-y-2">
+      {result.prizes.map((p, i) => (
+        <motion.li
+          key={p.id}
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: i * 0.08 }}
+        >
+          <button
+            type="button"
+            disabled={busy || p.held}
+            onClick={() => {
+              setPicked(p.id)
+              onTake(p)
+            }}
+            className={cn(
+              'flex min-h-16 w-full items-center gap-3 rounded-card border-2 border-gold bg-gold-soft px-4 py-2.5 text-left text-gold-foreground outline-none transition-transform focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]',
+              p.held && 'border-border bg-surface-muted opacity-70',
+            )}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-2 text-body font-bold leading-tight">{p.name}</span>
+              {p.held && (
+                <span className="flex items-center gap-1 text-small font-semibold">
+                  <Check className="size-4" aria-hidden /> In {REWARDS_NAME}
+                </span>
+              )}
+            </span>
+            {busy && picked === p.id && <Spinner size={20} label={`Adding to ${REWARDS_NAME}`} />}
+            <span className="shrink-0 text-right">
+              <s className="block text-small opacity-70">{formatRupees(p.normalPrice)}</s>
+              <b className="block text-title font-extrabold leading-none">
+                {formatRupees(p.price)}
+              </b>
+            </span>
+          </button>
+        </motion.li>
+      ))}
+    </ul>
+  )
+
   if (result.won) {
     const allHeld = result.prizes.every((p) => p.held)
     return (
@@ -131,45 +170,7 @@ export function GameResultPanel({
                   : `From ${shop}, for you:`}
           </p>
         </div>
-        <ul className="space-y-2">
-          {result.prizes.map((p, i) => (
-            <motion.li
-              key={p.id}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.08 }}
-            >
-              <button
-                type="button"
-                disabled={busy || p.held}
-                onClick={() => {
-                  setPicked(p.id)
-                  onTake(p)
-                }}
-                className={cn(
-                  'flex min-h-16 w-full items-center gap-3 rounded-card border-2 border-gold bg-gold-soft px-4 py-2.5 text-left text-gold-foreground outline-none transition-transform focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]',
-                  p.held && 'border-border bg-surface-muted opacity-70',
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-body font-bold leading-tight">{p.name}</span>
-                  {p.held && (
-                    <span className="flex items-center gap-1 text-small font-semibold">
-                      <Check className="size-4" aria-hidden /> In {REWARDS_NAME}
-                    </span>
-                  )}
-                </span>
-                {busy && picked === p.id && <Spinner size={20} label={`Adding to ${REWARDS_NAME}`} />}
-                <span className="shrink-0 text-right">
-                  <s className="block text-small opacity-70">{formatRupees(p.normalPrice)}</s>
-                  <b className="block text-title font-extrabold leading-none">
-                    {formatRupees(p.price)}
-                  </b>
-                </span>
-              </button>
-            </motion.li>
-          ))}
-        </ul>
+        {choices}
         {(allHeld || result.prizes.length === 0) && nextButton}
         <Button variant="outline" size="md" fullWidth onClick={onAgain} disabled={busy}>
           Play again
@@ -178,7 +179,29 @@ export function GameResultPanel({
     )
   }
 
-  const flag = game.safe.find((s) => s.at > layers && s.coins > 0)
+  if (result.prizes.length > 0) {
+    const held = result.prizes.every((p) => p.held)
+    return (
+      <div className="space-y-3" aria-live="polite">
+        <div className="text-center">
+          <DialogTitle className="text-title font-extrabold">
+            {held ? 'So close!' : 'You still win a prize!'}
+          </DialogTitle>
+          <p className={text}>
+            {held
+              ? `You already have this prize in ${REWARDS_NAME}. Only ${more(game.goal - layers)} to a bigger one.`
+              : `Tap to take it. Only ${more(game.goal - layers)} to a bigger one.`}
+          </p>
+        </div>
+        {choices}
+        <Button variant="outline" size="md" fullWidth onClick={onAgain} disabled={busy}>
+          Play again
+        </Button>
+      </div>
+    )
+  }
+
+  const flag = game.safe.find((s) => s.at > layers && (s.coins > 0 || s.prize))
   return (
     <div className="space-y-3 text-center" aria-live="polite">
       <DialogTitle className="text-title font-extrabold">
@@ -192,7 +215,7 @@ export function GameResultPanel({
         {result.coins > 0
           ? `Only ${more(game.goal - layers)} to the prize.`
           : flag
-            ? `Only ${more(flag.at - layers)} and ${flag.coins} coins were sure.`
+            ? `Only ${more(flag.at - layers)} to ${flag.prize ? 'your first prize' : `${flag.coins} sure coins`}.`
             : `Only ${more(game.goal - layers)} to the prize.`}
       </p>
       <Button fullWidth onClick={onAgain} disabled={busy}>

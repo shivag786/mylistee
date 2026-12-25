@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import { motion } from 'framer-motion'
-import { Coins, Heart } from 'lucide-react'
+import { Coins, Gift, Heart } from 'lucide-react'
+import { formatRupees } from '@/features/wallet/coinMoney'
 import { cn } from '@/utils/cn'
 import { LIVES } from '../engine/levels'
 import type { SafePoint, ShopGame } from '../types'
@@ -27,7 +28,7 @@ export function GameHud({
   meter: RefObject<HTMLDivElement | null>
   meterText: RefObject<HTMLSpanElement | null>
 }) {
-  const kept = game.safe.filter((s) => s.at <= layers && s.coins > 0).at(-1)
+  const kept = game.safe.filter((s) => s.at <= layers && (s.coins > 0 || s.prize)).at(-1)
   return (
     <div className="pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto max-w-xl px-4">
       <div className="mr-5 pt-3">
@@ -71,7 +72,7 @@ export function GameHud({
         <div
           className={cn('flex items-center gap-0.5 px-2.5 py-1.5', CHIP)}
           role="img"
-          aria-label={`${lives} mauke bache`}
+          aria-label={`${lives} lives left`}
         >
           {Array.from({ length: LIVES }, (_, i) => (
             <Heart
@@ -86,7 +87,15 @@ export function GameHud({
         </div>
         {kept && !banner && (
           <span className="flex items-center gap-1 rounded-full bg-success px-3 py-1.5 text-small font-bold text-success-foreground shadow-medium">
-            <Coins className="size-4" aria-hidden /> {kept.coins} coins pakke
+            {kept.prize ? (
+              <>
+                <Gift className="size-4" aria-hidden /> 1 prize safe
+              </>
+            ) : (
+              <>
+                <Coins className="size-4" aria-hidden /> {kept.coins} coins safe
+              </>
+            )}
           </span>
         )}
         <div className={cn('w-28 px-3 py-1.5', CHIP, 'rounded-2xl', !timed && 'invisible')}>
@@ -115,11 +124,17 @@ export function GameHud({
           transition={{ type: 'spring', stiffness: 380, damping: 20 }}
           className="mx-auto flex max-w-sm items-center gap-3 rounded-card bg-gold px-4 py-3 text-gold-foreground shadow-floating"
         >
-          <Coins className="size-10 shrink-0" aria-hidden />
+          {banner.prize ? (
+            <Gift className="size-10 shrink-0" aria-hidden />
+          ) : (
+            <Coins className="size-10 shrink-0" aria-hidden />
+          )}
           <div>
-            <p className="text-title font-extrabold leading-tight">{banner.at} layers, safe!</p>
+            <p className="text-title font-extrabold leading-tight">{banner.prize ? 'You won a prize!' : `${banner.at} layers, safe!`}</p>
             <p className="text-caption font-semibold">
-              {banner.coins > 0
+              {banner.prize
+                ? `${banner.prize.name} for ${formatRupees(banner.prize.price)} is yours. Go on for a bigger one!`
+                : banner.coins > 0
                 ? `${banner.coins} coins are yours, even if you lose now.`
                 : 'The flag is up. Keep going!'}
             </p>

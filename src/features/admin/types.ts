@@ -101,6 +101,8 @@ export interface AdminCustomer {
   phone: string | null
   role: string
   status: CustomerStatus
+  /** Shows the games to shops: spins and wins any number of times. */
+  isDemo: boolean
   spins: number
   rewards: number
   createdAt: string | null

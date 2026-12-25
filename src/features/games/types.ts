@@ -10,6 +10,8 @@ export interface SafePoint {
   at: number
   /** 0 = none to win here now (coins off, or already taken today). */
   coins: number
+  /** The shop's small prize, won from here on even after losing; it comes instead of the coins. */
+  prize?: { name: string; normalPrice: number; price: number } | null
 }
 
 /** A game running at a shop, on its page. */
@@ -75,6 +77,8 @@ export interface GameRun {
   message: boolean
   endsAt: string
   prizes: GameRunPrize[]
+  /** Won from `at` layers on, even after losing. Absent on an older API. */
+  safePrize?: (GameRunPrize & { at: number }) | null
 }
 
 /** One of the four boxes on the dashboard. */
@@ -125,6 +129,8 @@ export interface GamePage extends GameBox {
     show: number[]
     maxPrizes: number
     comboItems: { min: number; max: number }
+    /** Layers after which a small prize is sure; null where the game has none. */
+    safePrizeAt?: number | null
     /** Till when a prize won right now works. */
     prizeUntil: string
   }
@@ -146,4 +152,6 @@ export interface GameSetup {
   show: number
   message: boolean
   prizes: PrizeDraft[]
+  /** The small prize that stays after losing; only where the game has a place for it. */
+  safePrize?: PrizeDraft | null
 }

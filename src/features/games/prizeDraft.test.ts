@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftsFrom, normalPrice, priceAt, prizeName, prizeProblem } from './prizeDraft'
+import { draftsFrom, normalPrice, priceAt, prizeName, prizeProblem, safeIdea } from './prizeDraft'
 import type { GameDish, GameRun, PrizeDraft } from './types'
 
 const dish = (productId: string, price: number): GameDish => ({
@@ -31,6 +31,11 @@ describe('prizes of a game', () => {
     expect(normalPrice(combo, menu)).toBe(260)
     expect(prizeName(combo, menu)).toBe('Coffee + 2× Burger')
     expect(normalPrice({ items: [{ productId: 'Gone', quantity: 1 }] }, menu)).toBeNull()
+  })
+
+  it('suggests the cheapest dish of the prizes, for a little less', () => {
+    expect(safeIdea([combo], menu)).toEqual({ ...one, price: 72 })
+    expect(safeIdea([], menu)).toBeNull()
   })
 
   it('lets the price only go down', () => {

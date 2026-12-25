@@ -53,13 +53,18 @@ function Running({ page }: { page: GamePage }) {
         </p>
       </div>
       <ul className="space-y-2">
-        {run.prizes.map((p) => (
+        {[...run.prizes, ...(run.safePrize ? [run.safePrize] : [])].map((p) => (
           <li
             key={p.id}
             className="flex items-center gap-3 rounded-2xl border border-border px-3 py-2.5"
           >
             <span className="line-clamp-2 min-w-0 flex-1 text-body font-bold leading-tight text-foreground">
               {p.name}
+              {p.id === run.safePrize?.id && (
+                <span className="block text-small font-semibold text-text-secondary">
+                  At {run.safePrize.at} layers, even after losing
+                </span>
+              )}
             </span>
             <span className="shrink-0 text-right text-caption text-text-secondary">
               <s>{formatRupees(p.normalPrice)}</s>{' '}
@@ -70,7 +75,7 @@ function Running({ page }: { page: GamePage }) {
       </ul>
       <CustomerPreview
         name={page.name}
-        line={prizeLine(Math.min(run.show, run.prizes.length))}
+        line={prizeLine(Math.min(run.show, run.prizes.length), run.safePrize?.at)}
         action="Play"
         endsAt={run.endsAt}
         prize={

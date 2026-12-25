@@ -73,7 +73,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
       name: g.name,
       line: asleep
         ? `Win ${before} to wake it`
-        : prizeLine(g.prizes),
+        : prizeLine(g.prizes, g.safe.find((s) => s.prize)?.at),
       action: asleep ? 'Wake up' : won ? 'Again' : 'Play',
       say: asleep
         ? told === g.game

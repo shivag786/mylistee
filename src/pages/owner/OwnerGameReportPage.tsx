@@ -57,7 +57,7 @@ function PrizesWon({ run }: { run: NonNullable<GamePage['run']> }) {
       <h2 className="text-body-lg font-bold text-foreground">Prizes now</h2>
       <Card padding="none">
         <ul className="divide-y divide-border">
-          {run.prizes.map((p) => (
+          {[...run.prizes, ...(run.safePrize ? [run.safePrize] : [])].map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-4 py-3">
               <span className="line-clamp-2 min-w-0 flex-1 text-body font-bold leading-tight text-foreground">
                 {p.name}

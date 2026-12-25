@@ -41,9 +41,25 @@ export function prizeProblem(
   return null
 }
 
+/** How much less the suggested small prize costs, in percent. */
+export const SAFE_PERCENT = 10
+
+/** A small prize to suggest: the cheapest dish of the big ones, for a little less. */
+export function safeIdea(prizes: PrizeDraft[], menu: GameDish[]): PrizeDraft | null {
+  const ids = new Set(prizes.flatMap((p) => p.items.map((i) => i.productId)))
+  const dish = menu.filter((d) => ids.has(d.productId)).sort((a, b) => a.price - b.price)[0]
+  return dish
+    ? {
+        kind: 'product',
+        items: [{ productId: dish.productId, quantity: 1 }],
+        price: priceAt(dish.price, SAFE_PERCENT),
+      }
+    : null
+}
+
 /** The last run's prizes, ready to start again; the ones that no longer fit the menu are left out. */
 export function draftsFrom(
-  run: GameRun | null,
+  run: Pick<GameRun, 'prizes'> | null,
   menu: GameDish[],
   comboItems: { min: number; max: number },
 ): PrizeDraft[] {

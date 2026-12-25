@@ -116,6 +116,14 @@ export function useResetCustomerPin() {
   })
 }
 
+export function useSetCustomerDemo() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; demo: boolean }) => adminService.setCustomerDemo(v.id, v.demo),
+    onSuccess: () => invalidate(qc, 'customers'),
+  })
+}
+
 export function useSetCustomerStatus() {
   const qc = useQueryClient()
   return useMutation({

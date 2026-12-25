@@ -11,6 +11,7 @@ import { SignInDialog } from '@/features/auth/components/SignInDialog'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { publicBusinessKeys } from '@/features/businesses/hooks/usePublicBusiness'
 import { toggleSpinFeedback, useSpinFeedback } from '@/features/spinner/spinFeedback'
+import { formatRupees } from '@/features/wallet/coinMoney'
 import { ApiError } from '@/types/api'
 import { armBeep } from '@/utils/beep'
 import { toast } from '@/utils/toast'
@@ -205,7 +206,7 @@ export function GameStage({
 
   const look = LOOKS[game.game]
   const words = GAME_WORDS[game.game]
-  const sure = game.safe.find((s) => s.coins > 0)
+  const sure = game.safe.find((s) => s.coins > 0 || s.prize)
   const playing = step === 'play'
   const round44 =
     'grid size-11 shrink-0 place-items-center rounded-full bg-surface text-foreground shadow-medium outline-none focus-visible:ring-2 focus-visible:ring-primary'
@@ -246,7 +247,7 @@ export function GameStage({
           type="button"
           onClick={() => toggleSpinFeedback('sound')}
           aria-pressed={sound}
-          aria-label="Awaaz"
+          aria-label="Sound"
           className={round44}
         >
           {sound ? (
@@ -273,7 +274,7 @@ export function GameStage({
           />
         </>
       )}
-      {step === 'candles' && <DialogTitle className="sr-only">Mombatti jalao</DialogTitle>}
+      {step === 'candles' && <DialogTitle className="sr-only">Light the candles</DialogTitle>}
       <DialogDescription className="sr-only">{words.tip}</DialogDescription>
 
       {(step === 'intro' || step === 'result') && (
@@ -305,13 +306,22 @@ export function GameStage({
               </ul>
               <div className="space-y-1.5 rounded-card bg-gold-soft px-4 py-3 text-caption font-semibold text-gold-foreground">
                 <p className="flex items-center gap-2">
-                  <Gift className="size-5 shrink-0" aria-hidden /> Stack {game.goal} layers, win a
-                  prize from {shop}
+                  <Gift className="size-5 shrink-0" aria-hidden /> Stack {game.goal} layers,{' '}
+                  {sure?.prize ? 'win a bigger prize' : 'win a prize'} from {shop}
                 </p>
                 {sure && (
                   <p className="flex items-center gap-2">
-                    <Coins className="size-5 shrink-0" aria-hidden /> {sure.at} layers: {sure.coins}
-                    coins are yours even if you lose
+                    {sure.prize ? (
+                      <>
+                        <Gift className="size-5 shrink-0" aria-hidden /> {sure.at} layers:{' '}
+                        {sure.prize.name} for {formatRupees(sure.prize.price)}, even if you lose
+                      </>
+                    ) : (
+                      <>
+                        <Coins className="size-5 shrink-0" aria-hidden /> {sure.at} layers:{' '}
+                        {sure.coins} coins are yours even if you lose
+                      </>
+                    )}
                   </p>
                 )}
               </div>

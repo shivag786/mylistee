@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MoreHorizontal, Ban, ShieldX, RotateCcw, KeyRound, Copy } from 'lucide-react'
+import { MoreHorizontal, Ban, ShieldX, RotateCcw, KeyRound, Copy, Presentation } from 'lucide-react'
 import { ConfirmationDialog } from '@/components/feedback/ConfirmationDialog'
 import {
   Dialog,
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
+import { Badge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -22,7 +23,7 @@ import { AdminTable, type Column } from '@/features/admin/components/AdminTable'
 import { AdminToolbar } from '@/features/admin/components/AdminToolbar'
 import { Pagination } from '@/features/admin/components/Pagination'
 import { StatusPill } from '@/features/admin/components/StatusPill'
-import { useAdminCustomers, useResetCustomerPin, useSetCustomerStatus } from '@/features/admin/hooks/useAdmin'
+import { useAdminCustomers, useResetCustomerPin, useSetCustomerDemo, useSetCustomerStatus } from '@/features/admin/hooks/useAdmin'
 import type { AdminCustomer, ListFilters } from '@/features/admin/types'
 
 const STATUS_OPTIONS = [
@@ -35,6 +36,8 @@ export function AdminCustomersPage() {
   const [filters, setFilters] = useState<ListFilters>({ page: 1 })
   const { data, isLoading } = useAdminCustomers(filters)
   const setStatus = useSetCustomerStatus()
+  const setDemo = useSetCustomerDemo()
+  const [demoing, setDemoing] = useState<AdminCustomer | null>(null)
   const resetPin = useResetCustomerPin()
   const [resetting, setResetting] = useState<AdminCustomer | null>(null)
   const [issued, setIssued] = useState<{ name: string; phone: string; pin: string } | null>(null)
@@ -49,6 +52,16 @@ export function AdminCustomersPage() {
         setIssued({ name: customer.name, phone, pin })
       })
       .catch((e) => toast.error(e instanceof Error ? e.message : 'Could not reset the PIN.'))
+  }
+
+  function toggleDemo(c: AdminCustomer) {
+    setDemo
+      .mutateAsync({ id: c.id, demo: !c.isDemo })
+      .then(() => {
+        toast.success(c.isDemo ? 'Back to a normal customer' : 'Demo number is ready')
+        setDemoing(null)
+      })
+      .catch((e) => toast.error(e instanceof Error ? e.message : 'Action failed.'))
   }
 
   function act(id: string, status: string, message: string) {
@@ -66,7 +79,10 @@ export function AdminCustomersPage() {
         <div className="flex items-center gap-2.5">
           <Avatar name={c.name} src={c.avatarUrl ?? undefined} size="sm" />
           <div className="min-w-0">
-            <p className="font-medium text-foreground">{c.name}</p>
+            <p className="flex items-center gap-1.5 font-medium text-foreground">
+              {c.name}
+              {c.isDemo && <Badge tone="warning">Demo</Badge>}
+            </p>
             <p className="truncate text-small text-text-muted">{c.email || c.phone || '—'}</p>
           </div>
         </div>
@@ -106,6 +122,9 @@ export function AdminCustomersPage() {
                 <ShieldX className="size-4" /> Block
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem onClick={() => (c.isDemo ? toggleDemo(c) : setDemoing(c))}>
+              <Presentation className="size-4" /> {c.isDemo ? 'Stop demo' : 'Make demo number'}
+            </DropdownMenuItem>
             {/* Only an account with a number can sign in with a PIN at all. */}
             {c.phone && (
               <DropdownMenuItem onClick={() => setResetting(c)}>
@@ -149,6 +168,16 @@ export function AdminCustomersPage() {
         confirmLabel="Reset PIN"
         isLoading={resetPin.isPending}
         onConfirm={confirmReset}
+      />
+
+      <ConfirmationDialog
+        open={demoing !== null}
+        onOpenChange={(open) => !open && setDemoing(null)}
+        title={`Make ${demoing?.phone ?? demoing?.name ?? 'this customer'} a demo number?`}
+        description="It can spin and win any number of times at every shop, to show the games. It earns no coins. Use only your own number: prizes it wins still work at the counter."
+        confirmLabel="Make demo number"
+        isLoading={setDemo.isPending}
+        onConfirm={() => demoing && toggleDemo(demoing)}
       />
 
       <IssuedPinDialog issued={issued} onClose={() => setIssued(null)} />
