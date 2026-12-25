@@ -51,10 +51,10 @@ describe('TodayDeals', () => {
     vi.spyOn(rewardService, 'quote').mockResolvedValue({ couponDiscount: 0, couponError: 'Add more' } as CartQuote)
     put(450)
     show({ perks })
-    fireEvent.click(screen.getByRole('button', { name: 'Use karo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use it' }))
     expect(cartCoupon.get()).toEqual({ slug, code: 'CAKE75' })
-    expect(screen.getByRole('button', { name: '₹50 aur jodo' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Hatao' }))
+    expect(screen.getByRole('button', { name: '₹50 more to go' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     expect(cartCoupon.get()).toBeNull()
   })
 
@@ -63,7 +63,7 @@ describe('TodayDeals', () => {
     put(525)
     cartCoupon.set({ slug, code: 'CAKE75' })
     show({ perks })
-    expect(await screen.findByText(/Lag gaya, ₹75 bache/)).toBeTruthy()
+    expect(await screen.findByText(/Applied, you save ₹75/)).toBeTruthy()
   })
 
   it('says why the server refused a coupon', async () => {
@@ -72,21 +72,21 @@ describe('TodayDeals', () => {
     cartCoupon.set({ slug, code: 'CAKE75' })
     show({ perks })
     expect(await screen.findByText('You’ve already used this coupon.')).toBeTruthy()
-    expect(screen.queryByText(/Lag gaya/)).toBeNull()
+    expect(screen.queryByText(/Applied/)).toBeNull()
   })
 
   it('adds a single dish on offer; several open the menu at the first', () => {
     const one = show({ menu: menu(shake) })
-    fireEvent.click(screen.getByRole('button', { name: 'Add karo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to cart' }))
     expect(one.onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', unitPrice: 100 }))
     const many = show({ menu: menu(shake, { ...shake, id: 'p2', name: 'Tea' }) })
-    fireEvent.click(screen.getByRole('button', { name: 'Items dekho' }))
+    fireEvent.click(screen.getByRole('button', { name: 'See items' }))
     expect(many.onShowMenu).toHaveBeenCalledWith('p1')
   })
 
   it('only offers the code to copy while the shop takes no online orders', () => {
     show({ perks, online: false })
-    expect(screen.queryByRole('button', { name: 'Use karo' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Use it' })).toBeNull()
     expect(screen.getByRole('button', { name: /CAKE75/ })).toBeTruthy()
   })
 })

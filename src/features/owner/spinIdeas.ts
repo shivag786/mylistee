@@ -4,7 +4,7 @@
  */
 import { COMBO_DISHES, type Combo } from './comboTypes'
 import type { Product } from './productTypes'
-import { HOW_OFTEN, type HowOften } from './spinBuilder'
+import { HOW_OFTEN, howOftenOf, type HowOften } from './spinBuilder'
 import type { OfferType } from './types'
 import { rupees, ymd } from './components/grow/growTime'
 
@@ -190,6 +190,62 @@ export function comboPrize(
     give,
     pays: price,
     share: Math.round((give / total) * 100),
+  }
+}
+
+/** A saved prize taken apart again, to change it on the same screen it was made on. */
+export interface PrizeParts {
+  draft: SpinDraft | null
+  dishes: { productId: string; quantity: number }[]
+  /** The combo's price, as typed. */
+  price: string
+  often: HowOften
+}
+
+/**
+ * Reads a prize back from its words. Null when it was not made from the menu
+ * ("10% off next bill"), or what it is on has left the menu since.
+ */
+export function prizeParts(
+  prize: { title: string; weight: number },
+  targets: SpinTarget[],
+  products: Product[],
+): PrizeParts | null {
+  const often = howOftenOf(prize.weight)
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const single = (draft: SpinDraft): PrizeParts => ({ draft, dishes: [], price: '', often })
+
+  const off = /^₹([\d,]+) off (.+)$/i.exec(prize.title)
+  const offOn = off && targets.find((t) => same(t.name, off[2]))
+  if (off && offOn)
+    return single({
+      target: offOn.key,
+      win: 'off',
+      amount: off[1].replaceAll(',', ''),
+      gift: '',
+      often,
+    })
+
+  for (const target of targets) {
+    const gift = giftsFor(target, products).find((g) =>
+      same(prize.title, `Free ${g.name} with ${target.name}`),
+    )
+    if (gift) return single({ target: target.key, win: 'free', amount: '', gift: gift.id, often })
+  }
+
+  const combo = /^(.+) for ₹([\d,]+)$/i.exec(prize.title)
+  if (!combo) return null
+  const dishes = combo[1].split(' + ').map((part) => {
+    const [, count, name] = /^(?:(\d)× )?(.+)$/.exec(part) ?? []
+    const dish = products.find((p) => sellable(p) && same(p.name, name ?? ''))
+    return dish ? { productId: dish.id, quantity: Number(count ?? 1) } : null
+  })
+  if (dishes.length < COMBO_DISHES.min || dishes.some((d) => d === null)) return null
+  return {
+    draft: null,
+    dishes: dishes.filter((d) => d !== null),
+    price: combo[2].replaceAll(',', ''),
+    often,
   }
 }
 

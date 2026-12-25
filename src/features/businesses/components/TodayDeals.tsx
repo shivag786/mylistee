@@ -30,7 +30,7 @@ interface TodayDealsProps {
   onShowMenu: (productId?: string) => void
 }
 
-/** "Aaj ke offers": every running offer in one dark box, each with the button that uses it. */
+/** "Today’s offers": every running offer in one dark box, each with the button that uses it. */
 export function TodayDeals({ slug, menu, perks, isAuthenticated, onAdd, onShowMenu }: TodayDealsProps) {
   const reduce = useReducedMotion()
   const location = useLocation()
@@ -46,7 +46,7 @@ export function TodayDeals({ slug, menu, perks, isAuthenticated, onAdd, onShowMe
       className="space-y-3 rounded-card bg-stone-900 p-4 text-white"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-body-lg font-extrabold">Aaj ke offers</h2>
+        <h2 className="text-body-lg font-extrabold">Today’s offers</h2>
         {end ? (
           <ComboTimer endsAt={end} />
         ) : (
@@ -56,7 +56,7 @@ export function TodayDeals({ slug, menu, perks, isAuthenticated, onAdd, onShowMe
               onClick={() => rememberPostLoginTarget(location.pathname + location.search)}
               className="text-caption font-bold text-amber-200 underline underline-offset-4"
             >
-              Login karo
+              Sign in
             </Link>
           )
         )}
@@ -117,7 +117,7 @@ function DealAction({ deal, slug, offer, onAdd, onShowMenu }: TileProps) {
   if (!offer || !chosen) {
     return (
       <button type="button" onClick={() => cartCoupon.set(deal.code ? { slug, code: deal.code } : null)} className={!deal.code && offer?.saved ? QUIET : MAIN}>
-        Use karo
+        Use it
       </button>
     )
   }
@@ -128,20 +128,20 @@ function DealAction({ deal, slug, offer, onAdd, onShowMenu }: TileProps) {
         <p className="text-small font-semibold text-red-300">{offer.error}</p>
       ) : offer.left > 0 ? (
         <button type="button" onClick={() => onShowMenu()} className={MAIN}>
-          ₹{offer.left} aur jodo
+          ₹{offer.left} more to go
         </button>
       ) : offer.saved > 0 ? (
         <p className="flex min-h-11 items-center gap-1.5 text-caption font-extrabold text-green-300">
-          <Check className="size-4 shrink-0" aria-hidden /> Lag gaya, ₹{offer.saved} bache
+          <Check className="size-4 shrink-0" aria-hidden /> Applied, you save ₹{offer.saved}
         </p>
       ) : (
         <button type="button" onClick={() => onShowMenu()} className={MAIN}>
-          Menu se chuno
+          Pick from the menu
         </button>
       )}
       {deal.code && (
         <button type="button" onClick={() => cartCoupon.set(null)} className={cn('min-h-11 rounded-xl px-1 text-small font-bold text-stone-300 underline underline-offset-4', FOCUS)}>
-          Hatao
+          Remove
         </button>
       )}
     </div>
@@ -157,18 +157,18 @@ function ItemsAction({ products, slug, onAdd, onShowMenu }: { products: PublicPr
   if (!onAdd || !plain) {
     return (
       <button type="button" onClick={() => onShowMenu(first.id)} className={onAdd ? MAIN : QUIET}>
-        {products.length > 1 ? 'Items dekho' : 'Item dekho'}
+        {products.length > 1 ? 'See items' : 'See item'}
       </button>
     )
   }
   const inCart = current?.businessSlug === slug && current.items.some((i) => i.type === 'product' && i.id === first.id)
   return inCart ? (
     <button type="button" onClick={() => onShowMenu(first.id)} className={cn(QUIET, 'border-green-400 text-green-300')}>
-      <Check className="size-4" aria-hidden /> Cart mein hai
+      <Check className="size-4" aria-hidden /> In your cart
     </button>
   ) : (
     <button type="button" onClick={() => onAdd(productDish(first, '').cartItem)} className={MAIN}>
-      Add karo
+      Add to cart
     </button>
   )
 }
@@ -176,7 +176,7 @@ function ItemsAction({ products, slug, onAdd, onShowMenu }: { products: PublicPr
 function CopyCode({ code }: { code: string }) {
   function copy() {
     void navigator.clipboard?.writeText(code).catch(() => undefined)
-    toast.success(`${code} copied`, 'Order khulne par cart mein lagao.')
+    toast.success(`${code} copied`, 'Use it in the cart when ordering opens.')
   }
   return (
     <button type="button" onClick={copy} className={cn(QUIET, 'border-dashed font-mono tracking-wider')}>

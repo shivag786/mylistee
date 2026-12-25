@@ -116,7 +116,7 @@ export function GameStage({
             onHud: (layers, lives) => setHud({ layers, lives }),
             onMeter: (left, seconds) => {
               if (meter.current) meter.current.style.transform = `scaleX(${left})`
-              const words = seconds === null ? 'Pighal rahi hai' : `${seconds} second`
+              const words = seconds === null ? 'Melting' : `${seconds} second`
               if (meterText.current && meterText.current.textContent !== words)
                 meterText.current.textContent = words
             },
@@ -229,7 +229,7 @@ export function GameStage({
       <canvas
         ref={canvas}
         role="img"
-        aria-label={`${game.name}. Tap karo ya Space dabao, layer giregi.`}
+        aria-label={`${game.name}. Tap or press Space to drop the layer.`}
         onPointerDown={(e) => {
           e.preventDefault()
           if (playing || step === 'candles') tower.current?.tap()
@@ -255,7 +255,7 @@ export function GameStage({
             <VolumeX className="size-5" aria-hidden />
           )}
         </button>
-        <DialogClose aria-label="Game band karo" className={round44}>
+        <DialogClose aria-label="Close the game" className={round44}>
           <X className="size-5" aria-hidden />
         </DialogClose>
       </div>
@@ -305,18 +305,18 @@ export function GameStage({
               </ul>
               <div className="space-y-1.5 rounded-card bg-gold-soft px-4 py-3 text-caption font-semibold text-gold-foreground">
                 <p className="flex items-center gap-2">
-                  <Gift className="size-5 shrink-0" aria-hidden /> {game.goal} layer banao, {shop}{' '}
-                  se inaam jeeto
+                  <Gift className="size-5 shrink-0" aria-hidden /> Stack {game.goal} layers, win a
+                  prize from {shop}
                 </p>
                 {sure && (
                   <p className="flex items-center gap-2">
-                    <Coins className="size-5 shrink-0" aria-hidden /> {sure.at} layer par{' '}
-                    {sure.coins} coins pakke, haaro tab bhi
+                    <Coins className="size-5 shrink-0" aria-hidden /> {sure.at} layers: {sure.coins}
+                    coins are yours even if you lose
                   </p>
                 )}
               </div>
               <Button fullWidth size="hero" onClick={begin} disabled={!ready}>
-                {ready ? 'Shuru karo' : 'Aa raha hai…'}
+                {ready ? 'Start' : 'Loading…'}
               </Button>
             </div>
           ) : (

@@ -35,16 +35,16 @@ describe('shouldOfferSpin', () => {
 })
 
 it('tells how many opened a box, only when the server says so', () => {
-  expect(openedText({ people: 12, period: 'today' })).toBe('Aaj 12 logon ne box khola')
-  expect(openedText({ people: 7, period: 'week' })).toBe('Is hafte 7 logon ne box khola')
+  expect(openedText({ people: 12, period: 'today' })).toBe('12 people opened a box today')
+  expect(openedText({ people: 7, period: 'week' })).toBe('7 people opened a box this week')
   expect(openedText(null)).toBeNull()
   expect(openedText(undefined)).toBeNull()
 })
 
 it('says till when a prize can be used', () => {
   const now = new Date(2026, 11, 24, 12)
-  expect(tillText(new Date(2026, 11, 24, 23, 59).toISOString(), now)).toBe('Aaj raat tak use karo')
-  expect(tillText(new Date(2026, 11, 28).toISOString(), now)).toBe('28 Dec tak use karo')
+  expect(tillText(new Date(2026, 11, 24, 23, 59).toISOString(), now)).toBe('Use it by tonight')
+  expect(tillText(new Date(2026, 11, 28).toISOString(), now)).toBe('Use it by 28 Dec')
   expect(tillText(null)).toBeNull()
 })
 

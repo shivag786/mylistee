@@ -29,12 +29,14 @@ import {
   sellable,
   spinPrize,
   type NewPrize,
+  type PrizeParts,
   type SpinDraft,
   type SpinTarget,
   type SpinWin,
 } from '@/features/owner/spinIdeas'
 import { SpinnerWheel } from '@/features/spinner/components/SpinnerWheel'
 import { wheelSlices } from '@/features/spinner/wheel'
+import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
 import { DishPicker, type DishCount } from '../DishPicker'
 import { GiveLine } from './SpinIdeas'
@@ -53,6 +55,8 @@ interface SpinPrizeSheetProps {
   on: SpinPrizeOn
   /** An idea to change before it goes on the wheel. */
   start: SpinDraft | null
+  /** A prize already on the wheel, being changed. */
+  edit?: PrizeParts | null
   targets: SpinTarget[]
   products: Product[]
   /** Prizes already on the wheel, for the preview. */
@@ -71,6 +75,7 @@ export function SpinPrizeSheet({
   day,
   on: opensOn,
   start,
+  edit = null,
   targets,
   products,
   onWheel,
@@ -79,11 +84,11 @@ export function SpinPrizeSheet({
   onClose,
 }: SpinPrizeSheetProps) {
   const [on, setOn] = useState(opensOn)
-  const [draft, setDraft] = useState<SpinDraft>(start ?? EMPTY)
-  const [dishes, setDishes] = useState<DishCount[]>([])
+  const [draft, setDraft] = useState<SpinDraft>(edit?.draft ?? start ?? EMPTY)
+  const [dishes, setDishes] = useState<DishCount[]>(edit?.dishes ?? [])
   // The combo's price follows its dishes until the shop types one.
-  const [typed, setTyped] = useState<string | null>(null)
-  const [comboOften, setComboOften] = useState<HowOften | null>(null)
+  const [typed, setTyped] = useState<string | null>(edit?.price || null)
+  const [comboOften, setComboOften] = useState<HowOften | null>(edit?.often ?? null)
   const [saved, setSaved] = useState(0)
 
   const menu = useMemo<GameDish[]>(() => {
@@ -205,7 +210,7 @@ export function SpinPrizeSheet({
       >
         <SheetHeader className="shrink-0 gap-2 border-b border-border px-4 py-3 sm:pl-5 md:flex-row md:pr-14 md:items-center md:justify-between">
           <div className="pr-10 md:pr-0">
-            <SheetTitle>New prize for {day}</SheetTitle>
+            <SheetTitle>{edit ? 'Edit prize' : `New prize for ${day}`}</SheetTitle>
             <SheetDescription className="sr-only">
               Pick from your menu, set the price and save.
             </SheetDescription>
@@ -347,7 +352,7 @@ export function SpinPrizeSheet({
                     </div>
                     <div className="min-w-0 space-y-1">
                       <Label htmlFor="spin-price">
-                        {!target ? 'Winner pays' : draft.win === 'off' ? '₹ off' : 'Free dish'}
+                        {!target ? 'Combo price' : draft.win === 'off' ? '₹ off' : 'Free dish'}
                       </Label>
                       {target && draft.win === 'free' ? (
                         <select
@@ -416,7 +421,7 @@ export function SpinPrizeSheet({
                     {problem ? (
                       <p className="text-caption font-medium text-destructive">{problem}</p>
                     ) : (
-                      prize && <GiveLine prize={prize} />
+                      prize && target && <GiveLine prize={prize} />
                     )}
                     {prize && prize.share > LOW_PROFIT_SHARE && (
                       <p className="flex items-start gap-1.5 text-small font-semibold text-destructive">
@@ -426,7 +431,9 @@ export function SpinPrizeSheet({
                     )}
                     {!target && !problem && (
                       <p className="text-small text-text-secondary">
-                        Only winners get this combo. It is not added to your menu.
+                        Whoever wins this can buy the combo from you for{' '}
+                        <b className="text-foreground">{rupees(prize?.pays)}</b> instead of{' '}
+                        {rupees(total)}. It is not added to your menu.
                       </p>
                     )}
                     {exists && (
@@ -449,24 +456,31 @@ export function SpinPrizeSheet({
                   {saved === 1 ? 'prize' : 'prizes'} saved
                 </p>
               )}
-              <div className="grid grid-cols-[auto_1fr_auto] gap-2 md:grid-cols-2">
+              <div
+                className={cn(
+                  'grid gap-2 md:grid-cols-2',
+                  edit ? 'grid-cols-2' : 'grid-cols-[auto_1fr_auto]',
+                )}
+              >
                 <Button
                   variant="ghost"
                   size="md"
-                  className="px-3 text-caption md:order-2"
+                  className={cn('px-3 text-caption md:order-2', edit && 'md:col-span-2')}
                   onClick={onClose}
                 >
                   {saved > 0 && !any ? 'Done' : 'Cancel'}
                 </Button>
-                <Button
-                  variant="outline"
-                  size="md"
-                  className="whitespace-nowrap px-2 text-caption md:order-3"
-                  disabled={!prize || exists || saving}
-                  onClick={() => save(true)}
-                >
-                  Save &amp; add more
-                </Button>
+                {!edit && (
+                  <Button
+                    variant="outline"
+                    size="md"
+                    className="whitespace-nowrap px-2 text-caption md:order-3"
+                    disabled={!prize || exists || saving}
+                    onClick={() => save(true)}
+                  >
+                    Save &amp; add more
+                  </Button>
+                )}
                 <Button
                   size="md"
                   className="px-5 md:order-1 md:col-span-2"

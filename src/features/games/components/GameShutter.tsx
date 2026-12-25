@@ -11,7 +11,7 @@ export function GameShutter() {
     <button
       type="button"
       onClick={() => setShake((n) => n + 1)}
-      aria-label="Game zone lock hai. Jald khulega."
+      aria-label="The game zone is locked. Opening soon."
       className="relative mx-auto mb-5 mt-4 block h-48 w-[calc(100%-28px)] max-w-150 overflow-hidden rounded-b-lg rounded-t-2xl bg-front-night outline-none ring-6 ring-black/25 focus-visible:ring-white md:mt-5 md:h-56"
     >
       <motion.span
@@ -34,7 +34,7 @@ export function GameShutter() {
         <GameLock shake={shake} className="h-15 w-12.5" />
         <span>
           <span className="block text-title font-extrabold leading-tight">Game zone</span>
-          <span className="block text-body leading-tight">Jald khulega</span>
+          <span className="block text-body leading-tight">Opening soon</span>
         </span>
       </motion.span>
     </button>

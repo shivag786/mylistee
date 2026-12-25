@@ -6,21 +6,23 @@ import { Link } from 'react-router-dom'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SkeletonList } from '@/components/feedback/skeletons'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { ROUTES } from '@/constants/routes'
 import { useCombos } from '@/features/owner/hooks/useCombos'
-import { ownerKeys, useOffers } from '@/features/owner/hooks/useOwner'
+import { ownerKeys, useOffers, useUpdateOffer } from '@/features/owner/hooks/useOwner'
 import { useProducts } from '@/features/owner/hooks/useProducts'
 import { growKeys, useSpinAgain } from '@/features/owner/hooks/useGrow'
 import { SegmentedControl } from '@/components/navigation/SegmentedControl'
 import { addNotNow, notNowTitles } from '@/features/owner/spinNotNow'
 import { offerService } from '@/features/owner/services/offerService'
 import type { GrowSummary } from '@/features/owner/services/growService'
-import { spinIdeas, spinTargets, type SpinDraft } from '@/features/owner/spinIdeas'
-import type { OfferType } from '@/features/owner/types'
+import { prizeParts, spinIdeas, spinTargets, type PrizeParts, type SpinDraft } from '@/features/owner/spinIdeas'
+import type { Offer, OfferFormValues, OfferType } from '@/features/owner/types'
+import { OfferForm } from '../OfferForm'
 import { RunningList } from './RunningList'
 import { SpinIdeas } from './SpinIdeas'
 import { SpinPrizeSheet, type SpinPrizeOn } from './SpinPrizeSheet'
@@ -88,6 +90,22 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
     [targets, products, dayPrizes, hidden],
   )
   const [making, setMaking] = useState<{ on: SpinPrizeOn; start: SpinDraft | null } | null>(null)
+  const [editing, setEditing] = useState<{ offer: Offer; parts: PrizeParts | null } | null>(null)
+  const update = useUpdateOffer()
+
+  /** One made from the menu opens on the same screen again; any other in the plain form. */
+  function openEdit(id: string) {
+    const offer = offers?.find((o) => o.id === id)
+    if (!offer) return void toast.error(MESSAGES.errors.generic)
+    setEditing({ offer, parts: prizeParts(offer, targets, products ?? []) })
+  }
+
+  async function saveEdit(values: Partial<OfferFormValues>) {
+    if (!editing) return
+    await update.mutateAsync({ id: editing.offer.id, values })
+    void qc.invalidateQueries({ queryKey: growKeys.games })
+    await qc.invalidateQueries({ queryKey: growKeys.summary })
+  }
   // The wheel's words live on the offer, not in the Grow summary.
   const onWheel = dayPrizes.map((p) => ({
     id: p.id,
@@ -229,6 +247,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
         <h2 className="text-body-lg font-bold text-foreground">On the wheel</h2>
         <RunningList
           empty={`No prizes for ${day} yet. Approve ${spin.minPrizes} below.`}
+          onEdit={(row) => openEdit(row.id)}
           rows={dayPrizes.map((p) => ({
             type: 'prize',
             id: p.id,
@@ -284,6 +303,57 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
           onClose={() => setMaking(null)}
         />
       )}
+
+      {editing?.parts && (
+        <SpinPrizeSheet
+          key={editing.offer.id}
+          day={day}
+          on={editing.parts.draft?.target.startsWith('product:') ? 'product' : 'combo'}
+          start={null}
+          edit={editing.parts}
+          targets={targets}
+          products={products ?? []}
+          onWheel={onWheel.filter((p) => p.id !== editing.offer.id)}
+          saving={update.isPending}
+          onSave={(p, done) =>
+            void saveEdit({
+              title: p.title,
+              type: p.type,
+              rewardValue: p.rewardValue,
+              weight: p.weight,
+            })
+              .then(() => {
+                toast.success('Prize changed')
+                done()
+              })
+              .catch((err) =>
+                toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
+              )
+          }
+          onClose={() => setEditing(null)}
+        />
+      )}
+      <Sheet
+        open={editing !== null && !editing.parts}
+        onOpenChange={(open) => !open && setEditing(null)}
+      >
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Edit prize</SheetTitle>
+            <SheetDescription>Prizes already won stay as they were.</SheetDescription>
+          </SheetHeader>
+          <div className="p-4">
+            {editing && !editing.parts && (
+              <OfferForm
+                offer={editing.offer}
+                onSubmit={saveEdit}
+                onDone={() => setEditing(null)}
+                submitting={update.isPending}
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <section className="space-y-3">
         <h2 className="text-body-lg font-bold text-foreground">Quick prizes</h2>

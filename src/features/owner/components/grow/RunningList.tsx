@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CircleStop, Clock, Users } from 'lucide-react'
+import { CircleStop, Clock, Pencil, Users } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -22,8 +22,16 @@ export interface RunningRow {
   live?: boolean
 }
 
-/** What is running now, with how many people used it and a red Stop. */
-export function RunningList({ rows, empty }: { rows: RunningRow[]; empty: string }) {
+/** What is running now, with how many people used it, a red Stop, and Edit where it can be changed. */
+export function RunningList({
+  rows,
+  empty,
+  onEdit,
+}: {
+  rows: RunningRow[]
+  empty: string
+  onEdit?: (row: RunningRow) => void
+}) {
   const stop = useGrowStop()
   const [confirm, setConfirm] = useState<RunningRow | null>(null)
 
@@ -54,7 +62,9 @@ export function RunningList({ rows, empty }: { rows: RunningRow[]; empty: string
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">{r.name}</p>
+                    <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">
+                      {r.name}
+                    </p>
                     {r.sub && <p className="truncate text-caption text-text-secondary">{r.sub}</p>}
                   </div>
                   <Badge tone={r.live === false ? 'warning' : 'success'}>
@@ -71,15 +81,27 @@ export function RunningList({ rows, empty }: { rows: RunningRow[]; empty: string
                     {untilLabel(r.endsAt)}
                   </span>
                 </div>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  className="mt-auto self-start"
-                  leftIcon={<CircleStop className="size-4" />}
-                  onClick={() => setConfirm(r)}
-                >
-                  Stop
-                </Button>
+                <div className="mt-auto flex gap-2">
+                  {onEdit && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Pencil className="size-4" />}
+                      aria-label={`Edit ${r.name}`}
+                      onClick={() => onEdit(r)}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    leftIcon={<CircleStop className="size-4" />}
+                    onClick={() => setConfirm(r)}
+                  >
+                    Stop
+                  </Button>
+                </div>
               </Card>
             </motion.li>
           ))}

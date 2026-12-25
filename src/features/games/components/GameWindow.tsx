@@ -63,17 +63,17 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
       key: g.game,
       name: g.name,
       line: asleep
-        ? `${before} jeeto, yeh jaagega`
+        ? `Win ${before} to wake it`
         : g.prizes > 1
-          ? `Jeeto to ${g.prizes} mein se 1 inaam`
-          : 'Jeeto to inaam aapka',
-      action: asleep ? 'Jagao' : won ? 'Phir se' : 'Khelo',
+          ? `Win 1 of ${g.prizes} prizes`
+          : 'Win it, the prize is yours',
+      action: asleep ? 'Wake up' : won ? 'Again' : 'Play',
       say: asleep
         ? told === g.game
-          ? `Pehle ${before} jeeto…`
+          ? `Win ${before} first…`
           : 'Zzz…'
         : won
-          ? 'Phir se jeetoge?'
+          ? 'Win again?'
           : (festival?.say[(i + 1) % 2] ?? GAME_WORDS[g.game].say),
       asleep,
       play: () => {
@@ -85,10 +85,10 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
   })
   if (spin.available) {
     const [line, action, say] = wheel.used
-      ? ['Kal naya free spin', 'Wheel dekho', 'Kal phir aana!']
+      ? ['New free spin tomorrow', 'See wheel', 'Come back tomorrow!']
       : wheel.keptTill
-        ? [`Box ${wheel.keptTill} tak rakha hai`, 'Box kholo', 'Aapka box band hai!']
-        : ['Roz 1 free spin', 'Ghumao', festival?.say[0] ?? 'Ghuma ke dekho!']
+        ? [`Your box is kept till ${wheel.keptTill}`, 'Open box', 'Your box is still locked!']
+        : ['1 free spin every day', 'Spin', festival?.say[0] ?? 'Give me a spin!']
     stands.unshift({
       key: 'spin',
       name: 'Spin & Win',
@@ -109,9 +109,9 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
       stands.push({
         key: g.game,
         name: g.name,
-        line: 'Jald khulega',
+        line: 'Opening soon',
         action: '',
-        say: told === g.game ? 'Abhi lock hai' : '',
+        say: told === g.game ? 'Locked for now' : '',
         asleep: false,
         locked: true,
         play: () => {
@@ -194,7 +194,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
     <>
       {(count > 0 || locked.length > 0) && (
         <section
-          aria-label="Khelo aur jeeto"
+          aria-label="Play and win"
           className="front-window relative -mt-5 pb-0.5 pt-7 text-white md:pb-6"
         >
           {festival && <FestivalScene festival={festival} />}
@@ -216,7 +216,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
             ),
           )}
           <h2 className="relative px-4 text-center text-[1.3rem] font-extrabold md:text-title lg:text-heading">
-            {festival?.hook ?? 'Khelo, jeeto, phir khao'}
+            {festival?.hook ?? 'Play, win, then eat!'}
           </h2>
           {shut ? (
             <GameShutter />

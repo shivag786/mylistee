@@ -31,18 +31,18 @@ export function shopDeals(menu: PublicMenuSection[], perks?: ShopPerks): ShopDea
   const deals: ShopDeal[] = [...promos.values()].map(({ deal, items }) => ({
     ...deal,
     products: items,
-    note: items.length === 1 ? items[0].name : `${items[0].name} aur ${items.length - 1} item par`,
+    note: items.length === 1 ? items[0].name : `On ${items[0].name} and ${items.length - 1} more`,
   }))
   if (perks?.billDiscount) {
     const { minBill, label } = perks.billDiscount
-    deals.push({ key: 'bill', kind: 'bill', tag: 'Poore bill par', title: label, note: minBill > 0 ? `₹${minBill}+ ke bill par, apne aap` : 'Har bill par, apne aap' })
+    deals.push({ key: 'bill', kind: 'bill', tag: 'On the full bill', title: label, note: minBill > 0 ? `On bills of ₹${minBill}+, added by itself` : 'On every bill, added by itself' })
   }
   for (const c of perks?.coupons ?? []) {
-    deals.push({ key: c.code, kind: 'coupon', tag: c.personal ? 'Aapka coupon' : 'Coupon', title: c.label, note: c.minBill ? `₹${c.minBill}+ ke bill par` : 'Kisi bhi bill par', code: c.code })
+    deals.push({ key: c.code, kind: 'coupon', tag: c.personal ? 'Your coupon' : 'Coupon', title: c.label, note: c.minBill ? `On bills of ₹${c.minBill}+` : 'On any bill', code: c.code })
   }
   if (perks?.comeback) {
     const { label, days, minBill } = perks.comeback
-    deals.push({ key: 'comeback', kind: 'next', tag: 'Agli baar', title: label, note: `Aaj order karo, ${days} din mein use karo${minBill ? ` (₹${minBill}+)` : ''}` })
+    deals.push({ key: 'comeback', kind: 'next', tag: 'Next visit', title: label, note: `Order today, use it within ${days} days${minBill ? ` (₹${minBill}+)` : ''}` })
   }
   return deals
 }

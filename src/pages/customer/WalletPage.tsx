@@ -153,7 +153,7 @@ function CoinRow({ txn }: { txn: CoinTransaction }) {
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-body font-medium text-foreground">{txn.description}</p>
+        <p className="break-words text-body font-medium leading-snug text-foreground">{txn.description}</p>
         {txn.businessName && (
           <p className="truncate text-caption text-text-secondary">{txn.businessName}</p>
         )}

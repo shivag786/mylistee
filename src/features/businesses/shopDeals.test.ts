@@ -13,7 +13,7 @@ describe('shopDeals', () => {
   it('shows one card per offer, not per item', () => {
     const deals = shopDeals(menu(product('Shake', happy), product('Coffee', happy), product('Tea', happy, false)))
     expect(deals).toHaveLength(1)
-    expect(deals[0]).toMatchObject({ title: '20% OFF', note: 'Shake aur 1 item par' })
+    expect(deals[0]).toMatchObject({ title: '20% OFF', note: 'On Shake and 1 more' })
     expect(sharedEnd(deals)).toBe(happy.endsAt)
   })
 

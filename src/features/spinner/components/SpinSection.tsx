@@ -21,10 +21,10 @@ export function SpinSection({ business, spin, tableId }: { business: PublicBusin
   if (!spin.available) return null
 
   const [title, line, action] = used
-    ? ['Kal phir ek box!', 'Aaj ka spin ho gaya, kal naya free spin', 'Wheel dekho']
+    ? ['Another box tomorrow!', 'Today’s spin is done, a new free one comes tomorrow', 'See wheel']
     : keptTill
-      ? ['Aapka box band hai', `${keptTill} tak aapke liye rakha hai`, 'BOX KHOLO']
-      : ['Ghumao aur jeeto', isAuthenticated ? 'Aaj ka 1 free spin' : 'Aaj ka 1 free spin, bina login', 'SPIN NOW']
+      ? ['Your box is locked', `Kept for you till ${keptTill}`, 'OPEN BOX']
+      : ['Spin and win', isAuthenticated ? '1 free spin today' : '1 free spin today, no login needed', 'SPIN NOW']
 
   return (
     <motion.section

@@ -369,7 +369,7 @@ export function BusinessProfilePage() {
 
           {/* Under the shop front the way to reach the shop comes last. */}
           {data.gameZone && (
-            <section aria-label="Dukaan tak pahuncho" className="space-y-3">
+            <section aria-label="Reach the shop" className="space-y-3">
               <ShopContact business={business} />
             </section>
           )}

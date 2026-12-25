@@ -50,7 +50,7 @@ export const LOOKS: Record<GameKey, LevelLook> = {
   burger: {
     pace: 2.35,
     slip: [3, 7],
-    slipName: 'Makkhan! Beech mein rakhna',
+    slipName: 'Butter! Keep it centred',
     slipColor: '#ffe27a',
     gold: [5],
     crow: [],
@@ -85,7 +85,7 @@ export const LOOKS: Record<GameKey, LevelLook> = {
   icecream: {
     pace: 2.45,
     slip: [7],
-    slipName: 'Sauce! Beech mein rakhna',
+    slipName: 'Sauce! Keep it centred',
     slipColor: '#4a2413',
     gold: [9],
     crow: [3, 6, 10],
@@ -122,7 +122,7 @@ export const LOOKS: Record<GameKey, LevelLook> = {
     pace: 2.3,
     time: 28,
     slip: [3, 8, 12],
-    slipName: 'Cream! Beech mein rakhna',
+    slipName: 'Cream! Keep it centred',
     slipColor: '#fff',
     gold: [6, 11],
     crow: [13],

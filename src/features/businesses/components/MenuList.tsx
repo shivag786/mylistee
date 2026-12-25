@@ -154,7 +154,7 @@ export function MenuList({ menu, combos, businessSlug, onAdd, focusProductId, cu
 
       {activeCombos.length > 0 && (
         <section id="menu-combos" className="scroll-mt-20 space-y-3">
-          <SectionTitle>Combo mein bachat</SectionTitle>
+          <SectionTitle>Save with combos</SectionTitle>
           {/* Phones swipe sideways; from a tablet up they sit two in a row. */}
           <div
             className={cn(
@@ -510,7 +510,7 @@ function ProductRow({
 
         <div className="mt-1 flex items-baseline gap-1.5">
           <span className={`text-body font-bold ${hasOffer ? 'text-success' : 'text-foreground'}`}>₹{dish.price}</span>
-          {sizes && <span className="text-small text-text-secondary">se shuru</span>}
+          {sizes && <span className="text-small text-text-secondary">onwards</span>}
           {dish.strikePrice != null && <span className="text-small text-text-muted line-through">₹{dish.strikePrice}</span>}
           {product.discountPercent > 0 && !hasOffer && (
             <Badge size="sm" className="offer-tag bg-offer-soft text-offer">{product.discountPercent}% off</Badge>
@@ -584,7 +584,7 @@ function ComboItem({
     <div className="flex h-full flex-col gap-2 rounded-2xl border border-border bg-surface p-3.5">
       <div className="flex min-h-6 flex-wrap items-center justify-between gap-1.5">
         {combo.savings > 0 && (
-          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-small font-extrabold text-success">₹{combo.savings} bachao</span>
+          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-small font-extrabold text-success">Save ₹{combo.savings}</span>
         )}
         <ComboTimer endsAt={combo.endsAt} className="px-2 py-0.5 shadow-none" />
       </div>

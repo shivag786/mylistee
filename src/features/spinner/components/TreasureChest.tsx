@@ -10,6 +10,8 @@ import { canFeelShake, useShake } from '../useShake'
 const SOUNDS = { land: spinTick, rattle: spinRattle, turn: spinUnlock, unlock: spinUnlock }
 /** Shaken this often, the customer is told how to look inside. */
 const ENOUGH = 3
+/** The prize is shown without the 3D box when that has not loaded by now. */
+const LONGEST_WAIT_MS = 4000
 
 /**
  * The locked treasure chest. Until it opens it can be shaken — the phone, or a
@@ -36,6 +38,7 @@ export function TreasureChest({
   const [shakes, setShakes] = useState(0)
   const [state, setState] = useState<'loading' | 'ready' | 'plain'>('loading')
   const prize = useRef(onPrize)
+  const given = useRef(false)
   useEffect(() => {
     prize.current = onPrize
   })
@@ -43,9 +46,15 @@ export function TreasureChest({
   useEffect(() => {
     let gone = false
     loadChest()
-      .then(({ makeChest }) => {
+      .then(async ({ makeChest }) => {
         if (gone || !canvas.current) return
-        chest.current = makeChest(canvas.current, reduce, (m) => SOUNDS[m]())
+        const made = await makeChest(canvas.current, reduce, (m) => SOUNDS[m](), () => {
+          chest.current?.dispose()
+          chest.current = null
+          setState('plain')
+        })
+        if (gone) return made.dispose()
+        chest.current = made
         setState('ready')
       })
       .catch(() => !gone && setState('plain'))
@@ -57,12 +66,22 @@ export function TreasureChest({
   }, [reduce])
 
   useEffect(() => {
-    if (!opening || state === 'loading') return
+    if (!opening || given.current) return
+    const give = () => {
+      if (given.current) return
+      given.current = true
+      prize.current()
+    }
+    if (state === 'loading') {
+      // The box never came (slow internet): the prize must not wait for it.
+      const t = window.setTimeout(() => setState('plain'), LONGEST_WAIT_MS)
+      return () => window.clearTimeout(t)
+    }
     if (chest.current) {
-      chest.current.open(() => prize.current())
+      chest.current.open(give)
       return
     }
-    const t = window.setTimeout(() => prize.current(), 600)
+    const t = window.setTimeout(give, 600)
     return () => window.clearTimeout(t)
   }, [opening, state])
 
@@ -74,19 +93,28 @@ export function TreasureChest({
   useShake(rattle, !opening && !paused && state !== 'loading')
   const hint =
     shakes >= ENOUGH
-      ? 'Taala kholo, tab pata chalega!'
+      ? 'Unlock it to find out!'
       : shakes > 0
-        ? 'Andar kuch to hai… phir hilao'
+        ? 'Something is inside… shake again'
         : !sound
-          ? 'Upar se awaaz chalu karo'
+          ? 'Turn the sound on above'
           : canFeelShake
-            ? 'Phone hilao ya chhuo, awaaz suno'
-            : 'Box chhuo, andar ki awaaz suno'
+            ? 'Shake the phone or tap, and listen'
+            : 'Tap the box and listen'
 
   return (
     <div className={cn('relative', className)}>
       {/* A new canvas each time: a disposed one can not draw again. */}
       <canvas key={String(reduce)} ref={canvas} className={cn('absolute inset-0 size-full [mask-image:linear-gradient(transparent,#000_12%,#000_90%,transparent)]', state === 'plain' && 'hidden')} aria-hidden />
+      {state === 'loading' && (
+        <motion.p
+          animate={reduce ? undefined : { opacity: [0.5, 1, 0.5] }}
+          transition={{ duration: 1.4, repeat: Infinity }}
+          className="absolute inset-0 grid place-items-center text-body font-bold text-stage-gold"
+        >
+          Bringing your box…
+        </motion.p>
+      )}
       {state === 'plain' && (
         <motion.span
           initial={reduce ? false : { y: -60, opacity: 0 }}
@@ -102,7 +130,7 @@ export function TreasureChest({
           type="button"
           onClick={rattle}
           disabled={state === 'loading'}
-          aria-label="Box hilao"
+          aria-label="Shake the box"
           className="absolute inset-0 flex cursor-pointer items-start justify-center rounded-2xl pt-3 outline-none focus-visible:ring-2 focus-visible:ring-stage-gold"
         >
           {state !== 'loading' && (

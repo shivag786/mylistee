@@ -44,16 +44,16 @@ describe('CartOffers', () => {
   it('tells how much more reaches the nearest coupon, and lists every offer', () => {
     put(450)
     show()
-    expect(screen.getByText('₹50 aur jodo, ₹75 off')).toBeTruthy()
-    expect(screen.queryByText('Aaj ke offers')).toBeNull()
+    expect(screen.getByText('Add ₹50 more for ₹75 off')).toBeTruthy()
+    expect(screen.queryByText('Today’s offers')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '2 offers' }))
-    expect(screen.getByText('Aaj ke offers')).toBeTruthy()
+    expect(screen.getByText('Today’s offers')).toBeTruthy()
   })
 
   it('puts a coupon the bill already reaches on in one tap', () => {
     put(520)
     show()
-    fireEvent.click(screen.getByRole('button', { name: 'Lagao' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     expect(cartCoupon.get()).toEqual({ slug, code: 'CAKE75' })
   })
 

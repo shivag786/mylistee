@@ -23,16 +23,16 @@ export function RewardCard({ reward }: { reward: WonReward }) {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="truncate text-body font-semibold text-foreground">
+            <p className="min-w-0 break-words text-body font-semibold leading-snug text-foreground">
               {reward.rewardValue || reward.title}
             </p>
             <StatusBadge status={reward.status} />
           </div>
-          <p className="truncate text-caption text-text-secondary">{reward.business.name}</p>
+          <p className="break-words text-caption text-text-secondary">{reward.business.name}</p>
           <p className="mt-1 inline-flex items-center gap-1 text-small text-text-muted">
             {isActive && reward.expiresAt && (
               <>
-                <Clock className="size-3.5" aria-hidden /> Expires {formatExpiry(reward.expiresAt)}
+                <Clock className="size-3.5" aria-hidden /> {formatExpiry(reward.expiresAt)}
               </>
             )}
             {isRedeemed && reward.redeemedAt && (

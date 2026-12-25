@@ -11,8 +11,8 @@ export function ShopCartPanel({ slug }: { slug: string }) {
   const saved = offer?.saved ?? 0
 
   return (
-    <aside aria-label="Aapka order" className="sticky top-20 hidden w-80 shrink-0 space-y-4 rounded-card border border-border bg-surface p-5 lg:block">
-      <h2 className="text-body-lg font-extrabold text-foreground">Aapka order</h2>
+    <aside aria-label="Your order" className="sticky top-20 hidden w-80 shrink-0 space-y-4 rounded-card border border-border bg-surface p-5 lg:block">
+      <h2 className="text-body-lg font-extrabold text-foreground">Your order</h2>
       {mine ? (
         <ul className="max-h-[40vh] space-y-2.5 overflow-y-auto">
           {mine.items.map((item) => (
@@ -26,7 +26,7 @@ export function ShopCartPanel({ slug }: { slug: string }) {
           ))}
         </ul>
       ) : (
-        <p className="text-caption text-text-secondary">Menu se kuch add karo, yahan dikhega.</p>
+        <p className="text-caption text-text-secondary">Add something from the menu and it shows here.</p>
       )}
       {mine && <CartOffers slug={slug} className="rounded-xl bg-background p-3" />}
       {mine && (
@@ -45,7 +45,7 @@ export function ShopCartPanel({ slug }: { slug: string }) {
             </p>
           </div>
           <button type="button" onClick={openCartSheet} className="h-12 w-full rounded-button bg-primary text-body font-extrabold text-primary-foreground transition-colors hover:bg-primary-hover">
-            Order karo
+            Order now
           </button>
         </>
       )}

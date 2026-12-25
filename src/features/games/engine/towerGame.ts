@@ -345,11 +345,11 @@ export function createTowerGame(
     const t = look.order[n % look.order.length]
     const gold = look.gold.includes(n)
     held = { t, h: LAYERS[t], x: -SWING, y: topY + HANG, gold }
-    if (gold) say('Sone ki layer! 2 ginegi', cam.x, topY + 100, YELLOW)
+    if (gold) say('Golden layer! Counts 2', cam.x, topY + 100, YELLOW)
     if (look.crow.includes(n)) {
       crow = { x: -260, y: topY + 104, t: 0, d: 1, v: 0, away: false }
       sfx.caw()
-      say('Kauwa! Bachke', cam.x, topY + 140)
+      say('A crow! Watch out', cam.x, topY + 140)
     } else if (crow) crow.away = true
     phase = first || Math.random() < 0.5 ? -Math.PI / 2 : Math.PI / 2
     opening = 0
@@ -362,7 +362,7 @@ export function createTowerGame(
     if (!n && !byItself && Math.abs(gap()) > 46) {
       sfx.tap()
       pops = []
-      say('Beech mein aane do', cam.x, topY + 90)
+      say('Wait for the middle', cam.x, topY + 90)
       return
     }
     fall.push({ ...held, vy: 0, vx: 0, r: 0, w: 0, sq: melted(), live: true })
@@ -395,7 +395,7 @@ export function createTowerGame(
     const wide = look.rx / RX
     const slid = Boolean(t.slip) && Math.abs(off) > REACH_SLIPPERY * wide
     if (slid || Math.abs(off) > REACH * wide * (1 - Math.min(0.2, n * 0.014))) {
-      if (slid) say('Chikna tha, phisal gaya!', cam.x, topY + 70, YELLOW)
+      if (slid) say('Slippery! It slid off', cam.x, topY + 70, YELLOW)
       const near = Math.abs(off) < 140
       f.live = false
       f.vx = near ? Math.sign(off) * 130 : 0
@@ -408,7 +408,7 @@ export function createTowerGame(
       if (f.gold) {
         combo = 0
         sfx.miss()
-        say('Sona gaya, dil bacha', cam.x, topY + 110)
+        say('Gold lost, heart saved', cam.x, topY + 110)
         grab()
       } else hurt(slid ? '' : 'Phisal gaya!')
       return
@@ -435,10 +435,10 @@ export function createTowerGame(
       combo++
       sfx.perfect(combo)
       crumbs(l.x, topY, 16, ['#fff', '#ffc93c', '#ffe9a8'], 1.3)
-      say(combo > 2 ? `Lajawab! ×${combo}` : 'Perfect!', l.x, topY + 72)
+      say(combo > 2 ? `Superb! ×${combo}` : 'Perfect!', l.x, topY + 72)
       if (combo % 4 === 0 && lives < LIVES) {
         lives++
-        say('1 dil wapas', l.x, topY + 112, '#ffd9de')
+        say('1 heart back', l.x, topY + 112, '#ffd9de')
       }
     } else {
       combo = 0
@@ -467,7 +467,7 @@ export function createTowerGame(
     if (!calm) shake = 9
     sfx.miss()
     hooks.onHud(n, lives)
-    if (words) say(lives ? words : 'Oho!', cam.x, topY + 110)
+    if (words) say(lives ? words : 'Oh no!', cam.x, topY + 110)
     if (lives <= 0) finish(false)
     else if (rest) wait = rest
     else grab()
@@ -614,7 +614,7 @@ export function createTowerGame(
         if (s <= 10 && s > 0) sfx.tick()
       }
       if (clock <= 0) {
-        say('Time khatam!', cam.x, topY + 110)
+        say('Time’s up!', cam.x, topY + 110)
         finish(false)
       }
     }
@@ -676,7 +676,7 @@ export function createTowerGame(
       c.got = f.t
       c.away = true
       sfx.caw()
-      say('Kauwa le gaya!', cam.x, topY + 90)
+      say('The crow took it!', cam.x, topY + 90)
       hurt('', 1.1)
     }
     c.v = (c.x - before) / dt
@@ -1007,7 +1007,7 @@ export function createTowerGame(
     if (crow) bird(crow)
     if (mode === 'play' && held && n < 2) {
       const ready = Math.abs(gap()) < 24
-      pill(ready ? 'Ab tap karo!' : 'Ruko, beech mein aane do', cam.x, 112, ready)
+      pill(ready ? 'Tap now!' : 'Wait for the middle', cam.x, 112, ready)
     }
     for (const b of bits) {
       g.globalAlpha = Math.min(1, b.l * 2)
@@ -1020,7 +1020,7 @@ export function createTowerGame(
     drawWords()
     if (lit >= 0 && lit < 3) {
       g.setTransform(K * q, 0, 0, K * q, (W / 2) * q, H * 0.78 * q)
-      pill('Tap karo, mombatti jalao', 0, 0, true)
+      pill('Tap to light the candles', 0, 0, true)
     }
     if (mode === 'play') {
       if (look.time) hooks.onMeter(Math.min(1, clock / look.time), Math.ceil(clock))

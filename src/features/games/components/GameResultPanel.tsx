@@ -45,6 +45,7 @@ export function GameResultPanel({
   const coinValue = useCoinValue()
   const [picked, setPicked] = useState<string | null>(null)
   const worth = (coins: number) => formatRupees(coinsToRupees(coins, coinValue))
+  const more = (n: number) => (n > 1 ? `${n} more layers` : '1 more layer')
   const text = 'text-caption text-text-secondary'
   const nextButton = next && (
     <Button fullWidth onClick={onNext}>
@@ -55,20 +56,20 @@ export function GameResultPanel({
   if (failed)
     return (
       <div className="space-y-3 text-center">
-        <DialogTitle className="text-title font-extrabold">Net ruk gaya</DialogTitle>
-        <p className={text}>Aapka khel gaya nahi hai. Net aate hi phir dekho.</p>
+        <DialogTitle className="text-title font-extrabold">No internet</DialogTitle>
+        <p className={text}>Your game is safe. Check again when you are back online.</p>
         <Button fullWidth isLoading={busy} onClick={onRetry}>
-          Phir dekho
+          Check again
         </Button>
         <Button variant="outline" size="md" fullWidth onClick={onAgain}>
-          Phir se khelo
+          Play again
         </Button>
       </div>
     )
   if (!result)
     return (
       <div className="py-4 text-center" aria-live="polite">
-        <DialogTitle className="text-title font-extrabold">Ruko, gin rahe hain…</DialogTitle>
+        <DialogTitle className="text-title font-extrabold">Wait, counting…</DialogTitle>
       </div>
     )
 
@@ -78,10 +79,10 @@ export function GameResultPanel({
       <div className="space-y-3 text-center" aria-live="polite">
         <DialogTitle className="text-title font-extrabold">
           {reward
-            ? `Mubarak ho! ${REWARDS_NAME} mein aa gaya`
+            ? `Congratulations! It is in your ${REWARDS_NAME}`
             : coinsEarned > 0
-              ? `${coinsEarned} coins aapke!`
-              : 'Aaj ke coins aap le chuke'}
+              ? `${coinsEarned} coins are yours!`
+              : 'You already took today’s coins'}
         </DialogTitle>
         {reward ? (
           <motion.div
@@ -91,7 +92,7 @@ export function GameResultPanel({
           >
             <p className="text-body-lg font-extrabold text-foreground">{reward.title}</p>
             <p className="text-caption text-text-secondary">
-              Counter par PIN dikhao:{' '}
+              Show this PIN at the counter:{' '}
               <b className="whitespace-nowrap text-body-lg tracking-widest text-foreground">
                 {reward.code}
               </b>
@@ -103,20 +104,20 @@ export function GameResultPanel({
         ) : (
           <p className={text}>
             {coinsEarned > 0
-              ? `${shop} ke bill par ${worth(coinsEarned)} kam.`
-              : 'Coins roz ek baar milte hain. Inaam jeetna ho to khelte raho.'}
+              ? `${worth(coinsEarned)} off your bill at ${shop}.`
+              : 'Coins come once a day. Keep playing to win a prize.'}
           </p>
         )}
         {claimed.whatsapp && (
-          <p className="text-small text-text-muted">Inaam ki yaad {shop} WhatsApp par bhejega.</p>
+          <p className="text-small text-text-muted">{shop} will remind you about it on WhatsApp.</p>
         )}
         {reward && nextButton}
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" size="md" onClick={onAgain}>
-            Phir se khelo
+            Play again
           </Button>
           <Button variant="outline" size="md" onClick={onWallet}>
-            {REWARDS_NAME} dekho
+            See {REWARDS_NAME}
           </Button>
         </div>
       </div>
@@ -128,15 +129,15 @@ export function GameResultPanel({
     return (
       <div className="space-y-3" aria-live="polite">
         <div className="text-center">
-          <DialogTitle className="text-title font-extrabold">{game.name} poora!</DialogTitle>
+          <DialogTitle className="text-title font-extrabold">{game.name} complete!</DialogTitle>
           <p className={text}>
             {result.prizes.length === 0
-              ? 'Inaam abhi khatam ho gaye. Thodi der mein phir aana.'
+              ? 'The prizes have run out for now. Come back in a while.'
               : allHeld
-                ? `Yeh inaam pehle se aapke ${REWARDS_NAME} mein hai. Use karo, phir naya jeeto.`
+                ? `You already have this prize in ${REWARDS_NAME}. Use it, then win a new one.`
                 : result.prizes.length > 1
-                  ? `${shop} ki taraf se. Koi ek chuno:`
-                  : `${shop} ki taraf se aapke liye:`}
+                  ? `From ${shop}. Choose one:`
+                  : `From ${shop}, for you:`}
           </p>
         </div>
         <ul className="space-y-2">
@@ -163,11 +164,11 @@ export function GameResultPanel({
                   <span className="line-clamp-2 text-body font-bold leading-tight">{p.name}</span>
                   {p.held && (
                     <span className="flex items-center gap-1 text-small font-semibold">
-                      <Check className="size-4" aria-hidden /> {REWARDS_NAME} mein hai
+                      <Check className="size-4" aria-hidden /> In {REWARDS_NAME}
                     </span>
                   )}
                 </span>
-                {busy && picked === p.id && <Spinner size={20} label={`${REWARDS_NAME} mein ja raha hai`} />}
+                {busy && picked === p.id && <Spinner size={20} label={`Adding to ${REWARDS_NAME}`} />}
                 <span className="shrink-0 text-right">
                   <s className="block text-small opacity-70">{formatRupees(p.normalPrice)}</s>
                   <b className="block text-title font-extrabold leading-none">
@@ -180,7 +181,7 @@ export function GameResultPanel({
         </ul>
         {(allHeld || result.prizes.length === 0) && nextButton}
         <Button variant="outline" size="md" fullWidth onClick={onAgain} disabled={busy}>
-          Phir se khelo
+          Play again
         </Button>
       </div>
     )
@@ -191,20 +192,20 @@ export function GameResultPanel({
     <div className="space-y-3 text-center" aria-live="polite">
       <DialogTitle className="text-title font-extrabold">
         {result.coins > 0
-          ? `Haarkar bhi ${result.coins} coins!`
+          ? `You still get ${result.coins} coins!`
           : layers > 0
-            ? 'Oho, tower gir gaya!'
-            : 'Arre, sab phisal gaya!'}
+            ? 'Oh no, the tower fell!'
+            : 'Oops, it all slipped!'}
       </DialogTitle>
       <p className={text}>
         {result.coins > 0
-          ? `Inaam ke liye bas ${Math.max(1, game.goal - layers)} layer aur the.`
+          ? `Only ${more(game.goal - layers)} to the prize.`
           : flag
-            ? `Bas ${flag.at - layers} layer aur, phir ${flag.coins} coins pakke ho jaate.`
-            : `Inaam ke liye bas ${Math.max(1, game.goal - layers)} layer aur the.`}
+            ? `Only ${more(flag.at - layers)} and ${flag.coins} coins were sure.`
+            : `Only ${more(game.goal - layers)} to the prize.`}
       </p>
       <Button fullWidth onClick={onAgain} disabled={busy}>
-        Phir se khelo
+        Play again
       </Button>
       {result.coins > 0 && (
         <Button
@@ -215,7 +216,7 @@ export function GameResultPanel({
           leftIcon={<Coins className="size-4" />}
           onClick={() => onTake(null)}
         >
-          {result.coins} coins wallet mein lo
+          Take {result.coins} coins
         </Button>
       )}
     </div>

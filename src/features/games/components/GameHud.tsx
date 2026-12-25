@@ -117,11 +117,11 @@ export function GameHud({
         >
           <Coins className="size-10 shrink-0" aria-hidden />
           <div>
-            <p className="text-title font-extrabold leading-tight">{banner.at} par pakka!</p>
+            <p className="text-title font-extrabold leading-tight">{banner.at} layers, safe!</p>
             <p className="text-caption font-semibold">
               {banner.coins > 0
-                ? `${banner.coins} coins aapke. Ab haaroge, tab bhi milenge.`
-                : 'Jhanda lag gaya. Ab upar chalo!'}
+                ? `${banner.coins} coins are yours, even if you lose now.`
+                : 'The flag is up. Keep going!'}
             </p>
           </div>
         </motion.div>

@@ -160,14 +160,14 @@ export function SpinStage({
 
   const [title, line] = {
     wheel: spent
-      ? ['Kal phir ek box!', 'Aaj ka spin ho gaya. Kal naya free spin milega.']
+      ? ['Another box tomorrow!', 'Today’s spin is done. You get a new free one tomorrow.']
       : busy
-        ? ['Kya niklega?', 'Wheel ruka to pata chalega']
-        : ['Ghumao aur jeeto', isAuthenticated ? 'Aaj ka 1 free spin' : 'Aaj ka 1 free spin, bina login'],
-    again: busy ? ['Kya niklega?', 'Ek aur mauka'] : ['1 aur spin mil gaya!', 'Turant dobara ghumao'],
-    box: ['Inaam box mein hai!', isAuthenticated ? 'Taala kholo aur dekho kya mila' : 'Login karo, taala khul jayega'],
-    opening: ['Taala khul raha hai…', business.name],
-    won: ['Mubarak ho!', reward ? `Aapke ${REWARDS_NAME} mein aa gaya` : 'Aapne jeeta'],
+        ? ['What will it be?', 'You will know when the wheel stops']
+        : ['Spin and win', isAuthenticated ? '1 free spin today' : '1 free spin today, no login needed'],
+    again: busy ? ['What will it be?', 'One more chance'] : ['You got 1 more spin!', 'Spin again right away'],
+    box: ['Your prize is inside!', isAuthenticated ? 'Unlock it and see what you won' : 'Sign in to unlock it'],
+    opening: ['Unlocking…', business.name],
+    won: ['Congratulations!', reward ? `It is in your ${REWARDS_NAME}` : 'You won'],
   }[step]
 
   const iconButton = 'grid size-11 shrink-0 place-items-center rounded-xl border border-white/20 outline-none focus-visible:ring-2 focus-visible:ring-stage-gold'
@@ -246,21 +246,21 @@ export function SpinStage({
               transition={{ type: 'spring', stiffness: 170, damping: 15 }}
               className="absolute inset-x-0 top-0 z-10 mx-auto w-[min(18rem,84%)] rounded-2xl bg-[#fffaf0] px-4 pb-3 pt-3 text-center text-stage-ink shadow-2xl"
             >
-              <p className="text-small font-bold opacity-70">{reward ? `${business.name} ki taraf se` : 'Listee bonus'}</p>
+              <p className="text-small font-bold opacity-70">{reward ? `From ${business.name}` : 'Listee bonus'}</p>
               <p className="line-clamp-2 break-words text-title font-extrabold leading-tight text-[#c0202e]">{reward ? reward.rewardValue || reward.title : `${coinsWon} coins`}</p>
               <p className="line-clamp-2 text-caption font-bold">
-                {reward ? reward.rewardValue && reward.rewardValue.toLowerCase() !== reward.title.toLowerCase() && reward.title : `${business.name} ke bill par ${formatRupees(coinsToRupees(coinsWon, coinValue))} bachao`}
+                {reward ? reward.rewardValue && reward.rewardValue.toLowerCase() !== reward.title.toLowerCase() && reward.title : `Save ${formatRupees(coinsToRupees(coinsWon, coinValue))} on your bill at ${business.name}`}
               </p>
               <div className="mt-2 border-t-2 border-dashed border-stage-ink/20 pt-2 text-small font-semibold">
                 {reward ? (
                   <>
-                    Counter par PIN dikhao: <b className="whitespace-nowrap text-body font-extrabold tracking-widest">{reward.code}</b>
+                    Show this PIN at the counter: <b className="whitespace-nowrap text-body font-extrabold tracking-widest">{reward.code}</b>
                     {tillText(reward.expiresAt) && <span className="block">{tillText(reward.expiresAt)}</span>}
                   </>
                 ) : getApp ? (
-                  `Listee app mein isi account se login karo, coins ${REWARDS_NAME} mein dikhenge`
+                  `Sign in to the Listee app with this account to see them in ${REWARDS_NAME}`
                 ) : (
-                  `Coins aapke ${REWARDS_NAME} mein hain`
+                  `The coins are in your ${REWARDS_NAME}`
                 )}
               </div>
             </motion.div>
@@ -272,30 +272,30 @@ export function SpinStage({
         {(step === 'wheel' || step === 'again') && (
           <>
             <button type="button" onClick={() => void handleSpin()} disabled={busy || spent} className={BIG_BUTTON}>
-              {busy ? 'Good luck…' : spent ? 'Kal phir aana' : step === 'again' ? 'DOBARA GHUMAO' : 'SPIN NOW'}
+              {busy ? 'Good luck…' : spent ? 'Come back tomorrow' : step === 'again' ? 'SPIN AGAIN' : 'SPIN NOW'}
             </button>
-            <p className="line-clamp-2 text-caption text-stage-muted">Inaam {business.name} ki taraf se</p>
+            <p className="line-clamp-2 text-caption text-stage-muted">Prizes from {business.name}</p>
             {opened && <p className="text-caption font-bold text-stage-gold">{opened}</p>}
           </>
         )}
         {(step === 'box' || step === 'opening') && (
           <button type="button" onClick={handleBox} disabled={busy} className={BIG_BUTTON}>
-            {busy ? 'Ruko…' : isAuthenticated ? 'BOX KHOLO' : 'LOGIN KARKE BOX KHOLO'}
+            {busy ? 'Unlocking…' : isAuthenticated ? 'OPEN THE BOX' : 'SIGN IN TO OPEN'}
           </button>
         )}
         {step === 'won' && (
           <>
             {getApp ? (
               <a href={config?.apps?.customerPlayStore || PLAY_STORE} target="_blank" rel="noopener" className={BIG_BUTTON}>
-                App download karo
+                Get the app
               </a>
             ) : (
               <button type="button" onClick={() => navigate(ROUTES.wallet)} className={BIG_BUTTON}>
-                {REWARDS_NAME} mein dekho
+                See it in {REWARDS_NAME}
               </button>
             )}
             <button type="button" onClick={onClose} className="min-h-11 w-full rounded-xl text-caption font-bold text-stage-muted outline-none focus-visible:ring-2 focus-visible:ring-stage-gold">
-              Menu dekho
+              See the menu
             </button>
           </>
         )}

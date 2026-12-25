@@ -65,10 +65,10 @@ export function CartOffers({ slug, className }: { slug: string; className?: stri
             <CartGoal subtotal={subtotal} offer={goal} />
           ) : suggestion ? (
             <p className="text-small font-bold text-foreground">
-              {suggestion.left > 0 ? `₹${suggestion.left} aur jodo, ${suggestion.label}` : `${suggestion.label} lag sakta hai`}
+              {suggestion.left > 0 ? `Add ₹${suggestion.left} more for ${suggestion.label}` : `You can use ${suggestion.label}`}
             </p>
           ) : (
-            <p className="text-small font-bold text-foreground">Is dukaan ke offers</p>
+            <p className="text-small font-bold text-foreground">Offers at this shop</p>
           )}
         </div>
         {suggestion?.left === 0 && (
@@ -77,7 +77,7 @@ export function CartOffers({ slug, className }: { slug: string; className?: stri
             onClick={() => cartCoupon.set({ slug, code: suggestion.code })}
             className="min-h-9 shrink-0 rounded-button bg-primary px-3.5 text-small font-extrabold text-primary-foreground"
           >
-            Lagao
+            Apply
           </button>
         )}
         {count > 0 && (
@@ -97,7 +97,7 @@ export function CartOffers({ slug, className }: { slug: string; className?: stri
   )
 }
 
-/** "₹100 aur jodo, 10% off" with a bar: how far the cart is from its offer (the coupon picked, else the bill discount). */
+/** "Add ₹100 more for 10% off" with a bar: how far the cart is from its offer (the coupon picked, else the bill discount). */
 function CartGoal({ subtotal, offer }: { subtotal: number; offer: ShopOffer }) {
   const reduce = useReducedMotion()
   const { label, left, minBill, error } = offer
@@ -105,7 +105,7 @@ function CartGoal({ subtotal, offer }: { subtotal: number; offer: ShopOffer }) {
   return (
     <div className="space-y-1.5">
       <p className={cn('text-small font-bold', got ? 'text-success' : error ? 'text-destructive' : 'text-foreground')}>
-        {error ?? (got ? `${label} mil gaya!` : left > 0 ? `₹${left} aur jodo, ${label}` : `${label} chuna hai`)}
+        {error ?? (got ? `${label} applied!` : left > 0 ? `Add ₹${left} more for ${label}` : `${label} chosen`)}
       </p>
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
         <motion.div

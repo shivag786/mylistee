@@ -155,7 +155,9 @@ function moneyState(order: Order) {
 /**
  * The one thing to do next, full width: accept, final bill / collect,
  * paid online, or complete. Collect opens the payment box itself. `panel`: the
- * pickup screen side panel's one big button, without the KOT button.
+ * pickup screen side panel's one big button, without the KOT button. While a
+ * pickup is being made that is "Ready & collect": the customer is told, and the
+ * payment box opens in the same tap.
  */
 export function MainAction({
   order,
@@ -188,17 +190,40 @@ export function MainAction({
       KOT
     </Button>
   )
+  const payBox = (
+    <PaymentDialog
+      open={paying}
+      amount={dueNow}
+      busy={busy || kitchen.isPending}
+      phone={order.deliveryPhone}
+      name={order.customerName}
+      billRef={order.invoiceNo ?? order.token}
+      printable
+      onClose={() => setPaying(false)}
+      onConfirm={(payment, andPrint) => {
+        onAction(order.id, 'paid', undefined, payment)
+        setPaying(false)
+        // "Save & print": the paid bill, without the pay-by-UPI QR.
+        if (andPrint)
+          void print({ ...order, status: 'paid', amountDue: 0, paidAt: new Date().toISOString() }, 'bill')
+      }}
+    />
+  )
+  const toCollect = order.status === 'confirmed' && !fullyPrepaid
   if (making)
     return (
       <>
-        <div className={cn('flex gap-2', panel && 'justify-end')}>
+        <div className="flex gap-2">
           {kotButton}
           <Button
             size="sm"
-            className={cn('h-10 flex-1 bg-info font-extrabold text-white hover:bg-info/90', panel && 'h-9 flex-none bg-primary px-4 hover:bg-primary-hover')}
+            variant={toCollect ? 'success' : 'primary'}
+            className={cn('h-10 flex-1 font-extrabold', panel && 'h-12 text-body')}
             leftIcon={<BellRing className="size-4" />}
-            disabled={kitchen.isPending}
-            onClick={() =>
+            disabled={busy || kitchen.isPending}
+            onClick={() => {
+              // Not here yet? Close the box: the order waits under Ready, still to collect.
+              if (toCollect) guard('settle_bills', () => setPaying(true))
               kitchen.mutate(
                 { id: order.id, status: 'ready' },
                 {
@@ -206,11 +231,12 @@ export function MainAction({
                   onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not mark it ready.'),
                 },
               )
-            }
+            }}
           >
-            {panel ? 'Mark ready' : 'Ready'}
+            {toCollect ? `Ready & collect ₹${due ?? dueNow}` : 'Mark ready'}
           </Button>
         </div>
+        {payBox}
       </>
     )
   return (
@@ -248,23 +274,7 @@ export function MainAction({
           {pickup ? 'Handed over' : 'Complete'}
         </Button>
       )}
-      <PaymentDialog
-        open={paying}
-        amount={dueNow}
-        busy={busy}
-        phone={order.deliveryPhone}
-        name={order.customerName}
-        billRef={order.invoiceNo ?? order.token}
-        printable
-        onClose={() => setPaying(false)}
-        onConfirm={(payment, andPrint) => {
-          onAction(order.id, 'paid', undefined, payment)
-          setPaying(false)
-          // "Save & print": the paid bill, without the pay-by-UPI QR.
-          if (andPrint)
-            void print({ ...order, status: 'paid', amountDue: 0, paidAt: new Date().toISOString() }, 'bill')
-        }}
-      />
+      {payBox}
       <CancelOrderDialog
         order={order}
         open={cancelling}

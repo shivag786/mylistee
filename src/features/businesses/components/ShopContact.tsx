@@ -19,10 +19,10 @@ export function ShopContact({ business }: { business: PublicBusiness }) {
       {business.description && <ExpandableText text={business.description} limit={110} />}
 
       <div className="flex flex-wrap gap-2">
-        {maps && <Action icon={<Navigation />} label="Raasta" href={maps} />}
+        {maps && <Action icon={<Navigation />} label="Directions" href={maps} />}
         {business.phone && <Action icon={<Phone />} label="Call" href={`tel:${business.phone}`} />}
         {business.whatsapp && <Action icon={<MessageCircle />} label="WhatsApp" href={`https://wa.me/${business.whatsapp.replace(/\D/g, '')}`} />}
-        {business.tableBooking && <Action icon={<Armchair />} label="Table book karo" href={`${ROUTES.businessProfile(business.slug)}/book`} />}
+        {business.tableBooking && <Action icon={<Armchair />} label="Book a table" href={`${ROUTES.businessProfile(business.slug)}/book`} />}
       </div>
     </>
   )

@@ -19,29 +19,29 @@ export const GAME_WORDS: Record<
   { say: string; tip: string; dangers: { icon: LucideIcon; text: string }[] }
 > = {
   burger: {
-    say: 'Mujhe bana paoge?',
-    tip: 'Layer beech mein aaye, tab ek baar tap karo.',
+    say: 'Can you build me?',
+    tip: 'Tap once when the layer is in the middle.',
     dangers: [
-      { icon: Droplets, text: 'Makkhan wali layer par phislan' },
-      { icon: Star, text: 'Sone ki layer 2 ginegi' },
+      { icon: Droplets, text: 'Buttery layers are slippery' },
+      { icon: Star, text: 'A golden layer counts as 2' },
     ],
   },
   icecream: {
-    say: 'Jaldi, pighal raha hoon!',
-    tip: 'Garmi hai! Scoop pighalne se pehle girao, par kauwe ke upar nahi.',
+    say: 'Hurry, I’m melting!',
+    tip: 'It’s hot! Drop the scoop before it melts, but not on the crow.',
     dangers: [
-      { icon: ThermometerSun, text: 'Scoop pighalta hai' },
-      { icon: Bird, text: 'Kauwa scoop chura leta hai' },
-      { icon: Droplets, text: 'Sauce par phislan' },
+      { icon: ThermometerSun, text: 'The scoop melts' },
+      { icon: Bird, text: 'A crow steals the scoop' },
+      { icon: Droplets, text: 'Sauce is slippery' },
     ],
   },
   cake: {
-    say: 'Party shuru karein?',
-    tip: 'Party shuru hone wali hai. Time se pehle cake banao, phir mombatti jalao.',
+    say: 'Shall we party?',
+    tip: 'The party is about to start. Build the cake in time, then light the candles.',
     dangers: [
-      { icon: Timer, text: '28 second ka timer, Perfect par +1' },
-      { icon: Waves, text: 'Tower zor se hilta hai' },
-      { icon: Bird, text: 'Kauwa aur phislan dono' },
+      { icon: Timer, text: '28 second timer, +1 for a Perfect' },
+      { icon: Waves, text: 'The tower sways hard' },
+      { icon: Bird, text: 'Crows and slippery layers' },
     ],
   },
 }

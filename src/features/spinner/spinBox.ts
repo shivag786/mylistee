@@ -53,16 +53,16 @@ export function markSpinOffered(slug: string, today = new Date()): void {
   storage.set(`listee.spinShown.${slug}`, today.toDateString())
 }
 
-/** "Aaj 12 logon ne box khola": the real count, or null when there is none to tell. */
+/** "12 people opened a box today": the real count, or null when there is none to tell. */
 export function openedText(opened: SpinState['opened']): string | null {
-  return opened ? `${opened.period === 'today' ? 'Aaj' : 'Is hafte'} ${opened.people} logon ne box khola` : null
+  return opened ? `${opened.people} ${opened.people === 1 ? 'person' : 'people'} opened a box ${opened.period === 'today' ? 'today' : 'this week'}` : null
 }
 
-/** "Aaj raat tak use karo" / "28 Dec tak use karo" for a prize's last moment. */
+/** "Use it by tonight" / "Use it by 28 Dec" for a prize's last moment. */
 export function tillText(expiresAt: string | null, now = new Date()): string | null {
   if (!expiresAt) return null
   const end = new Date(expiresAt)
   if (Number.isNaN(end.getTime())) return null
-  if (end.toDateString() === now.toDateString()) return 'Aaj raat tak use karo'
-  return `${end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} tak use karo`
+  if (end.toDateString() === now.toDateString()) return 'Use it by tonight'
+  return `Use it by ${end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
 }

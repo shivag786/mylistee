@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Combo } from './comboTypes'
 import type { Product } from './productTypes'
-import { LOW_PROFIT_SHARE, comboPrize, comboStartPrice, giftsFor, spinIdeas, spinPrize, spinTargets } from './spinIdeas'
+import { LOW_PROFIT_SHARE, comboPrize, comboStartPrice, giftsFor, prizeParts, spinIdeas, spinPrize, spinTargets } from './spinIdeas'
 
 const dish = (id: string, sellingPrice: number, more: Partial<Product> = {}) =>
   ({
@@ -109,5 +109,35 @@ describe('a combo made for the wheel', () => {
     expect(comboStartPrice(380)).toBe(350)
     expect(comboStartPrice(12)).toBe(2)
     expect(comboStartPrice(8)).toBe(1)
+  })
+
+  it('reads a saved prize back so it can be edited', () => {
+    const drafts = [
+      { target: 'combo:Party', win: 'off' as const, amount: '50', gift: '', often: 'rarely' as const },
+      { target: 'product:Pizza', win: 'free' as const, amount: '', gift: 'Dip', often: 'often' as const },
+    ]
+    for (const draft of drafts) {
+      const made = spinPrize(draft, targets, menu)!
+      expect(prizeParts(made, targets, menu)?.draft).toEqual(draft)
+    }
+    const party = comboPrize(
+      [
+        { name: 'Pizza', price: 300, quantity: 1 },
+        { name: 'Coke', price: 40, quantity: 2 },
+      ],
+      330,
+      'sometimes',
+    )!
+    expect(prizeParts(party, targets, menu)).toEqual({
+      draft: null,
+      dishes: [
+        { productId: 'Pizza', quantity: 1 },
+        { productId: 'Coke', quantity: 2 },
+      ],
+      price: '330',
+      often: 'sometimes',
+    })
+    expect(prizeParts({ title: '10% off next bill', weight: 2 }, targets, menu)).toBeNull()
+    expect(prizeParts({ title: 'Gone + Coke for ₹40', weight: 2 }, targets, menu)).toBeNull()
   })
 })

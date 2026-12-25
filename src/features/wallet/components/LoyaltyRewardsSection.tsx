@@ -66,7 +66,7 @@ export function LoyaltyRewardsSection({ slug }: { slug: string }) {
                   <Gift className="size-5" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-body font-medium text-foreground">{tier.title}</p>
+                  <p className="break-words text-body font-medium leading-snug text-foreground">{tier.title}</p>
                   <p className="text-caption text-text-secondary">
                     {tier.rewardValue ?? tier.description ?? 'Reward'}
                     {tier.stock != null ? ` · ${tier.stock} left` : ''}

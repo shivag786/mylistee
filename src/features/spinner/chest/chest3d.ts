@@ -2,8 +2,13 @@
  * The 3D treasure chest: wood planks, gold bands, a red padlock and its key,
  * all drawn in code (no model file to download). Every pose is worked out from
  * the time alone. Loaded only when a box is about to show (TreasureChest).
+ *
+ * Kept light for cheap phones: still parts are joined into one piece per
+ * material, the graphics are prepared off the main thread before the box drops
+ * in, and a phone that still can not keep up gets a simpler picture, then none.
  */
 import * as T from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export interface Chest {
   /** Turn the key and open; `onPrize` runs when the prize should rise out. */
@@ -16,10 +21,22 @@ export interface Chest {
 /** Moments worth a sound or a buzz. */
 export type ChestMoment = 'land' | 'rattle' | 'turn' | 'unlock'
 
-export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: (m: ChestMoment) => void): Chest {
+/** A frame slower than this (ms) looks stuck; so many of them in a row and the picture is made simpler. */
+const SLOW_MS = 45
+const SLOW_FRAMES = 6
+
+/** Lets the page draw and hear taps before the next piece of work. */
+const breathe = () => new Promise<void>((next) => setTimeout(next))
+
+/**
+ * Draws the chest on `canvas`. Fails on a phone without real 3D graphics.
+ * `onFail` runs when the box can not go on: too slow even when simple, or the
+ * phone took the graphics away.
+ */
+export async function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: (m: ChestMoment) => void, onFail?: () => void): Promise<Chest> {
   const W = 3, H = 1.3, D = 2
-  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2))
+  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: (devicePixelRatio || 1) < 2, failIfMajorPerformanceCaveat: true })
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5))
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
   renderer.shadowMap.enabled = true
@@ -27,6 +44,7 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(31, 1, 0.1, 50)
   cam.position.set(0, 3.5, 10.4); cam.lookAt(0, 1.45, 0)
 
+  await breathe()
   // Soft boxes around the chest, only for the metal to reflect.
   const room = new T.Scene(); room.background = new T.Color(0x6b4a2c)
   const panel = (c: number, k: number, x: number, y: number, z: number, w: number, h: number) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m) }
@@ -35,10 +53,11 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   scene.environment = env.texture
 
   const sun = new T.DirectionalLight(0xfff0d4, 2.6); sun.position.set(-4, 8, 6); sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 6; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03
+  sun.shadow.mapSize.set(512, 512); sun.shadow.radius = 4; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 5, bottom: -3 }); scene.add(sun)
   const inner = new T.PointLight(0xffc34d, 0, 9, 1.6); inner.position.set(0, H + 0.25, 0.1)
 
+  await breathe()
   // ---- materials
   function woodTexture() {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d')!
@@ -47,7 +66,7 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
       const y = Math.random() * 256, a = 2 + Math.random() * 7, p = Math.random() * 6
       g.strokeStyle = Math.random() < 0.6 ? `rgba(52,22,6,${0.1 + Math.random() * 0.28})` : `rgba(214,136,68,${0.08 + Math.random() * 0.2})`
       g.lineWidth = 0.6 + Math.random() * 2.6; g.beginPath()
-      for (let x = 0; x <= 1024; x += 16) g.lineTo(x, y + Math.sin((x / 1024) * Math.PI * 2 + p) * a)
+      for (let x = 0; x <= 1024; x += 32) g.lineTo(x, y + Math.sin((x / 1024) * Math.PI * 2 + p) * a)
       g.stroke()
     }
     for (const [x, y] of [[210, 70], [690, 180]]) for (let r = 22; r > 2; r -= 4) { g.strokeStyle = 'rgba(44,18,5,.45)'; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, r * 1.9, r * 0.7, 0, 0, 7); g.stroke() }
@@ -67,7 +86,7 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   function rbox(w: number, h: number, d: number, r = 0.03) {
     const s = new T.Shape(), a = w / 2 - r, b = h / 2 - r
     s.moveTo(-a, -b); s.lineTo(a, -b); s.lineTo(a, b); s.lineTo(-a, b); s.closePath()
-    const g = new T.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 3 })
+    const g = new T.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 2 })
     g.translate(0, 0, -(d / 2 - r)); return g
   }
 
@@ -92,13 +111,14 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   function halfDisc(o: number, inside: number | null, depth: number) {
     const s = new T.Shape(); s.absellipse(0, 0, RZ + o, RY + o, 0, Math.PI, false)
     if (inside === null) s.closePath(); else { s.lineTo(-(RZ + inside), 0); s.absellipse(0, 0, RZ + inside, RY + inside, Math.PI, 0, true); s.closePath() }
-    const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 40 })
+    const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 24 })
     g.translate(0, 0, -depth / 2); g.rotateY(Math.PI / 2); return g
   }
   for (const s of [-1, 1]) add(lid, halfDisc(-0.06, null, 0.1), woods[1], s * (W / 2 - 0.09), 0, D / 2)
 
+  await breathe()
   // ---- gold bands, rims, corners, rivets
-  const rivet = (to: T.Object3D, x: number, y: number, z: number) => add(to, new T.SphereGeometry(0.045, 14, 10), gold, x, y, z)
+  const rivet = (to: T.Object3D, x: number, y: number, z: number) => add(to, new T.SphereGeometry(0.045, 10, 8), gold, x, y, z)
   for (const x of [-1.36, -0.72, 0.72, 1.36]) {
     add(lid, halfDisc(0.055, -0.02, 0.2), gold, x, 0, D / 2)
     add(chest, rbox(0.23, H, 0.07, 0.02), gold, x, H / 2, D / 2 + 0.02); add(chest, rbox(0.23, H, 0.07, 0.02), gold, x, H / 2, -D / 2 - 0.02)
@@ -114,6 +134,7 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   for (const x of [-0.16, 0.16]) rivet(lid, x, 0.33, D + 0.13)
   const staple = add(chest, new T.TorusGeometry(0.12, 0.035, 12, 28), gold, 0, H - 0.1, D / 2 + 0.17); staple.rotation.y = Math.PI / 2
 
+  await breathe()
   // ---- padlock
   const LY = H - 0.5, LZ = D / 2 + 0.32
   add(lock, rbox(0.72, 0.62, 0.28, 0.06), red); add(lock, rbox(0.76, 0.1, 0.31, 0.03), gold, 0, 0.24, 0); add(lock, rbox(0.76, 0.1, 0.31, 0.03), gold, 0, -0.24, 0)
@@ -132,6 +153,36 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   for (let i = 0; i < 3; i++) { const a = (i - 1) * 1.75; add(bow, new T.TorusGeometry(0.135, 0.045, 12, 28), gold, -Math.cos(a) * 0.17, Math.sin(a) * 0.19, 0) }
   add(bow, new T.SphereGeometry(0.075, 18, 14), red)
 
+  // ---- join what never moves on its own: one piece per material in each moving part
+  const moving = new Set<T.Object3D>([all, chest, lid, lock, shackle, key])
+  for (const part of [chest, lid, lock, shackle, key]) {
+    const byMat = new Map<T.Material, T.BufferGeometry[]>()
+    const used: T.Object3D[] = []
+    const collect = (o: T.Object3D, at: T.Matrix4) => {
+      for (const child of o.children) {
+        if (moving.has(child) || child instanceof T.Light) continue
+        child.updateMatrix()
+        const m = at.clone().multiply(child.matrix)
+        if (child instanceof T.Mesh) {
+          const own = child.geometry as T.BufferGeometry, geo = own.index ? own.toNonIndexed() : own.clone()
+          const mat = child.material as T.Material
+          byMat.set(mat, [...(byMat.get(mat) ?? []), geo.applyMatrix4(m)])
+          own.dispose()
+        } else collect(child, m)
+        if (o === part) used.push(child)
+      }
+    }
+    await breathe()
+    collect(part, new T.Matrix4())
+    part.remove(...used)
+    for (const [mat, geos] of byMat) {
+      const one = add(part, mergeGeometries(geos), mat)
+      one.castShadow = mat !== black
+      geos.forEach((g) => g.dispose())
+    }
+  }
+
+  await breathe()
   // ---- treasure, burst, light
   const coin = new T.CylinderGeometry(0.17, 0.17, 0.045, 26), dummy = new T.Object3D(), rnd = (a: number, b: number) => a + Math.random() * (b - a)
   const pile = new T.InstancedMesh(coin, gold, 130)
@@ -201,15 +252,39 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
     if (still) renderer.render(scene, cam)
   }
 
-  const born = performance.now()
-  let raf = 0, opened = 0, shaken = -Infinity, done: (() => void) | null = null
+  let born = performance.now(), raf = 0, opened = 0, shaken = -Infinity, done: (() => void) | null = null
   const cues: [ChestMoment, () => number][] = [
     ['land', () => (performance.now() - born) / 1000 - 0.33],
     ['rattle', () => (performance.now() - born) / 1000 - FIRST_RATTLE],
     ['turn', () => (opened ? (performance.now() - opened) / 1000 - TURN : -1)],
     ['unlock', () => (opened ? (performance.now() - opened) / 1000 - POP : -1)],
   ]
+  // Too slow for this phone: first a simpler picture, then none at all.
+  let last = 0, slow = 0, simple = false, over = false
+  function fail() {
+    if (over) return
+    over = true
+    cancelAnimationFrame(raf)
+    onFail?.()
+  }
+  function watch(now: number) {
+    const took = now - last
+    last = now
+    // A long gap is the page having been away, not the drawing.
+    if (took > 1000) return
+    slow = took > SLOW_MS ? slow + 1 : 0
+    if (slow < SLOW_FRAMES) return
+    slow = 0
+    if (simple) return fail()
+    simple = true
+    renderer.shadowMap.enabled = sun.castShadow = false
+    renderer.setPixelRatio(1)
+    size()
+  }
+
   function frame(now: number) {
+    watch(now)
+    if (over) return
     // The first frame's clock can be a moment behind.
     pose(Math.max(0, now - born) / 1000, opened ? Math.max(0, now - opened) / 1000 : -1, Math.max(0, now - shaken) / 1000)
     renderer.render(scene, cam)
@@ -229,7 +304,21 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
   const ro = new ResizeObserver(size)
   ro.observe(canvas)
   size()
-  if (!still) raf = requestAnimationFrame(frame)
+  const lost = (e: Event) => {
+    e.preventDefault()
+    fail()
+  }
+  canvas.addEventListener('webglcontextlost', lost)
+  if (!still) {
+    // The slow part of a first picture is preparing the graphics: let the phone do that in the background.
+    pose(0, -1)
+    void renderer.compileAsync(scene, cam).catch(() => undefined).then(() => {
+      if (over) return
+      born = last = performance.now()
+      if (opened) opened = born
+      raf = requestAnimationFrame(frame)
+    })
+  }
 
   return {
     open(onPrize) {
@@ -246,6 +335,8 @@ export function makeChest(canvas: HTMLCanvasElement, still: boolean, onMoment?: 
       shaken = performance.now()
     },
     dispose() {
+      over = true
+      canvas.removeEventListener('webglcontextlost', lost)
       cancelAnimationFrame(raf)
       ro.disconnect()
       done = null
