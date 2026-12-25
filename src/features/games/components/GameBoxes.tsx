@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
+import { Countdown } from '@/components/feedback/Countdown'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes'
@@ -68,8 +69,13 @@ export function GameBoxes({ games }: { games: GameBox[] }) {
                       : g.running
                         ? 'No winner yet'
                         : 'Not started'}
-                    {g.run && <span className="block">{untilLabel(g.run.endsAt)}</span>}
                   </p>
+                  {g.running && g.endsAt && (
+                    <>
+                      <Countdown endsAt={g.endsAt} className="mt-1 text-foreground" />
+                      <p className="text-small text-text-secondary">{untilLabel(g.endsAt)}</p>
+                    </>
+                  )}
                 </div>
               </Link>
               <div className="flex gap-2 p-3 pt-0 sm:p-4 sm:pt-0">

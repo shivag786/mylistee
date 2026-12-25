@@ -173,6 +173,8 @@ export interface PublicBusiness {
 export interface SpinState {
   available: boolean
   requiresLogin: boolean
+  /** When the wheel stops. Absent on an older API. */
+  endsAt?: string | null
   alreadySpunToday: boolean | null
   /** Coins that may be in the box; 0 or absent = none here. */
   coins?: number
@@ -200,6 +202,11 @@ export interface WonReward {
   code: string
   title: string
   rewardValue: string | null
+  /** Before and now, in rupees; null when it is not on something priced. Absent on an older API. */
+  normalPrice?: number | null
+  payPrice?: number | null
+  /** Where it was won. */
+  source?: 'spin' | 'game' | 'other'
   type: string | null
   status: 'active' | 'redeemed' | 'expired'
   wonAt: string | null

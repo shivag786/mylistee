@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Lock } from 'lucide-react'
+import { Countdown } from '@/components/feedback/Countdown'
 import type { PublicBusiness, SpinState } from '@/features/businesses/publicTypes'
 import { cn } from '@/utils/cn'
 import { useSpinPlay } from '../useSpinPlay'
@@ -56,6 +57,7 @@ export function SpinSection({ business, spin, tableId }: { business: PublicBusin
         <div className="min-w-0">
           <h2 className="text-body-lg font-extrabold leading-tight sm:text-title">{title}</h2>
           <p className="text-small text-stage-muted sm:text-caption">{line}</p>
+          {!used && !keptTill && <Countdown endsAt={spin.endsAt} className="mt-0.5" />}
           {opened && <p className="text-small font-bold text-stage-gold sm:text-caption">{opened}</p>}
         </div>
         <button

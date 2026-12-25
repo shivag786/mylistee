@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { MessageCircle, Package, Plus, Trash2, Utensils } from 'lucide-react'
@@ -7,11 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { ROUTES } from '@/constants/routes'
+import { hoursFromNow, tillLabel } from '@/features/owner/components/grow/growTime'
 import { formatRupees } from '@/features/wallet/coinMoney'
 import { toast } from '@/utils/toast'
+import { prizeLine } from '../gameLooks'
 import { draftsFrom, normalPrice, prizeName } from '../prizeDraft'
 import type { GameKey, GamePage, PrizeDraft } from '../types'
 import { useOwnerGameActions } from '../useOwnerGames'
+import { CustomerPreview } from './CustomerPreview'
 import { PrizeSheet } from './PrizeSheet'
 
 /** Start a game in three choices: the prizes, how many a winner sees, and for how long. */
@@ -24,6 +27,7 @@ export function GameSetupForm({ page }: { page: GamePage }) {
   const [adding, setAdding] = useState<PrizeDraft['kind'] | null>(null)
   const [show, setShow] = useState(last?.show ?? 2)
   const [hours, setHours] = useState(last?.hours ?? choices.hours[0])
+  const endsAt = useMemo(() => hoursFromNow(hours), [hours])
   const [whatsapp, setWhatsapp] = useState(false)
   const full = prizes.length >= choices.maxPrizes
   // Never more than there are prizes.
@@ -146,7 +150,8 @@ export function GameSetupForm({ page }: { page: GamePage }) {
         <div>
           <h2 className="text-body-lg font-bold text-foreground">3. For how long?</h2>
           <p className="text-caption text-text-secondary">
-            The game stops by itself. A won prize works for {choices.prizeHours} hours.
+            The game stops by itself. A prize won now works{' '}
+            {tillLabel(choices.prizeUntil)}, when you close.
           </p>
         </div>
         <SegmentedControl<string>
@@ -159,7 +164,23 @@ export function GameSetupForm({ page }: { page: GamePage }) {
           value={String(hours)}
           onChange={(v) => setHours(Number(v))}
         />
+        <p className="text-body font-bold text-foreground">Runs {tillLabel(endsAt)}</p>
       </section>
+
+      {prizes.length > 0 && (
+        <CustomerPreview
+          name={page.name}
+          line={prizeLine(shown)}
+          action="Play"
+          endsAt={endsAt}
+          prize={{
+            title: prizeName(prizes[0], menu),
+            normalPrice: normalPrice(prizes[0], menu),
+            payPrice: prizes[0].price,
+            expiresAt: choices.prizeUntil,
+          }}
+        />
+      )}
 
       {message && (
         <label className="flex items-start gap-3 rounded-2xl border border-border p-3">

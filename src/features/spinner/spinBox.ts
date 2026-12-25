@@ -57,12 +57,3 @@ export function markSpinOffered(slug: string, today = new Date()): void {
 export function openedText(opened: SpinState['opened']): string | null {
   return opened ? `${opened.people} ${opened.people === 1 ? 'person' : 'people'} opened a box ${opened.period === 'today' ? 'today' : 'this week'}` : null
 }
-
-/** "Use it by tonight" / "Use it by 28 Dec" for a prize's last moment. */
-export function tillText(expiresAt: string | null, now = new Date()): string | null {
-  if (!expiresAt) return null
-  const end = new Date(expiresAt)
-  if (Number.isNaN(end.getTime())) return null
-  if (end.toDateString() === now.toDateString()) return 'Use it by tonight'
-  return `Use it by ${end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
-}

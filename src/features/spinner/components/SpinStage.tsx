@@ -13,11 +13,13 @@ import { publicBusinessKeys, useOpenBox, useSpinDraw } from '@/features/business
 import type { PublicBusiness, SpinDraw, SpinResult } from '@/features/businesses/publicTypes'
 import { PLAY_STORE, isIos } from '@/features/pwa/appLinks'
 import { coinsToRupees, formatRupees, useCoinValue } from '@/features/wallet/coinMoney'
+import { PrizeTicket } from '@/features/wallet/components/PrizeTicket'
+import { saveTitle } from '@/features/wallet/prizeSaving'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { ApiError } from '@/types/api'
 import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
-import { spinBox, tillText } from '../spinBox'
+import { spinBox } from '../spinBox'
 import { canBuzz, spinTick, spinWin, toggleSpinFeedback, useSpinFeedback } from '../spinFeedback'
 import { boxSlices, sliceFor } from '../wheel'
 import { SpinnerWheel } from './SpinnerWheel'
@@ -155,6 +157,11 @@ export function SpinStage({
 
   const reward = won?.reward ?? null
   const coinsWon = won && !reward ? won.coinsEarned : 0
+  /** Back to the menu to order it; the PIN goes along. */
+  function orderIt() {
+    if (reward) toast.info(`Order it, then show PIN ${reward.code}`, `It is also in your ${REWARDS_NAME}`)
+    onClose()
+  }
   // No iPhone app yet: there the coins are in the wallet on the website.
   const getApp = coinsWon > 0 && !isIos()
 
@@ -167,7 +174,7 @@ export function SpinStage({
     again: busy ? ['What will it be?', 'One more chance'] : ['You got 1 more spin!', 'Spin again right away'],
     box: ['Your prize is inside!', isAuthenticated ? 'Unlock it and see what you won' : 'Sign in to unlock it'],
     opening: ['Unlocking…', business.name],
-    won: ['Congratulations!', reward ? `It is in your ${REWARDS_NAME}` : 'You won'],
+    won: [reward ? saveTitle(reward, 'You won!') : 'You won!', reward ? `From ${business.name}` : 'Listee bonus'],
   }[step]
 
   const iconButton = 'grid size-11 shrink-0 place-items-center rounded-xl border border-white/20 outline-none focus-visible:ring-2 focus-visible:ring-stage-gold'
@@ -244,25 +251,23 @@ export function SpinStage({
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 190, scale: 0.2 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ type: 'spring', stiffness: 170, damping: 15 }}
-              className="absolute inset-x-0 top-0 z-10 mx-auto w-[min(18rem,84%)] rounded-2xl bg-[#fffaf0] px-4 pb-3 pt-3 text-center text-stage-ink shadow-2xl"
+              className="absolute inset-x-0 top-0 z-10 mx-auto w-[min(19rem,88%)]"
             >
-              <p className="text-small font-bold opacity-70">{reward ? `From ${business.name}` : 'Listee bonus'}</p>
-              <p className="line-clamp-2 break-words text-title font-extrabold leading-tight text-[#c0202e]">{reward ? reward.rewardValue || reward.title : `${coinsWon} coins`}</p>
-              <p className="line-clamp-2 text-caption font-bold">
-                {reward ? reward.rewardValue && reward.rewardValue.toLowerCase() !== reward.title.toLowerCase() && reward.title : `Save ${formatRupees(coinsToRupees(coinsWon, coinValue))} on your bill at ${business.name}`}
-              </p>
-              <div className="mt-2 border-t-2 border-dashed border-stage-ink/20 pt-2 text-small font-semibold">
-                {reward ? (
-                  <>
-                    Show this PIN at the counter: <b className="whitespace-nowrap text-body font-extrabold tracking-widest">{reward.code}</b>
-                    {tillText(reward.expiresAt) && <span className="block">{tillText(reward.expiresAt)}</span>}
-                  </>
-                ) : getApp ? (
-                  `Sign in to the Listee app with this account to see them in ${REWARDS_NAME}`
-                ) : (
-                  `The coins are in your ${REWARDS_NAME}`
-                )}
-              </div>
+              {reward ? (
+                <PrizeTicket prize={reward} className="shadow-2xl" />
+              ) : (
+                <div className="rounded-2xl bg-surface px-4 py-3 text-center text-foreground shadow-2xl">
+                  <p className="text-heading font-extrabold leading-tight text-primary">{coinsWon} coins</p>
+                  <p className="line-clamp-2 text-caption font-bold">
+                    {`Save ${formatRupees(coinsToRupees(coinsWon, coinValue))} on your bill at ${business.name}`}
+                  </p>
+                  <p className="mt-2 border-t-2 border-dashed border-border pt-2 text-small font-semibold">
+                    {getApp
+                      ? `Sign in to the Listee app with this account to see them in ${REWARDS_NAME}`
+                      : `The coins are in your ${REWARDS_NAME}`}
+                  </p>
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -290,12 +295,12 @@ export function SpinStage({
                 Get the app
               </a>
             ) : (
-              <button type="button" onClick={() => navigate(ROUTES.wallet)} className={BIG_BUTTON}>
-                See it in {REWARDS_NAME}
+              <button type="button" onClick={reward ? orderIt : () => navigate(ROUTES.wallet)} className={BIG_BUTTON}>
+                {reward ? 'Use it now' : `See it in ${REWARDS_NAME}`}
               </button>
             )}
-            <button type="button" onClick={onClose} className="min-h-11 w-full rounded-xl text-caption font-bold text-stage-muted outline-none focus-visible:ring-2 focus-visible:ring-stage-gold">
-              See the menu
+            <button type="button" onClick={reward ? () => navigate(ROUTES.wallet) : onClose} className="min-h-11 w-full rounded-xl text-caption font-bold text-stage-muted outline-none focus-visible:ring-2 focus-visible:ring-stage-gold">
+              {reward ? `See it in ${REWARDS_NAME}` : 'See the menu'}
             </button>
           </>
         )}

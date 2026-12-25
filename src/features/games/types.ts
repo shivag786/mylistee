@@ -87,6 +87,8 @@ export interface GameBox {
   safe: SafePoint[]
   running: boolean
   run: GameRun | null
+  /** When it stops, the wheel too. Absent on an older API. */
+  endsAt?: string | null
   prizeCount: number
   /** Finished plays; for the wheel, customers who turned it. */
   players: number
@@ -113,6 +115,8 @@ export interface GameWinner {
   status: 'active' | 'redeemed' | 'expired'
   wonAt: string | null
   usedAt: string | null
+  /** Till when it can be used. */
+  expiresAt: string | null
 }
 
 export interface GamePage extends GameBox {
@@ -121,7 +125,8 @@ export interface GamePage extends GameBox {
     show: number[]
     maxPrizes: number
     comboItems: { min: number; max: number }
-    prizeHours: number
+    /** Till when a prize won right now works. */
+    prizeUntil: string
   }
   menu: GameDish[]
   last: GameRun | null

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowLeft, ChartColumn, SlidersHorizontal } from 'lucide-react'
+import { Countdown } from '@/components/feedback/Countdown'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { Spinner } from '@/components/feedback/Spinner'
 import { Badge } from '@/components/ui/badge'
@@ -99,8 +100,9 @@ export function GamePageFrame({ game, page = 1, report = false, children }: Game
                   : 'One free spin a day'}
               </p>
               <Badge tone={data.running ? 'success' : 'neutral'} className="mt-1.5">
-                {data.running ? `ON${data.run ? ` · ${untilLabel(data.run.endsAt)}` : ''}` : 'OFF'}
+                {data.running ? `ON${data.endsAt ? ` · ${untilLabel(data.endsAt)}` : ''}` : 'OFF'}
               </Badge>
+              {data.running && <Countdown endsAt={data.endsAt} className="mt-1.5 text-caption" />}
             </div>
             <Link
               to={report ? setup : ROUTES.owner.gameReport(game)}

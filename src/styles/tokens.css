@@ -37,13 +37,13 @@
   --gold-soft: #fff7e0;
   --gold-foreground: #1e1e1e;
 
-  /* Spin & win: the festive stage (always dark, on every theme) */
-  --stage: #1b0d33;
-  --stage-glow: rgba(255, 196, 77, 0.28);
-  --stage-muted: #d9cff0;
-  --stage-gold: #ffd66b;
-  --stage-gold-edge: #a3620b;
-  --stage-ink: #2a1600;
+  /* Spin & win: the festive stage (always dark, on every theme). It follows the admin's colours. */
+  --stage: color-mix(in srgb, var(--primary) 46%, black);
+  --stage-glow: color-mix(in srgb, var(--gold) 28%, transparent);
+  --stage-muted: color-mix(in srgb, var(--primary) 16%, white);
+  --stage-gold: var(--gold);
+  --stage-gold-edge: color-mix(in srgb, var(--gold) 58%, black);
+  --stage-ink: color-mix(in srgb, var(--primary) 14%, black);
 
   /* The shop front on the shop page: name board, awning, games window. All of it follows the admin's theme. */
   --front-main: var(--primary);

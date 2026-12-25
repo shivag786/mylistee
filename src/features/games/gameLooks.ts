@@ -46,6 +46,11 @@ export const GAME_WORDS: Record<
   },
 }
 
+/** What there is to win, on a game's start card. */
+export const prizeLine = (prizes: number) =>
+  prizes > 1 ? `Win 1 of ${prizes} prizes` : 'Win it, the prize is yours'
+export const SPIN_LINE = '1 free spin every day'
+
 /** The canvas game is fetched only when someone opens it. */
 export const loadGame = () => import('./engine/towerGame')
 

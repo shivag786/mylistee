@@ -7,9 +7,10 @@ import { Spinner } from '@/components/feedback/Spinner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes'
+import { CustomerPreview } from '@/features/games/components/CustomerPreview'
 import { GamePageFrame } from '@/features/games/components/GamePageFrame'
 import { GameSetupForm } from '@/features/games/components/GameSetupForm'
-import { knownGame } from '@/features/games/gameLooks'
+import { knownGame, prizeLine } from '@/features/games/gameLooks'
 import type { GameKey, GamePage } from '@/features/games/types'
 import { useOwnerGameActions } from '@/features/games/useOwnerGames'
 import { SpinTab } from '@/features/owner/components/grow/SpinTab'
@@ -67,6 +68,20 @@ function Running({ page }: { page: GamePage }) {
           </li>
         ))}
       </ul>
+      <CustomerPreview
+        name={page.name}
+        line={prizeLine(Math.min(run.show, run.prizes.length))}
+        action="Play"
+        endsAt={run.endsAt}
+        prize={
+          run.prizes[0] && {
+            title: run.prizes[0].name,
+            normalPrice: run.prizes[0].normalPrice,
+            payPrice: run.prizes[0].price,
+            expiresAt: page.choices.prizeUntil,
+          }
+        }
+      />
       {run.message && (
         <p className="flex items-center gap-2 text-caption text-text-secondary">
           <MessageCircle className="size-4 text-success" aria-hidden /> Winners get a WhatsApp

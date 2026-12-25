@@ -145,7 +145,7 @@ export function SpinnerWheel({ slices, label, resultIndex = null, onRest, onTick
         className="absolute left-1/2 top-0 -ml-[6.65%] w-[13.3%]"
         aria-hidden
       >
-        <path d="M24 58L6 18a18 18 0 1136 0z" fill="#E23744" stroke="#FFFFFF" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M24 58L6 18a18 18 0 1136 0z" fill="var(--primary)" stroke="#FFFFFF" strokeWidth="3" strokeLinejoin="round" />
         <circle cx="24" cy="18" r="6" fill="#FFFFFF" />
       </motion.svg>
     </div>

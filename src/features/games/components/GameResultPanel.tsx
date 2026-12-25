@@ -5,7 +5,8 @@ import { REWARDS_NAME } from '@/constants/rewardsName'
 import { Spinner } from '@/components/feedback/Spinner'
 import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
-import { tillText } from '@/features/spinner/spinBox'
+import { PrizeTicket } from '@/features/wallet/components/PrizeTicket'
+import { saveTitle } from '@/features/wallet/prizeSaving'
 import { coinsToRupees, formatRupees, useCoinValue } from '@/features/wallet/coinMoney'
 import { cn } from '@/utils/cn'
 import type { GameClaim, GamePrizeChoice, GameResult, ShopGame } from '../types'
@@ -79,7 +80,7 @@ export function GameResultPanel({
       <div className="space-y-3 text-center" aria-live="polite">
         <DialogTitle className="text-title font-extrabold">
           {reward
-            ? `Congratulations! It is in your ${REWARDS_NAME}`
+            ? saveTitle(reward, 'You won!')
             : coinsEarned > 0
               ? `${coinsEarned} coins are yours!`
               : 'You already took today’s coins'}
@@ -88,18 +89,8 @@ export function GameResultPanel({
           <motion.div
             initial={{ scale: 0.85, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="rounded-card border-2 border-dashed border-success bg-success-soft px-4 py-3"
           >
-            <p className="text-body-lg font-extrabold text-foreground">{reward.title}</p>
-            <p className="text-caption text-text-secondary">
-              Show this PIN at the counter:{' '}
-              <b className="whitespace-nowrap text-body-lg tracking-widest text-foreground">
-                {reward.code}
-              </b>
-            </p>
-            <p className="text-small font-semibold text-text-secondary">
-              {tillText(reward.expiresAt)}
-            </p>
+            <PrizeTicket prize={reward} className="border-2 border-dashed border-gold" />
           </motion.div>
         ) : (
           <p className={text}>

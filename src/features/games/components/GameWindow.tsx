@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
+import { useQueryClient } from '@tanstack/react-query'
 import { FestivalScene } from '@/features/businesses/components/FestivalWindow'
 import type { Festival } from '@/features/businesses/festivals'
+import { publicBusinessKeys } from '@/features/businesses/hooks/usePublicBusiness'
 import type { PublicBusiness, SpinState } from '@/features/businesses/publicTypes'
 import { useSpinPlay } from '@/features/spinner/useSpinPlay'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/utils/cn'
-import { GAME_WORDS } from '../gameLooks'
+import { GAME_WORDS, SPIN_LINE, prizeLine } from '../gameLooks'
 import type { AnyGame, LockedGame, ShopGame } from '../types'
 import { useGamePlay } from '../useGamePlay'
 import { GameCharacter } from './GameCharacter'
 import { GameShutter } from './GameShutter'
+import { StandCard } from './StandCard'
 
 /** How often someone in the window asks to be played. */
 const HOP_MS = 4200
@@ -24,6 +27,8 @@ interface Stand {
   action: string
   say: string
   asleep: boolean
+  /** When it stops. */
+  endsAt?: string | null
   /** No prize on it: it can only be looked at. */
   locked?: boolean
   play: () => void
@@ -51,6 +56,10 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
   // The wheel stands right here, so it does not open over the window by itself.
   const wheel = useSpinPlay({ business, spin, tableId, offer: false })
   const { play, open, done, playing, dialog } = useGamePlay(business.slug, business.name, games)
+  // A game's time is over: the server says what still runs.
+  const queryClient = useQueryClient()
+  const refresh = () =>
+    void queryClient.invalidateQueries({ queryKey: publicBusinessKeys.profile(business.slug) })
   const [told, setTold] = useState<AnyGame | null>(null)
   const [hops, setHops] = useState<{ key: AnyGame; n: number } | null>(null)
   const jump = useCallback((key: AnyGame) => setHops((h) => ({ key, n: (h?.n ?? 0) + 1 })), [])
@@ -64,9 +73,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
       name: g.name,
       line: asleep
         ? `Win ${before} to wake it`
-        : g.prizes > 1
-          ? `Win 1 of ${g.prizes} prizes`
-          : 'Win it, the prize is yours',
+        : prizeLine(g.prizes),
       action: asleep ? 'Wake up' : won ? 'Again' : 'Play',
       say: asleep
         ? told === g.game
@@ -76,6 +83,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
           ? 'Win again?'
           : (festival?.say[(i + 1) % 2] ?? GAME_WORDS[g.game].say),
       asleep,
+      endsAt: g.endsAt,
       play: () => {
         if (!asleep) return play(g)
         setTold(g.game)
@@ -88,7 +96,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
       ? ['New free spin tomorrow', 'See wheel', 'Come back tomorrow!']
       : wheel.keptTill
         ? [`Your box is kept till ${wheel.keptTill}`, 'Open box', 'Your box is still locked!']
-        : ['1 free spin every day', 'Spin', festival?.say[0] ?? 'Give me a spin!']
+        : [SPIN_LINE, 'Spin', festival?.say[0] ?? 'Give me a spin!']
     stands.unshift({
       key: 'spin',
       name: 'Spin & Win',
@@ -96,6 +104,8 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
       action,
       say,
       asleep: false,
+      // Nothing to hurry for once today's spin is done; a kept box has its own time.
+      endsAt: wheel.used || wheel.keptTill ? null : spin.endsAt,
       play: wheel.play,
     })
   }
@@ -259,29 +269,18 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
                       stiffness: 300,
                       damping: 20,
                     }}
-                    className="relative z-[3] mt-4 flex w-[98%] items-center gap-2.5 rounded-2xl bg-front-cream py-2 pl-3.5 pr-2 text-front-deep opacity-[var(--fade,1)] shadow-[0_5px_0_rgba(58,15,26,.35)] md:w-[calc(100%-14px)] md:grow md:flex-col md:items-stretch md:p-3 md:text-center"
+                    className="relative z-[3] mt-4 flex w-[98%] opacity-[var(--fade,1)] md:w-[calc(100%-14px)] md:grow"
                   >
-                    <div
-                      className={cn('min-w-0 flex-1', s.locked && 'self-center py-1.5 text-center')}
-                    >
-                      <h3 className="text-body-lg font-extrabold leading-tight">{s.name}</h3>
-                      <p className="text-small leading-tight">{s.line}</p>
-                    </div>
-                    {!s.locked && (
-                      <button
-                        type="button"
-                        onClick={s.play}
-                        aria-label={`${s.name}: ${s.action}`}
-                        className={cn(
-                          'min-h-12 shrink-0 rounded-xl px-4 text-body font-extrabold outline-none transition-[transform,box-shadow] focus-visible:ring-2 focus-visible:ring-front-deep',
-                          s.asleep
-                            ? 'bg-front-sand text-front-deep'
-                            : 'bg-front-main text-white shadow-[0_4px_0_var(--front-main-edge)] active:translate-y-[3px] active:shadow-[0_1px_0_var(--front-main-edge)]',
-                        )}
-                      >
-                        {s.action}
-                      </button>
-                    )}
+                    <StandCard
+                      name={s.name}
+                      line={s.line}
+                      action={s.action}
+                      endsAt={s.endsAt}
+                      asleep={s.asleep}
+                      onOver={refresh}
+                      onPlay={s.play}
+                      className="w-full shadow-[0_5px_0_rgba(58,15,26,.35)] md:flex-col md:items-stretch md:p-3 md:text-center"
+                    />
                   </motion.div>
                 </li>
               ))}

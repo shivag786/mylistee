@@ -12,6 +12,8 @@ import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { ROUTES } from '@/constants/routes'
+import { CustomerPreview } from '@/features/games/components/CustomerPreview'
+import { SPIN_LINE } from '@/features/games/gameLooks'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { ownerKeys, useOffers, useUpdateOffer } from '@/features/owner/hooks/useOwner'
 import { useProducts } from '@/features/owner/hooks/useProducts'
@@ -26,7 +28,7 @@ import { OfferForm } from '../OfferForm'
 import { RunningList } from './RunningList'
 import { SpinIdeas } from './SpinIdeas'
 import { SpinPrizeSheet, type SpinPrizeOn } from './SpinPrizeSheet'
-import { rupees, spinDate, type SpinDay } from './growTime'
+import { rupees, spinDate, tillLabel, type SpinDay } from './growTime'
 
 const MAKE: { on: SpinPrizeOn; label: string; hint: string; icon: typeof Package }[] = [
   { on: 'product', label: 'Single item', hint: '₹ off on one item', icon: Utensils },
@@ -192,12 +194,24 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
             className="flex items-start gap-3 rounded-card bg-success-soft px-4 py-3"
           >
             <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
-            <p className="text-body font-bold text-foreground">
-              Spin is ON for {day} · {dayPrizes.length} prizes
-            </p>
+            <div>
+              <p className="text-body font-bold text-foreground">
+                Spin is ON for {day} · {dayPrizes.length} prizes
+              </p>
+              {day === 'today' && spin.endsAt && (
+                <p className="text-caption text-text-secondary">
+                  Runs {tillLabel(spin.endsAt)}.
+                  {spin.prizeUntil && ` A prize won now works ${tillLabel(spin.prizeUntil)}.`}
+                </p>
+              )}
+            </div>
           </div>
         )}
       </motion.div>
+
+      {day === 'today' && need === 0 && spin.endsAt && (
+        <CustomerPreview name="Spin & Win" line={SPIN_LINE} action="Spin" endsAt={spin.endsAt} />
+      )}
 
       {day === 'today' && need > 0 && spin.again.length > 0 && (
         <Card padding="sm" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:p-5">

@@ -30,6 +30,8 @@ export function endTime(choice: RunFor, custom: string, now = new Date()): Date 
   return end.getTime() > now.getTime() ? end : null
 }
 
+export const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+
 /** The date of a spin day. */
 export const spinDate = (day: SpinDay) => dayFromToday(day === 'today' ? 0 : 1)
 
@@ -49,6 +51,9 @@ export function untilLabel(endsAt: string | null | undefined): string {
   const d = new Date(`${day}T00:00:00`)
   return `Till ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
 }
+
+/** The same inside a sentence: "till 6:30 pm today". */
+export const tillLabel = (endsAt: string) => untilLabel(endsAt).replace('Till', 'till')
 
 /** An idea's words with its new price or percentage ("₹149" → "₹139"), as the server saves them. */
 export function withNumber(text: string, from: number, to: number): string {

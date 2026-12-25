@@ -2,6 +2,7 @@ import { Trophy } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { untilLabel } from '@/features/owner/components/grow/growTime'
 import type { GamePage, GameWinner } from '../types'
 
 const STATUS: Record<
@@ -58,7 +59,9 @@ export function GameWinners({ page, onPage }: { page: GamePage; onPage: (page: n
                 <span className="shrink-0 text-right">
                   <Badge tone={STATUS[w.status].tone}>{STATUS[w.status].label}</Badge>
                   <span className="mt-1 block text-small text-text-secondary">
-                    {when(w.usedAt ?? w.wonAt)}
+                    {w.status === 'active' && w.expiresAt
+                      ? untilLabel(w.expiresAt)
+                      : when(w.usedAt ?? w.wonAt)}
                   </span>
                 </span>
               </li>

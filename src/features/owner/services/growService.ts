@@ -40,6 +40,10 @@ export interface GrowSummary {
   spin: {
     minPrizes: number
     running: boolean
+    /** When the wheel stops; null while it is off. Absent on an older API. */
+    endsAt?: string | null
+    /** Till when a prize won right now works. */
+    prizeUntil?: string
     prizes: GrowPrize[]
     /** Prizes set for a coming day. */
     upcoming: { id: string; title: string; startsAt: string; endsAt: string }[]
