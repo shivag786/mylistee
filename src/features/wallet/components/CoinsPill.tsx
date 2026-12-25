@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes'
+import { REWARDS_NAME } from '@/constants/rewardsName'
 import { useCountUp } from '@/hooks/useCountUp'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { useCoinSummary } from '../hooks/useCoins'
@@ -24,7 +25,7 @@ export function CoinsPill() {
       to={isAuthenticated ? ROUTES.wallet : ROUTES.login}
       aria-label={
         isAuthenticated
-          ? `Wallet — ${formatRupees(coinsToRupees(coins, coinValue))} (${coins} coins)`
+          ? `${REWARDS_NAME} — ${formatRupees(coinsToRupees(coins, coinValue))} (${coins} coins)`
           : 'Sign in to get your welcome coins'
       }
       className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gold pl-1 pr-3 font-heading font-bold text-gold-foreground shadow-[0_2px_8px_rgba(132,204,22,0.35)] transition-transform hover:scale-[1.03] active:scale-95"
@@ -33,7 +34,7 @@ export function CoinsPill() {
       {isAuthenticated ? (
         <span className="text-body tabular-nums">{formatRupees(Math.round(rupees))}</span>
       ) : (
-        <span className="text-caption">{welcome > 0 ? `Get ${formatRupees(coinsToRupees(welcome, coinValue))}` : 'Wallet'}</span>
+        <span className="text-caption">{welcome > 0 ? `Get ${formatRupees(coinsToRupees(welcome, coinValue))}` : REWARDS_NAME}</span>
       )}
     </Link>
   )

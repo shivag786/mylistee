@@ -504,12 +504,12 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                     <label className="flex items-center justify-between gap-4 rounded-xl bg-surface-muted p-3">
                       <span className="min-w-0">
                         <span className="flex items-center gap-2 text-caption font-medium text-foreground">
-                          <Coins className="size-4 text-premium" aria-hidden /> Pay with my Listee wallet
+                          <Coins className="size-4 text-premium" aria-hidden /> Pay with my Listee coins
                         </span>
                         <span className="text-small text-text-secondary">
                           {balance > 0
                             ? `You have ₹${(balance * coinValue).toLocaleString('en-IN')} (${balance} coins) · this offer takes up to ₹${(comboCoinCap * coinValue).toLocaleString('en-IN')}.`
-                            : `Wallet empty — this offer takes up to ₹${(comboCoinCap * coinValue).toLocaleString('en-IN')} in coins.`}
+                            : `No coins yet — this offer takes up to ₹${(comboCoinCap * coinValue).toLocaleString('en-IN')} in coins.`}
                         </span>
                       </span>
                       <Switch checked={useCoins} onCheckedChange={toggleCoins} />

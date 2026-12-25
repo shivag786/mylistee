@@ -185,6 +185,8 @@ export interface PublicBusinessResponse {
   spin: SpinState
   /** Food Tower games running now. Absent on an older API. */
   games?: ShopGame[]
+  /** The shop has the games, running or not: its page opens with the shop front. */
+  gameZone?: boolean
   /** Bill discount, come-back, loyalty progress and coupons. Absent on an older API. */
   perks?: ShopPerks
 }

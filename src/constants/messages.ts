@@ -1,3 +1,5 @@
+import { REWARDS_NAME } from './rewardsName'
+
 /**
  * User-facing copy. Brand voice = simple, warm, human (document-00 §Brand
  * Voice / §Error Messages). Keep all customer-visible strings here so tone
@@ -14,8 +16,8 @@ export const MESSAGES = {
     spinLimit: "You've already spun here today. Come back tomorrow!",
   },
   success: {
-    rewardAdded: 'Reward added to your wallet!',
-    walletUpdated: 'Wallet updated',
+    rewardAdded: `Added to your ${REWARDS_NAME}!`,
+    walletUpdated: `${REWARDS_NAME} updated`,
     offerSaved: 'Offer saved',
     profileUpdated: 'Profile updated',
     welcomeBack: 'Welcome back!',

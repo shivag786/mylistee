@@ -5,7 +5,7 @@ import { ChevronRight, ShoppingBag, Trash2 } from 'lucide-react'
 import { toast } from '@/utils/toast'
 import { useCart, cart, cartCount, cartSubtotal, onOpenCartSheet } from './cartStore'
 import { CartSheet } from './CartSheet'
-import { CartGoal } from './ShopCartPanel'
+import { CartOffers } from './CartOffers'
 import { ROUTES } from '@/constants/routes'
 import { afterOffer, useShopOffer } from '@/features/rewards/useShopOffer'
 import { cn } from '@/utils/cn'
@@ -72,7 +72,7 @@ export function GlobalCartBar() {
               beside && 'lg:hidden',
             )}
           >
-            <CartGoal subtotal={subtotal} offer={offer} className="mb-2 rounded-2xl border border-border bg-surface px-4 py-2.5 shadow-floating" />
+            <CartOffers slug={slug} className="mb-2 rounded-2xl border border-border bg-surface px-4 py-2 shadow-floating" />
             <div className="flex items-center gap-2">
             <button
               type="button"

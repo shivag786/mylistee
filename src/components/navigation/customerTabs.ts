@@ -1,4 +1,5 @@
-import { Home, Wallet, ReceiptIndianRupee, UtensilsCrossed, LayoutGrid } from 'lucide-react'
+import { Gift, Home, ReceiptIndianRupee, UtensilsCrossed, LayoutGrid } from 'lucide-react'
+import { REWARDS_NAME } from '@/constants/rewardsName'
 import { ROUTES } from '@/constants/routes'
 import type { StoreScope } from '@/features/store/storeScope'
 import type { TabBarItem } from './TabBar'
@@ -15,7 +16,7 @@ export function customerTabs(shop: StoreScope | null, homePath: string): TabBarI
       ? { to: ROUTES.businessProfile(shop.slug), label: 'Menu', icon: UtensilsCrossed }
       : { to: homePath, label: 'Home', icon: Home, end: true },
     { to: ROUTES.orders, label: 'Orders', icon: ReceiptIndianRupee, also: [ROUTES.cakeOrders, ROUTES.bookings] },
-    { to: ROUTES.wallet, label: 'Wallet', icon: Wallet },
+    { to: ROUTES.wallet, label: REWARDS_NAME, icon: Gift },
     { to: ROUTES.more, label: 'Explore more', icon: LayoutGrid, also: [ROUTES.profile, ROUTES.favorites, ROUTES.notifications] },
   ]
 }

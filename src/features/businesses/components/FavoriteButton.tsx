@@ -26,6 +26,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { SignInDialog } from '@/features/auth/components/SignInDialog'
+import { cn } from '@/utils/cn'
 import { useToggleFavorite } from '../hooks/useFavorites'
 import { publicBusinessKeys } from '../hooks/usePublicBusiness'
 import { toast } from '@/utils/toast'
@@ -35,9 +36,11 @@ interface FavoriteButtonProps {
   name: string
   /** Omitted by an API that does not report saved state. */
   isFavorite?: boolean
+  /** On the shop front's dark board: a round white button with only the heart. */
+  onBoard?: boolean
 }
 
-export function FavoriteButton({ slug, name, isFavorite }: FavoriteButtonProps) {
+export function FavoriteButton({ slug, name, isFavorite, onBoard = false }: FavoriteButtonProps) {
   const { isAuthenticated } = useAuth()
   const qc = useQueryClient()
   const toggle = useToggleFavorite()
@@ -86,12 +89,16 @@ export function FavoriteButton({ slug, name, isFavorite }: FavoriteButtonProps) 
         aria-pressed={favorite}
         aria-label={favorite ? `Remove ${name} from favourites` : `Add ${name} to favourites`}
         className={
-          favorite
+          onBoard
+            ? 'size-11 rounded-full bg-white p-0 text-front-red hover:bg-front-cream'
+            : favorite
             ? 'shrink-0 gap-1.5 bg-transparent px-1 font-bold text-foreground hover:bg-transparent'
             : 'shrink-0 gap-1.5 border border-primary bg-surface font-semibold text-primary hover:bg-primary-soft'
         }
       >
-        {favorite ? (
+        {onBoard ? (
+          !toggle.isPending && <Heart className={cn('size-6', favorite && 'fill-current')} aria-hidden />
+        ) : favorite ? (
           <>
             <Check className="size-5 sm:size-4" strokeWidth={3} aria-hidden />
             <span className="max-sm:hidden">Favourite</span>

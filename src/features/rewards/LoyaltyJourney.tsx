@@ -123,7 +123,7 @@ export function LoyaltyJourney({ loyalty, compact = false }: { loyalty: Loyalty;
         <p className="relative mt-3 text-[11px] text-white/60">
           {loyalty.totalOrders === 1 ? '1 order here' : `${loyalty.totalOrders ?? 0} orders here`}
           {repeat && loyalty.round && loyalty.round > 1 ? ` · round ${loyalty.round}` : ''}
-          {' · rewards arrive as scratch cards in your Wallet'}
+          {' · rewards arrive as scratch cards below'}
         </p>
       )}
     </section>

@@ -1,7 +1,7 @@
 /**
  * The shop the customer is in right now. Opening any shop — from listee.org or
  * by the shop's own link or QR, it makes no difference — sets it, and the app
- * then wears that shop: its logo in the header and Menu · Orders · Wallet ·
+ * then wears that shop: its logo in the header and Menu · Orders · Rewards ·
  * Explore more at the bottom. Orders, wallet, account and Explore more keep it
  * (so Menu leads back); the home feed, nearby, deals and search leave it.
  * Lives in sessionStorage and lapses after a few hours of no use.

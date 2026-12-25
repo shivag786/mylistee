@@ -7,6 +7,7 @@ export const rewardKeys = {
   owner: ['owner', 'rewards'] as const,
   repeatCustomers: ['owner', 'rewards', 'customers'] as const,
   cards: ['customer', 'reward-cards'] as const,
+  loyalty: (shop?: string) => ['customer', 'loyalty-cards', shop ?? null] as const,
   quote: (payload: unknown) => ['cart', 'quote', payload] as const,
 }
 
@@ -21,6 +22,11 @@ export function useRepeatCustomers(enabled = true) {
 /** The signed-in customer's scratch cards. */
 export function useScratchCards(enabled = true) {
   return useQuery({ queryKey: rewardKeys.cards, queryFn: rewardService.cards, enabled })
+}
+
+/** The signed-in customer's loyalty cards, the shop they are in first. */
+export function useLoyaltyCards(shop?: string) {
+  return useQuery({ queryKey: rewardKeys.loyalty(shop), queryFn: () => rewardService.loyalty(shop) })
 }
 
 /** Scratch one open; the list updates in place so the card stays where it is. */

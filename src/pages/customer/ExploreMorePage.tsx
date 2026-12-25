@@ -23,6 +23,7 @@ import {
   UtensilsCrossed,
   Wallet,
 } from 'lucide-react'
+import { REWARDS_NAME } from '@/constants/rewardsName'
 import { ROUTES } from '@/constants/routes'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useAppConfig } from '@/hooks/useAppConfig'
@@ -84,7 +85,7 @@ export function ExploreMorePage() {
     { to: ROUTES.orders, label: 'My orders', icon: ReceiptIndianRupee, tone: 'bg-primary/10 text-primary' },
     { to: ROUTES.cakeOrders, label: 'Cake orders', icon: CakeSlice, tone: 'bg-pink-100 text-pink-600' },
     { to: ROUTES.bookings, label: 'Table bookings', icon: CalendarCheck, tone: 'bg-amber-100 text-amber-700' },
-    { to: ROUTES.wallet, label: 'Wallet & coins', icon: Wallet, tone: 'bg-yellow-100 text-yellow-700' },
+    { to: ROUTES.wallet, label: `${REWARDS_NAME} & coins`, icon: Wallet, tone: 'bg-yellow-100 text-yellow-700' },
     { to: ROUTES.notifications, label: 'Notifications', icon: Bell, tone: 'bg-sky-100 text-sky-700' },
   ]
 

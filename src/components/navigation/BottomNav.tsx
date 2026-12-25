@@ -3,7 +3,7 @@ import { useStoreScope } from '@/features/store/storeScope'
 import { TabBar } from './TabBar'
 import { customerTabs } from './customerTabs'
 
-/** Menu/Home · Orders · Wallet · Explore more — see customerTabs. */
+/** Menu/Home · Orders · Rewards · Explore more — see customerTabs. */
 export function BottomNav() {
   // While `/` is the landing page, "Home" means the shop feed at /explore.
   const homePath = useCustomerHomePath()

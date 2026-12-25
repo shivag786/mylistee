@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Gift, PartyPopper } from 'lucide-react'
+import { REWARDS_NAME } from '@/constants/rewardsName'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { VisuallyHidden } from '@/components/a11y/VisuallyHidden'
@@ -76,7 +77,7 @@ export function RewardModal({ reward, coinsEarned = 0, onClose }: RewardModalPro
 
             <div className="flex w-full flex-col gap-2">
               <Button fullWidth onClick={() => navigate(ROUTES.wallet)}>
-                View in wallet
+                View in {REWARDS_NAME}
               </Button>
               <Button fullWidth variant="ghost" onClick={onClose}>
                 Keep exploring

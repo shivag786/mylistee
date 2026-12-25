@@ -4,14 +4,22 @@ import cake from '@/assets/games/cake.webp'
 import icecream from '@/assets/games/icecream.webp'
 import type { GameKey } from './types'
 
+/** Each game as a character in the shop window: its layers from the plate up, which one wears the face, and how far (px) the face sits below that layer's middle. */
+export const GAME_FACE: Record<GameKey, { stack: string[]; eyes: number; drop: number }> = {
+  burger: { stack: ['base', 'salad', 'tikki', 'cheese', 'tomato', 'crown'], eyes: 2, drop: 19 },
+  icecream: { stack: ['i_base', 'i_straw', 'i_mango', 'i_mint', 'i_top'], eyes: 0, drop: 8 },
+  cake: { stack: ['c_base', 'c_cream', 'c_van', 'c_berry', 'c_choc', 'c_top'], eyes: 2, drop: 19 },
+}
+
 /** Pictures and words of each game, for the shop page and the vendor panel. */
 export const GAME_PICTURE: Record<GameKey, string> = { burger, icecream, cake }
 
 export const GAME_WORDS: Record<
   GameKey,
-  { tip: string; dangers: { icon: LucideIcon; text: string }[] }
+  { say: string; tip: string; dangers: { icon: LucideIcon; text: string }[] }
 > = {
   burger: {
+    say: 'Mujhe bana paoge?',
     tip: 'Layer beech mein aaye, tab ek baar tap karo.',
     dangers: [
       { icon: Droplets, text: 'Makkhan wali layer par phislan' },
@@ -19,6 +27,7 @@ export const GAME_WORDS: Record<
     ],
   },
   icecream: {
+    say: 'Jaldi, pighal raha hoon!',
     tip: 'Garmi hai! Scoop pighalne se pehle girao, par kauwe ke upar nahi.',
     dangers: [
       { icon: ThermometerSun, text: 'Scoop pighalta hai' },
@@ -27,6 +36,7 @@ export const GAME_WORDS: Record<
     ],
   },
   cake: {
+    say: 'Party shuru karein?',
     tip: 'Party shuru hone wali hai. Time se pehle cake banao, phir mombatti jalao.',
     dangers: [
       { icon: Timer, text: '28 second ka timer, Perfect par +1' },

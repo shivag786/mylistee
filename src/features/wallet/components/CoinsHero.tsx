@@ -50,7 +50,7 @@ export function CoinsHero({ summary }: { summary: CoinSummary }) {
         <div className="relative space-y-4">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wider text-white/75">
-              <Sparkles className="size-4 text-gold" aria-hidden /> Listee wallet
+              <Sparkles className="size-4 text-gold" aria-hidden /> Listee coins
             </span>
             {gain > 0 && (
               <motion.span
@@ -99,7 +99,7 @@ export function CoinsHero({ summary }: { summary: CoinSummary }) {
               </div>
             </div>
           ) : (
-            <p className="text-caption text-white/75">Scan a shop's QR, spin and order to fill your wallet.</p>
+            <p className="text-caption text-white/75">Scan a shop's QR, spin and order to earn coins.</p>
           )}
         </div>
       </motion.div>

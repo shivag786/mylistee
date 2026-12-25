@@ -1,18 +1,10 @@
 import type { ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Armchair, MessageCircle, Navigation, Phone, ShoppingBag, Star } from 'lucide-react'
-import { ExpandableText } from '@/components/data/ExpandableText'
-import { ROUTES } from '@/constants/routes'
+import { ShoppingBag, Star } from 'lucide-react'
 import { cn } from '@/utils/cn'
-import { formatClockTime as formatTime } from '@/utils/format'
 import type { PublicBusiness } from '../publicTypes'
-
-/** Google Maps for the shop's pin, or its written address. */
-function mapsUrl(business: PublicBusiness): string | null {
-  const place =
-    business.latitude != null && business.longitude != null ? `${business.latitude},${business.longitude}` : business.address
-  return place ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}` : null
-}
+import { shopStatus } from '../shopStatus'
+import { ShopContact } from './ShopContact'
 
 /**
  * Top of a shop's page, in words: name, open or closed, where it is, and the
@@ -33,9 +25,7 @@ export function ShopHero({
   children?: ReactNode
 }) {
   const reduce = useReducedMotion()
-  const hasHours = Boolean(business.openingTime && business.closingTime)
-  const allDay = hasHours && business.openingTime === business.closingTime
-  const maps = mapsUrl(business)
+  const status = shopStatus(business)
   const pickup = !business.closedUntil && !business.ordersPaused && business.service.modes.includes('pickup')
 
   return (
@@ -55,21 +45,7 @@ export function ShopHero({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-caption font-medium text-text-secondary">
-        {business.closedUntil ? (
-          <Status open={false}>
-            Band hai · {new Date(business.closedUntil).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} tak
-          </Status>
-        ) : (
-          hasHours && (
-            <Status open={business.isOpen}>
-              {allDay
-                ? '24 ghante khula'
-                : business.isOpen
-                  ? `Khula hai · ${formatTime(business.closingTime!)} tak`
-                  : `Band hai · ${formatTime(business.openingTime!)} par khulega`}
-            </Status>
-          )
-        )}
+        {status && <Status open={status.open}>{[status.label, status.detail].filter(Boolean).join(' · ')}</Status>}
         {business.totalReviews > 0 && (
           <button type="button" onClick={onReviews} className="inline-flex items-center gap-1 font-semibold text-foreground">
             <Star className="size-4 fill-star text-star" aria-hidden />
@@ -94,14 +70,7 @@ export function ShopHero({
 
       {children}
 
-      {business.description && <ExpandableText text={business.description} limit={110} />}
-
-      <div className="flex flex-wrap gap-2">
-        {maps && <Action icon={<Navigation />} label="Raasta" href={maps} />}
-        {business.phone && <Action icon={<Phone />} label="Call" href={`tel:${business.phone}`} />}
-        {business.whatsapp && <Action icon={<MessageCircle />} label="WhatsApp" href={`https://wa.me/${business.whatsapp.replace(/\D/g, '')}`} />}
-        {business.tableBooking && <Action icon={<Armchair />} label="Table book karo" href={`${ROUTES.businessProfile(business.slug)}/book`} />}
-      </div>
+      <ShopContact business={business} />
     </motion.header>
   )
 }
@@ -112,20 +81,5 @@ function Status({ open, children }: { open: boolean; children: ReactNode }) {
       <span className="size-2 rounded-full bg-current" aria-hidden />
       <span>{children}</span>
     </span>
-  )
-}
-
-function Action({ icon, label, href }: { icon: ReactNode; label: string; href: string }) {
-  const outside = href.startsWith('http')
-  return (
-    <a
-      href={href}
-      target={outside ? '_blank' : undefined}
-      rel={outside ? 'noreferrer' : undefined}
-      className="inline-flex h-11 items-center gap-1.5 rounded-button border border-border bg-surface px-3.5 text-caption font-semibold text-foreground transition-colors hover:bg-surface-muted [&_svg]:size-4"
-    >
-      {icon}
-      {label}
-    </a>
   )
 }

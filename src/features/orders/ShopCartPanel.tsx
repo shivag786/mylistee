@@ -1,29 +1,6 @@
-import { motion, useReducedMotion } from 'framer-motion'
-import { afterOffer, hasCartGoal, useShopOffer, type ShopOffer } from '@/features/rewards/useShopOffer'
-import { cn } from '@/utils/cn'
+import { afterOffer, useShopOffer } from '@/features/rewards/useShopOffer'
+import { CartOffers } from './CartOffers'
 import { cartSubtotal, lineKey, openCartSheet, optionsLabel, useCart } from './cartStore'
-
-/** "₹100 aur jodo, 10% off" with a bar: how far the cart is from its offer (the coupon picked, else the bill discount). */
-export function CartGoal({ subtotal, offer, className }: { subtotal: number; offer: ShopOffer | null; className?: string }) {
-  const reduce = useReducedMotion()
-  if (!hasCartGoal(offer)) return null
-  const { label, left, minBill, error } = offer
-  const got = left === 0 && subtotal > 0 && !error
-  return (
-    <div className={cn('space-y-1.5', className)}>
-      <p className={cn('text-small font-bold', got ? 'text-success' : error ? 'text-destructive' : 'text-foreground')}>
-        {error ?? (got ? `${label} mil gaya!` : left > 0 ? `₹${left} aur jodo, ${label}` : `${label} chuna hai`)}
-      </p>
-      <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
-        <motion.div
-          className={cn('h-full rounded-full', got ? 'bg-success' : 'bg-warning')}
-          initial={reduce ? false : { width: 0 }}
-          animate={{ width: `${minBill > 0 ? Math.min(100, (subtotal / minBill) * 100) : got ? 100 : 0}%` }}
-        />
-      </div>
-    </div>
-  )
-}
 
 /** The cart beside the menu on a laptop; phones and tablets have the bar at the bottom. */
 export function ShopCartPanel({ slug }: { slug: string }) {
@@ -51,7 +28,7 @@ export function ShopCartPanel({ slug }: { slug: string }) {
       ) : (
         <p className="text-caption text-text-secondary">Menu se kuch add karo, yahan dikhega.</p>
       )}
-      <CartGoal subtotal={total} offer={offer} className="rounded-xl bg-background p-3" />
+      {mine && <CartOffers slug={slug} className="rounded-xl bg-background p-3" />}
       {mine && (
         <>
           <div className="space-y-1 border-t border-border pt-3 font-bold text-foreground">

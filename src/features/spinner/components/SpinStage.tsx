@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Smartphone, Volume2, VolumeX, X } from 'lucide-react'
 import { DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { MESSAGES } from '@/constants/messages'
+import { REWARDS_NAME } from '@/constants/rewardsName'
 import { ROUTES } from '@/constants/routes'
 import { SignInDialog } from '@/features/auth/components/SignInDialog'
 import { useAuth } from '@/features/auth/hooks/useAuth'
@@ -166,7 +167,7 @@ export function SpinStage({
     again: busy ? ['Kya niklega?', 'Ek aur mauka'] : ['1 aur spin mil gaya!', 'Turant dobara ghumao'],
     box: ['Inaam box mein hai!', isAuthenticated ? 'Taala kholo aur dekho kya mila' : 'Login karo, taala khul jayega'],
     opening: ['Taala khul raha hai…', business.name],
-    won: ['Mubarak ho!', reward ? 'Aapke Listee wallet mein aa gaya' : 'Aapne jeeta'],
+    won: ['Mubarak ho!', reward ? `Aapke ${REWARDS_NAME} mein aa gaya` : 'Aapne jeeta'],
   }[step]
 
   const iconButton = 'grid size-11 shrink-0 place-items-center rounded-xl border border-white/20 outline-none focus-visible:ring-2 focus-visible:ring-stage-gold'
@@ -257,9 +258,9 @@ export function SpinStage({
                     {tillText(reward.expiresAt) && <span className="block">{tillText(reward.expiresAt)}</span>}
                   </>
                 ) : getApp ? (
-                  'Listee app mein isi account se login karo, coins wallet mein dikhenge'
+                  `Listee app mein isi account se login karo, coins ${REWARDS_NAME} mein dikhenge`
                 ) : (
-                  'Coins aapke Listee wallet mein hain'
+                  `Coins aapke ${REWARDS_NAME} mein hain`
                 )}
               </div>
             </motion.div>
@@ -290,7 +291,7 @@ export function SpinStage({
               </a>
             ) : (
               <button type="button" onClick={() => navigate(ROUTES.wallet)} className={BIG_BUTTON}>
-                Wallet mein dekho
+                {REWARDS_NAME} mein dekho
               </button>
             )}
             <button type="button" onClick={onClose} className="min-h-11 w-full rounded-xl text-caption font-bold text-stage-muted outline-none focus-visible:ring-2 focus-visible:ring-stage-gold">

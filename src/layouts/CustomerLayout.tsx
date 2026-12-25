@@ -33,7 +33,7 @@ export function CustomerLayout() {
   // the same fix — two useUserLocation instances would prompt separately.
   return (
     <LocationProvider>
-      <div className="flex min-h-dvh flex-col bg-background">
+      <div className="flex min-h-dvh flex-col overflow-x-clip bg-background">
         {store && keep ? <StoreAppBar scope={store} /> : <AppBar />}
         <main id="main-content" className="app-container flex-1 py-4 pb-24 sm:py-6 lg:pb-12">
           <AnimatePresence mode="wait">

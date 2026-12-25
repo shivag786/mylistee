@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Check, Coins } from 'lucide-react'
+import { REWARDS_NAME } from '@/constants/rewardsName'
 import { Spinner } from '@/components/feedback/Spinner'
 import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
@@ -77,7 +78,7 @@ export function GameResultPanel({
       <div className="space-y-3 text-center" aria-live="polite">
         <DialogTitle className="text-title font-extrabold">
           {reward
-            ? 'Mubarak ho! Wallet mein aa gaya'
+            ? `Mubarak ho! ${REWARDS_NAME} mein aa gaya`
             : coinsEarned > 0
               ? `${coinsEarned} coins aapke!`
               : 'Aaj ke coins aap le chuke'}
@@ -115,7 +116,7 @@ export function GameResultPanel({
             Phir se khelo
           </Button>
           <Button variant="outline" size="md" onClick={onWallet}>
-            Wallet dekho
+            {REWARDS_NAME} dekho
           </Button>
         </div>
       </div>
@@ -132,7 +133,7 @@ export function GameResultPanel({
             {result.prizes.length === 0
               ? 'Inaam abhi khatam ho gaye. Thodi der mein phir aana.'
               : allHeld
-                ? 'Yeh inaam pehle se aapke wallet mein hai. Use karo, phir naya jeeto.'
+                ? `Yeh inaam pehle se aapke ${REWARDS_NAME} mein hai. Use karo, phir naya jeeto.`
                 : result.prizes.length > 1
                   ? `${shop} ki taraf se. Koi ek chuno:`
                   : `${shop} ki taraf se aapke liye:`}
@@ -162,11 +163,11 @@ export function GameResultPanel({
                   <span className="line-clamp-2 text-body font-bold leading-tight">{p.name}</span>
                   {p.held && (
                     <span className="flex items-center gap-1 text-small font-semibold">
-                      <Check className="size-4" aria-hidden /> Wallet mein hai
+                      <Check className="size-4" aria-hidden /> {REWARDS_NAME} mein hai
                     </span>
                   )}
                 </span>
-                {busy && picked === p.id && <Spinner size={20} label="Wallet mein ja raha hai" />}
+                {busy && picked === p.id && <Spinner size={20} label={`${REWARDS_NAME} mein ja raha hai`} />}
                 <span className="shrink-0 text-right">
                   <s className="block text-small opacity-70">{formatRupees(p.normalPrice)}</s>
                   <b className="block text-title font-extrabold leading-none">

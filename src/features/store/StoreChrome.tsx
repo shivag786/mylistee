@@ -13,7 +13,7 @@ import type { StoreScope } from './storeScope'
 /**
  * Header while the customer is inside a shop — the same whether they came from
  * listee.org or the shop's own link: the shop's logo and name, notifications,
- * account. The bottom tabs (Menu · Orders · Wallet · Explore more) do the rest.
+ * account. The bottom tabs (Menu · Orders · Rewards · Explore more) do the rest.
  */
 export function StoreAppBar({ scope }: { scope: StoreScope }) {
   const { user } = useAuth()

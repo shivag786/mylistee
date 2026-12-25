@@ -130,6 +130,129 @@
     }
   }
 
+  /* The shop front (features/businesses/components/ShopFront). */
+  .front-sky {
+    background: linear-gradient(#ffb62e, #ffd978 200px);
+  }
+  .front-board {
+    background: linear-gradient(#7a2033, var(--front-deep));
+    box-shadow: 0 7px 0 var(--front-edge);
+  }
+  .front-bulb {
+    background: #ffe9a0;
+    box-shadow: 0 0 7px 2px rgba(255, 214, 90, 0.85);
+  }
+  .front-awning {
+    --scallop: radial-gradient(circle at 17px 26px, #000 16.5px, transparent 17px) 0 0 / 34px 100%, linear-gradient(#000 0 0) top / 100% 27px no-repeat;
+    background:
+      linear-gradient(rgba(58, 15, 26, 0.22), transparent 14px),
+      repeating-linear-gradient(90deg, var(--front-red) 0 34px, #fff 34px 68px);
+    -webkit-mask: var(--scallop);
+    mask: var(--scallop);
+  }
+  .front-window {
+    background: linear-gradient(#a8323a, #d9533a 45%, #f08a45);
+  }
+  .front-window h2 {
+    text-shadow: 0 2px 0 rgba(58, 15, 26, 0.35);
+  }
+  .front-counter {
+    background: repeating-conic-gradient(var(--front-red) 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+  }
+  .front-lamp {
+    position: absolute;
+    top: 0;
+    width: 3px;
+    height: 46px;
+    background: var(--front-edge);
+    transform-origin: top;
+  }
+  .front-lamp::before {
+    content: '';
+    position: absolute;
+    top: 44px;
+    left: -15px;
+    width: 33px;
+    height: 17px;
+    border-radius: 17px 17px 3px 3px;
+    background: var(--front-gold);
+  }
+  .front-lamp::after {
+    content: '';
+    position: absolute;
+    top: 60px;
+    left: -88px;
+    width: 180px;
+    height: 200px;
+    background: linear-gradient(rgba(255, 232, 150, 0.5), transparent);
+    clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
+  }
+  .front-say::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 12px;
+    height: 12px;
+    margin-left: -6px;
+    background: inherit;
+    rotate: 45deg;
+  }
+  .front-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .front-bulb {
+      animation: front-bulb 1.04s steps(1) infinite;
+    }
+    .front-blink {
+      animation: front-blink 4.3s infinite;
+    }
+    .front-breathe {
+      animation: front-breathe 3s ease-in-out infinite;
+    }
+    .front-lamp {
+      animation: front-swing 2.4s ease-out;
+    }
+  }
+  @keyframes front-bulb {
+    0% {
+      background: #8d4a3a;
+      box-shadow: none;
+    }
+    25% {
+      background: #ffe9a0;
+      box-shadow: 0 0 7px 2px rgba(255, 214, 90, 0.85);
+    }
+  }
+  @keyframes front-blink {
+    0%,
+    95%,
+    100% {
+      transform: scaleY(1);
+    }
+    97.5% {
+      transform: scaleY(0.1);
+    }
+  }
+  @keyframes front-breathe {
+    50% {
+      transform: scaleY(1.03);
+    }
+  }
+  @keyframes front-swing {
+    0% {
+      transform: rotate(16deg);
+    }
+    30% {
+      transform: rotate(-9deg);
+    }
+    60% {
+      transform: rotate(4deg);
+    }
+  }
+
   @keyframes sheen {
     0% {
       transform: translateX(-100%);

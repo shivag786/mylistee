@@ -1,6 +1,7 @@
 import { useLoadedBusiness } from '@/features/businesses/hooks/usePublicBusiness'
 import { cartSubtotal, useCart, useCartCoupon } from '@/features/orders/cartStore'
 import { orderLines } from '@/features/orders/orderLines'
+import type { ShopPerks } from './types'
 import { useCartQuote } from './useRewards'
 
 /** The one offer working on this shop's cart: the coupon the customer picked, else the shop's bill discount. */
@@ -17,12 +18,24 @@ export interface ShopOffer {
   error: string | null
 }
 
+/**
+ * A coupon worth telling about while none is picked: the biggest one this bill
+ * already reaches, else the one that needs the least more.
+ */
+export function suggestCoupon(perks: ShopPerks | undefined, subtotal: number): { code: string; label: string; left: number } | null {
+  if (!perks || perks.billDiscount) return null
+  const coupons = perks.coupons.map((c) => ({ code: c.code, label: c.label, minBill: c.minBill ?? 0, left: Math.max(0, Math.ceil((c.minBill ?? 0) - subtotal)) }))
+  const reached = coupons.filter((c) => c.left === 0).sort((a, b) => b.minBill - a.minBill)
+  const best = reached[0] ?? coupons.sort((a, b) => a.left - b.left)[0]
+  return best ? { code: best.code, label: best.label, left: best.left } : null
+}
+
 /** The item total once the offer is off, to the paisa. */
 export function afterOffer(subtotal: number, saved: number): number {
   return Math.max(0, Math.round((subtotal - saved) * 100) / 100)
 }
 
-/** Whether the cart has an offer line to show; the Menu button leaves room for it. */
+/** Whether the offer has something to say next to the cart. */
 export function hasCartGoal(offer: ShopOffer | null): offer is ShopOffer {
   return offer !== null && (offer.minBill > 0 || offer.code !== null)
 }

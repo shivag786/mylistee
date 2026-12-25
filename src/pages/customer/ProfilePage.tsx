@@ -119,7 +119,7 @@ export function ProfilePage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Sign out of Listee?"
-        description="You'll need to sign in again to view your wallet and rewards."
+        description="You'll need to sign in again to view your coins and rewards."
         confirmLabel="Sign out"
         isLoading={signingOut}
         onConfirm={handleSignOut}

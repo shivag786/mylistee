@@ -1,15 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Lock } from 'lucide-react'
-import { Dialog } from '@/components/ui/dialog'
-import { useAuth } from '@/features/auth/hooks/useAuth'
 import type { PublicBusiness, SpinState } from '@/features/businesses/publicTypes'
-import { shopPreview } from '@/features/store/shopPreview'
 import { cn } from '@/utils/cn'
-import { markSpinOffered, openedText, shouldOfferSpin, spinBox } from '../spinBox'
+import { useSpinPlay } from '../useSpinPlay'
 import { boxSlices } from '../wheel'
 import { SpinnerWheel } from './SpinnerWheel'
-import { GOLD_BUTTON, Glow, SpinStage } from './SpinStage'
+import { GOLD_BUTTON, Glow } from './SpinStage'
 
 /**
  * Spin & win on the shop page. One tap opens the game and turns the wheel, for
@@ -19,26 +16,10 @@ import { GOLD_BUTTON, Glow, SpinStage } from './SpinStage'
  */
 export function SpinSection({ business, spin, tableId }: { business: PublicBusiness; spin: SpinState; tableId: string | null }) {
   const reduce = useReducedMotion()
-  const { isAuthenticated } = useAuth()
-  const used = Boolean(spin.alreadySpunToday)
   const slices = useMemo(boxSlices, [])
-  const [open, setOpen] = useState(() => {
-    if (!spin.available || used || shopPreview) return false
-    const offer = shouldOfferSpin(business.slug, tableId)
-    if (offer) markSpinOffered(business.slug)
-    // Back from signing in with Google: the box is still waiting.
-    return offer || (isAuthenticated && spinBox.get(business.slug) !== null)
-  })
-  // Tapped here: the wheel is already turning when the game opens.
-  const [tapped, setTapped] = useState(false)
+  const { used, keptTill, opened, isAuthenticated, play, dialog } = useSpinPlay({ business, spin, tableId, offer: true })
   if (!spin.available) return null
 
-  const keptTill = used ? null : spinBox.keptTill(business.slug)
-  const opened = openedText(spin.opened)
-  const play = () => {
-    setTapped(true)
-    setOpen(true)
-  }
   const [title, line, action] = used
     ? ['Kal phir ek box!', 'Aaj ka spin ho gaya, kal naya free spin', 'Wheel dekho']
     : keptTill
@@ -86,9 +67,7 @@ export function SpinSection({ business, spin, tableId }: { business: PublicBusin
         </button>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open && <SpinStage business={business} used={used} opened={opened} spinNow={tapped} onClose={() => setOpen(false)} />}
-      </Dialog>
+      {dialog}
     </motion.section>
   )
 }

@@ -4,7 +4,7 @@ import { Utensils, X } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ROUTES } from '@/constants/routes'
 import { cartCount, useCart } from '@/features/orders/cartStore'
-import { hasCartGoal, useShopOffer } from '@/features/rewards/useShopOffer'
+import { useHasCartOffers } from '@/features/orders/useCartOffers'
 import { cn } from '@/utils/cn'
 
 export interface MenuJumpEntry {
@@ -24,8 +24,7 @@ export function MenuJump({ entries, cakeSlug }: { entries: MenuJumpEntry[]; cake
   const navigate = useNavigate()
   const current = useCart()
   const hasCart = cartCount(current) > 0
-  // The bar is taller while it shows how far the offer is.
-  const hasGoal = hasCartGoal(useShopOffer(current?.businessSlug ?? ''))
+  const hasOffers = useHasCartOffers(current?.businessSlug ?? '')
   if (entries.length + (cakeSlug ? 1 : 0) < 2) return null
 
   return (
@@ -33,7 +32,7 @@ export function MenuJump({ entries, cakeSlug }: { entries: MenuJumpEntry[]; cake
       className={cn(
         'pointer-events-none sticky z-20 flex justify-end lg:bottom-6',
         hasCart
-          ? hasGoal
+          ? hasOffers
             ? 'bottom-[calc(14.25rem+env(safe-area-inset-bottom))]'
             : 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))]'
           : 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))]',

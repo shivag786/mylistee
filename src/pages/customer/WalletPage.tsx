@@ -8,6 +8,7 @@ import {
   History,
   Gift,
 } from 'lucide-react'
+import { LoyaltyCards } from '@/features/rewards/LoyaltyCards'
 import { RewardCardsSection } from '@/features/rewards/ScratchCards'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Spinner } from '@/components/feedback/Spinner'
@@ -15,6 +16,7 @@ import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { Stagger, StaggerItem } from '@/components/motion/Stagger'
 import { ROUTES } from '@/constants/routes'
+import { REWARDS_NAME } from '@/constants/rewardsName'
 import { MESSAGES } from '@/constants/messages'
 import { useWalletSummary, useWalletRewards } from '@/features/wallet/hooks/useWallet'
 import { useCoinSummary, useCoinTransactions } from '@/features/wallet/hooks/useCoins'
@@ -29,9 +31,11 @@ export function WalletPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-title font-bold text-foreground">Wallet</h1>
+      <h1 className="text-title font-bold text-foreground">{REWARDS_NAME}</h1>
 
       {coins && <CoinsHero summary={coins} />}
+
+      <LoyaltyCards />
 
       <Tabs defaultValue="cards">
         <TabsList className="w-full">
@@ -39,7 +43,7 @@ export function WalletPage() {
             <Gift className="size-4" aria-hidden /> Scratch cards
           </TabsTrigger>
           <TabsTrigger value="rewards" className="flex-1 gap-1.5">
-            <Ticket className="size-4" aria-hidden /> Rewards
+            <Ticket className="size-4" aria-hidden /> Prizes
           </TabsTrigger>
           <TabsTrigger value="coins" className="flex-1 gap-1.5">
             <Coins className="size-4" aria-hidden /> Coin activity

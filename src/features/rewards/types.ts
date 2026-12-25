@@ -57,6 +57,12 @@ export interface ScratchCard {
   business: { name: string; slug: string; logo: string | null } | null
 }
 
+/** Where the customer stands on one shop's loyalty card. */
+export interface ShopLoyaltyCard {
+  business: { name: string; slug: string; logo: string | null }
+  loyalty: NonNullable<ShopPerks['loyalty']>
+}
+
 /** One customer on the owner's repeat-customer list. */
 export interface RepeatCustomer {
   name: string

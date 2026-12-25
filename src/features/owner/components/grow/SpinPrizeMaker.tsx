@@ -1,4 +1,5 @@
 import { AlertTriangle, Gift, IndianRupee, Plus } from 'lucide-react'
+import { REWARDS_NAME } from '@/constants/rewardsName'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -95,7 +96,7 @@ export function SpinPrizeMaker({
           <CustomerPreview
             note={
               prize
-                ? 'After winning, it is saved in their Listee wallet with a code to show at your shop.'
+                ? `After winning, it is saved in their Listee ${REWARDS_NAME} with a code to show at your shop.`
                 : undefined
             }
           >
