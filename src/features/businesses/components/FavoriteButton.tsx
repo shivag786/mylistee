@@ -90,7 +90,7 @@ export function FavoriteButton({ slug, name, isFavorite, onBoard = false }: Favo
         aria-label={favorite ? `Remove ${name} from favourites` : `Add ${name} to favourites`}
         className={
           onBoard
-            ? 'size-11 rounded-full bg-white p-0 text-front-red hover:bg-front-cream'
+            ? 'size-11 rounded-full bg-white p-0 text-front-main hover:bg-front-cream'
             : favorite
             ? 'shrink-0 gap-1.5 bg-transparent px-1 font-bold text-foreground hover:bg-transparent'
             : 'shrink-0 gap-1.5 border border-primary bg-surface font-semibold text-primary hover:bg-primary-soft'

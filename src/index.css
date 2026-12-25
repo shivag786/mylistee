@@ -146,7 +146,7 @@
   .front-awning {
     --scallop: radial-gradient(circle at 17px 26px, #000 16.5px, transparent 17px) 0 0 / 34px 100%, linear-gradient(#000 0 0) top / 100% 27px no-repeat;
     background:
-      linear-gradient(rgba(58, 15, 26, 0.22), transparent 14px),
+      linear-gradient(rgba(0, 0, 0, 0.18), transparent 14px),
       repeating-linear-gradient(90deg, var(--front-cloth) 0 34px, var(--front-cloth-2) 34px 68px);
     -webkit-mask: var(--scallop);
     mask: var(--scallop);

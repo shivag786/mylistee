@@ -276,7 +276,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
                           'min-h-12 shrink-0 rounded-xl px-4 text-body font-extrabold outline-none transition-[transform,box-shadow] focus-visible:ring-2 focus-visible:ring-front-deep',
                           s.asleep
                             ? 'bg-front-sand text-front-deep'
-                            : 'bg-front-red text-white shadow-[0_4px_0_var(--front-red-edge)] active:translate-y-[3px] active:shadow-[0_1px_0_var(--front-red-edge)]',
+                            : 'bg-front-main text-white shadow-[0_4px_0_var(--front-main-edge)] active:translate-y-[3px] active:shadow-[0_1px_0_var(--front-main-edge)]',
                         )}
                       >
                         {s.action}

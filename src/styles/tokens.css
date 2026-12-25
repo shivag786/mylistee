@@ -45,17 +45,17 @@
   --stage-gold-edge: #a3620b;
   --stage-ink: #2a1600;
 
-  /* The shop front on the shop page: name board, awning, games window (same on every theme) */
-  --front-red: #e23744;
-  --front-red-edge: #a51f2c;
-  --front-deep: #5a1826;
-  --front-edge: #3a0f1a;
-  --front-gold: #ffc93c;
+  /* The shop front on the shop page: name board, awning, games window. All of it follows the admin's theme. */
+  --front-main: var(--primary);
+  --front-main-edge: var(--primary-active);
+  --front-deep: color-mix(in srgb, var(--primary) 44%, black);
+  --front-edge: color-mix(in srgb, var(--primary) 28%, black);
+  --front-gold: var(--gold);
   --front-cream: #fff3d6;
   --front-sand: #ecd9b4;
   --front-open: #8ff0a8;
   --front-closed: #ffb4a8;
-  --front-night: #1a0c16;
+  --front-night: color-mix(in srgb, var(--primary) 14%, black);
 
   --premium: #fbbf24;
   --premium-soft: #fff7e0;
@@ -234,7 +234,7 @@
   --color-stage-gold-edge: var(--stage-gold-edge);
   --color-stage-ink: var(--stage-ink);
 
-  --color-front-red: var(--front-red);
+  --color-front-main: var(--front-main);
   --color-front-deep: var(--front-deep);
   --color-front-gold: var(--front-gold);
   --color-front-cream: var(--front-cream);

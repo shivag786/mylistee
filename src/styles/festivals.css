@@ -1,154 +1,65 @@
 /**
- * What the shop front wears (ShopFront sets data-festival; the days come from
- * the server). The menu under it takes the same colour, so the page is one:
- * --primary is set on the root to reach the tab bar and the sheets too, and
- * goes back by itself when the customer leaves the shop page. White text reads
- * on every colour here (4.5:1 or more). Pictures: assets/festivals.
+ * The shop front's colours. The board, the awning, the buttons and the menu
+ * always keep the theme set in the admin, on every day of the year (owner's
+ * rule). A festival (ShopFront sets data-festival; the days come from the
+ * server) changes only the sky inside the games window. Pictures:
+ * assets/festivals.
  */
 :root {
-  --front-sky-from: #ffb62e;
-  --front-sky-to: #ffd978;
-  --front-wall-from: #a8323a;
-  --front-wall-mid: #d9533a;
-  --front-wall-to: #f08a45;
-  --front-cloth: var(--front-red);
+  --front-sky-from: var(--gold);
+  --front-sky-to: color-mix(in srgb, var(--gold) 55%, white);
+  --front-wall-from: color-mix(in srgb, var(--primary) 62%, black);
+  --front-wall-mid: var(--primary);
+  --front-wall-to: color-mix(in srgb, var(--primary) 62%, white);
+  --front-cloth: var(--front-main);
   --front-cloth-2: #ffffff;
-  --front-board-from: #7a2033;
+  --front-board-from: color-mix(in srgb, var(--primary) 66%, black);
   --front-board-to: var(--front-deep);
   --front-board-edge: var(--front-edge);
 }
+/* The custom cake card and its menu row, on the shop page. */
 :root:has([data-festival]) {
-  --shop: #b3202e;
-  --shop-dark: #931724;
-  --shop-soft: #fdeae7;
-  --primary: var(--shop) !important;
-  --primary-hover: var(--shop-dark) !important;
-  --primary-active: var(--shop-dark) !important;
-  --primary-soft: var(--shop-soft) !important;
-  --primary-foreground: #ffffff !important;
-  --nav-active: var(--shop) !important;
-  /* The custom cake card and its menu row. */
-  --color-pink-50: var(--shop-soft);
-  --color-pink-100: var(--shop-soft);
-  --color-pink-300: color-mix(in srgb, var(--shop) 35%, white);
-  --color-pink-700: var(--shop);
-  --color-pink-900: var(--shop-dark);
+  --color-pink-50: var(--primary-soft);
+  --color-pink-100: var(--primary-soft);
+  --color-pink-300: color-mix(in srgb, var(--primary) 35%, white);
+  --color-pink-700: var(--primary);
+  --color-pink-900: var(--primary-active);
 }
 
 [data-festival='xmas'] {
-  --front-sky-from: #0f3d3e;
-  --front-sky-to: #2f7f74;
   --front-wall-from: #12224f;
   --front-wall-mid: #27509a;
   --front-wall-to: #6fa8dc;
-  --front-cloth: #d3283a;
-  --front-board-from: #1f6b4c;
-  --front-board-to: #0f4631;
-  --front-board-edge: #0a2f21;
 }
-
 [data-festival='newyear'] {
-  --front-sky-from: #1b1147;
-  --front-sky-to: #54339c;
   --front-wall-from: #120b36;
   --front-wall-mid: #35206f;
   --front-wall-to: #a13d86;
-  --front-cloth: #ffc93c;
-  --front-cloth-2: #35206f;
-  --front-board-from: #3a2380;
-  --front-board-to: #1d1150;
-  --front-board-edge: #110932;
 }
-:root:has([data-festival='newyear']) {
-  --shop: #5b2ca0;
-  --shop-dark: #47207f;
-  --shop-soft: #f0e9fb;
-}
-
 [data-festival='lohri'] {
-  --front-sky-from: #5c1f3a;
-  --front-sky-to: #e07a34;
   --front-wall-from: #1f1238;
   --front-wall-mid: #6a2348;
   --front-wall-to: #d9622f;
-  --front-cloth: #e0662a;
-  --front-cloth-2: #ffe3a1;
-  --front-board-from: #8a3a1c;
-  --front-board-to: #571f10;
-  --front-board-edge: #35110a;
 }
-:root:has([data-festival='lohri']) {
-  --shop: #ad3d0e;
-  --shop-dark: #8a2f08;
-  --shop-soft: #fdecdf;
-}
-
 [data-festival='sankranti'] {
-  --front-sky-from: #ff9f43;
-  --front-sky-to: #ffd98a;
   --front-wall-from: #1668b3;
   --front-wall-mid: #3f9bdc;
   --front-wall-to: #a9dcf3;
-  --front-cloth: #1fa6a0;
-  --front-board-from: #b23a6b;
-  --front-board-to: #7a1f4a;
-  --front-board-edge: #4c0f2d;
 }
-:root:has([data-festival='sankranti']) {
-  --shop: #a32c62;
-  --shop-dark: #84204d;
-  --shop-soft: #fce9f1;
-}
-
 [data-festival='republic'] {
-  --front-sky-from: #ff9933;
-  --front-sky-to: #ffe2bd;
   --front-wall-from: #12336e;
   --front-wall-mid: #4275b8;
   --front-wall-to: #f6c48f;
-  --front-cloth: #1c8a3b;
-  --front-board-from: #1f3f86;
-  --front-board-to: #13285c;
-  --front-board-edge: #0b193d;
 }
-:root:has([data-festival='republic']) {
-  --shop: #1f3f86;
-  --shop-dark: #162f68;
-  --shop-soft: #e7edf8;
-}
-
 [data-festival='basant'] {
-  --front-sky-from: #ffc21f;
-  --front-sky-to: #fff0a8;
   --front-wall-from: #1b7f8f;
   --front-wall-mid: #4fb3a8;
   --front-wall-to: #f7df7a;
-  --front-cloth: #f5b400;
-  --front-board-from: #a85a08;
-  --front-board-to: #6e3604;
-  --front-board-edge: #462102;
 }
-:root:has([data-festival='basant']) {
-  --shop: #8f4a05;
-  --shop-dark: #713902;
-  --shop-soft: #fdf1d3;
-}
-
 [data-festival='valentine'] {
-  --front-sky-from: #ff8fab;
-  --front-sky-to: #ffd9e2;
   --front-wall-from: #7d1846;
   --front-wall-mid: #d13a6c;
   --front-wall-to: #ffa07f;
-  --front-cloth: #ff4f7b;
-  --front-board-from: #a81f4e;
-  --front-board-to: #6e0f33;
-  --front-board-edge: #45061e;
-}
-:root:has([data-festival='valentine']) {
-  --shop: #b81f52;
-  --shop-dark: #96163f;
-  --shop-soft: #ffe8ef;
 }
 
 /* What falls (or rises) in the window. */
