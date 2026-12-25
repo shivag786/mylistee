@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Disc3, MessageCircle, Package, Tag } from 'lucide-react'
+import { ChartColumn, Disc3, MessageCircle, Package, Tag } from 'lucide-react'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { SegmentedControl } from '@/components/navigation/SegmentedControl'
@@ -113,7 +113,19 @@ export function GrowSalesPage() {
         ) : isError || !data ? (
           <ErrorState onRetry={() => void refetch()} />
         ) : tab === 'spin' ? (
-          <SpinTab spin={data.spin} />
+          <div className="space-y-5">
+            <Link
+              to={ROUTES.owner.gameReport('spin')}
+              className="flex min-h-11 w-full items-center gap-2 rounded-card border border-border bg-surface px-4 text-caption font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-72"
+            >
+              <ChartColumn className="size-5 text-primary" aria-hidden />
+              Spin report
+              <span className="ml-auto font-medium text-text-secondary">
+                {data.spin.spinsToday} today
+              </span>
+            </Link>
+            <SpinTab spin={data.spin} />
+          </div>
         ) : tab === 'combo' ? (
           <IdeasTab
             kind="combo"

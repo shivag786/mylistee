@@ -1,12 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MESSAGES } from '@/constants/messages'
+import { growKeys } from '@/features/owner/hooks/useGrow'
 import { ownerKeys } from '@/features/owner/hooks/useOwner'
 import { ApiError } from '@/types/api'
 import { toast } from '@/utils/toast'
 import { ownerGameService } from './gameService'
 import type { AnyGame, GameKey, GameSetup } from './types'
 
-const key = (game: AnyGame) => ['owner', 'games', game] as const
+const key = (game: AnyGame) => [...growKeys.games, game] as const
 
 /** One game's page: state, prizes and winners. */
 export function useOwnerGame(game: AnyGame, page: number) {

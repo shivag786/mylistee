@@ -8,6 +8,9 @@ import { cn } from '@/utils/cn'
 import type { GameBox } from '../types'
 import { GamePicture } from './GamePicture'
 
+const ACTION =
+  'grid min-h-11 min-w-0 flex-1 place-items-center rounded-button px-1 text-center text-caption font-bold outline-none focus-visible:ring-2 focus-visible:ring-primary'
+
 /** The four games, first on the dashboard: which are on, who won, and a tap to start one. */
 export function GameBoxes({ games }: { games: GameBox[] }) {
   const reduce = useReducedMotion()
@@ -30,17 +33,16 @@ export function GameBoxes({ games }: { games: GameBox[] }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.05 }}
           >
-            <Link
-              to={ROUTES.owner.game(g.game)}
-              className="block h-full rounded-card outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            <Card
+              padding="none"
+              className={cn(
+                'flex h-full flex-col overflow-hidden',
+                g.running && 'ring-2 ring-success',
+              )}
             >
-              <Card
-                padding="none"
-                interactive
-                className={cn(
-                  'flex h-full flex-col overflow-hidden',
-                  g.running && 'ring-2 ring-success',
-                )}
+              <Link
+                to={ROUTES.owner.game(g.game)}
+                className="flex flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
               >
                 <div
                   className={cn(
@@ -53,36 +55,46 @@ export function GameBoxes({ games }: { games: GameBox[] }) {
                     {g.running ? 'ON' : 'OFF'}
                   </Badge>
                 </div>
-                <div className="flex flex-1 flex-col gap-2 p-3 sm:p-4">
-                  <div className="flex-1">
-                    <p className="text-small text-text-secondary">
-                      {g.level ? `Level ${g.level}` : 'One spin a day'}
-                    </p>
-                    <h3 className="text-body font-extrabold leading-tight text-foreground">
-                      {g.name}
-                    </h3>
-                    <p className="mt-1 text-small text-text-secondary">
-                      {g.people > 0
-                        ? `${g.people} ${g.people === 1 ? 'customer' : 'customers'} won`
-                        : g.running
-                          ? 'No winner yet'
-                          : 'Not started'}
-                      {g.run && <span className="block">{untilLabel(g.run.endsAt)}</span>}
-                    </p>
-                  </div>
-                  <span
-                    className={cn(
-                      'grid min-h-11 place-items-center rounded-button px-2 text-center text-caption font-bold',
-                      g.running
-                        ? 'border border-border-strong text-foreground'
-                        : 'bg-primary text-primary-foreground',
-                    )}
-                  >
-                    {g.running ? 'See winners' : 'Start'}
-                  </span>
+                <div className="p-3 pb-2 sm:p-4 sm:pb-2">
+                  <p className="text-small text-text-secondary">
+                    {g.level ? `Level ${g.level}` : 'One spin a day'}
+                  </p>
+                  <h3 className="text-body font-extrabold leading-tight text-foreground">
+                    {g.name}
+                  </h3>
+                  <p className="mt-1 text-small text-text-secondary">
+                    {g.people > 0
+                      ? `${g.people} ${g.people === 1 ? 'customer' : 'customers'} won`
+                      : g.running
+                        ? 'No winner yet'
+                        : 'Not started'}
+                    {g.run && <span className="block">{untilLabel(g.run.endsAt)}</span>}
+                  </p>
                 </div>
-              </Card>
-            </Link>
+              </Link>
+              <div className="flex gap-2 p-3 pt-0 sm:p-4 sm:pt-0">
+                <Link
+                  to={ROUTES.owner.game(g.game)}
+                  className={cn(
+                    ACTION,
+                    g.running
+                      ? 'border border-border-strong text-foreground'
+                      : 'bg-primary text-primary-foreground',
+                  )}
+                >
+                  {g.running ? 'Prizes' : 'Start'}
+                </Link>
+                {(g.running || g.players > 0) && (
+                  <Link
+                    to={ROUTES.owner.gameReport(g.game)}
+                    aria-label={`${g.name} report`}
+                    className={cn(ACTION, 'border border-border-strong text-foreground')}
+                  >
+                    Report
+                  </Link>
+                )}
+              </div>
+            </Card>
           </motion.li>
         ))}
       </ul>

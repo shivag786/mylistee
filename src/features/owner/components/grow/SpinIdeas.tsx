@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes'
 import { HOW_OFTEN } from '@/features/owner/spinBuilder'
-import type { SpinPrize } from '@/features/owner/spinIdeas'
+import type { NewPrize, SpinPrize } from '@/features/owner/spinIdeas'
 import { rupees } from './growTime'
 
 /** The dish or combo photo; its icon when there is none. */
@@ -23,7 +23,7 @@ function Photo({ url, kind }: { url: string | null; kind: 'combo' | 'product' | 
 }
 
 /** What the shop gives and what still comes in, for one use of the prize. */
-export function GiveLine({ prize }: { prize: SpinPrize }) {
+export function GiveLine({ prize }: { prize: NewPrize }) {
   return (
     <p className="text-small text-text-secondary">
       Customer pays <b className="text-success">{rupees(prize.pays)}</b> · you give{' '}
@@ -114,7 +114,7 @@ export function SpinIdeas({ ideas, hasCombos, busy, onAdd, onChange, onNotNow }:
       </ul>
       {ideas.length === 0 && (
         <p className="text-caption text-text-secondary">
-          No more ideas for this day. Make your own prize below.
+          No more ideas for this day. Make your own prize above.
         </p>
       )}
       {!hasCombos && (

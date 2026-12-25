@@ -43,6 +43,7 @@ export function RunningList({ rows, empty }: { rows: RunningRow[]; empty: string
             <motion.li
               key={`${r.type}-${r.id}`}
               layout
+              className="min-w-0"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96 }}
@@ -53,7 +54,7 @@ export function RunningList({ rows, empty }: { rows: RunningRow[]; empty: string
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-body font-bold text-foreground">{r.name}</p>
+                    <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">{r.name}</p>
                     {r.sub && <p className="truncate text-caption text-text-secondary">{r.sub}</p>}
                   </div>
                   <Badge tone={r.live === false ? 'warning' : 'success'}>

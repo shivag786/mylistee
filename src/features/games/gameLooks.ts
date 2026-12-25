@@ -2,7 +2,7 @@ import { Bird, Droplets, Star, Timer, ThermometerSun, Waves, type LucideIcon } f
 import burger from '@/assets/games/burger.webp'
 import cake from '@/assets/games/cake.webp'
 import icecream from '@/assets/games/icecream.webp'
-import type { GameKey } from './types'
+import type { AnyGame, GameKey } from './types'
 
 /** Each game as a character in the shop window: its layers from the plate up, which one wears the face, and how far (px) the face sits below that layer's middle. */
 export const GAME_FACE: Record<GameKey, { stack: string[]; eyes: number; drop: number }> = {
@@ -48,3 +48,15 @@ export const GAME_WORDS: Record<
 
 /** The canvas game is fetched only when someone opens it. */
 export const loadGame = () => import('./engine/towerGame')
+
+/** The games in the shop's panel, in their order. */
+export const GAME_TABS: { game: AnyGame; label: string }[] = [
+  { game: 'spin', label: 'Spin' },
+  { game: 'burger', label: 'Burger' },
+  { game: 'icecream', label: 'Ice cream' },
+  { game: 'cake', label: 'Cake' },
+]
+
+/** The game named in an address; null when there is none like it. */
+export const knownGame = (name: string | undefined): AnyGame | null =>
+  GAME_TABS.find((g) => g.game === name)?.game ?? null

@@ -1,0 +1,486 @@
+import { useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { AlertTriangle, CheckCircle2, Package, Plus, Utensils, X } from 'lucide-react'
+import { SegmentedControl } from '@/components/navigation/SegmentedControl'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import type { PublicOffer } from '@/features/businesses/publicTypes'
+import type { GameDish } from '@/features/games/types'
+import { COMBO_DISHES } from '@/features/owner/comboTypes'
+import type { Product } from '@/features/owner/productTypes'
+import { HOW_OFTEN, type HowOften } from '@/features/owner/spinBuilder'
+import {
+  LOW_PROFIT_SHARE,
+  comboPrize,
+  comboStartPrice,
+  dishPrice,
+  fairOff,
+  giftsFor,
+  oftenFor,
+  sellable,
+  spinPrize,
+  type NewPrize,
+  type SpinDraft,
+  type SpinTarget,
+  type SpinWin,
+} from '@/features/owner/spinIdeas'
+import { SpinnerWheel } from '@/features/spinner/components/SpinnerWheel'
+import { wheelSlices } from '@/features/spinner/wheel'
+import { toast } from '@/utils/toast'
+import { DishPicker, type DishCount } from '../DishPicker'
+import { GiveLine } from './SpinIdeas'
+import { rupees, type SpinDay } from './growTime'
+
+const SELECT =
+  'h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-2.5 text-caption font-semibold text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20'
+const EMPTY: SpinDraft = { target: '', win: 'off', amount: '', gift: '', often: 'sometimes' }
+const SAVED = 'Your combos'
+
+export type SpinPrizeOn = SpinTarget['kind']
+
+interface SpinPrizeSheetProps {
+  day: SpinDay
+  /** What it opens on: one item, or a combo. */
+  on: SpinPrizeOn
+  /** An idea to change before it goes on the wheel. */
+  start: SpinDraft | null
+  targets: SpinTarget[]
+  products: Product[]
+  /** Prizes already on the wheel, for the preview. */
+  onWheel: PublicOffer[]
+  saving: boolean
+  onSave: (prize: NewPrize, done: () => void) => void
+  onClose: () => void
+}
+
+/**
+ * Make a wheel prize on one screen: the menu on one side, what was picked with
+ * its price and Save on the other (under it on a phone). On one item the shop
+ * types ₹ off; for a combo it adds dishes and sets the price winners pay.
+ */
+export function SpinPrizeSheet({
+  day,
+  on: opensOn,
+  start,
+  targets,
+  products,
+  onWheel,
+  saving,
+  onSave,
+  onClose,
+}: SpinPrizeSheetProps) {
+  const [on, setOn] = useState(opensOn)
+  const [draft, setDraft] = useState<SpinDraft>(start ?? EMPTY)
+  const [dishes, setDishes] = useState<DishCount[]>([])
+  // The combo's price follows its dishes until the shop types one.
+  const [typed, setTyped] = useState<string | null>(null)
+  const [comboOften, setComboOften] = useState<HowOften | null>(null)
+  const [saved, setSaved] = useState(0)
+
+  const menu = useMemo<GameDish[]>(() => {
+    const own = products.filter(sellable).map((p) => ({
+      productId: p.id,
+      name: p.name,
+      category: p.categoryName,
+      imageUrl: p.imageUrl,
+      mrp: null,
+      price: dishPrice(p),
+    }))
+    if (on === 'product') return own
+    // A combo already on the menu can be the prize too.
+    const ready = targets
+      .filter((t) => t.kind === 'combo')
+      .map((t) => ({
+        productId: t.key,
+        name: t.name,
+        category: SAVED,
+        imageUrl: t.imageUrl,
+        mrp: null,
+        price: t.price,
+      }))
+    return [...own, ...ready]
+  }, [on, products, targets])
+
+  const target = targets.find((t) => t.key === draft.target)
+  const gifts = target ? giftsFor(target, products) : []
+  const parts = dishes.flatMap((d) => {
+    const dish = menu.find((m) => m.productId === d.productId)
+    return dish ? [{ ...dish, quantity: d.quantity }] : []
+  })
+  const total = Math.round(parts.reduce((sum, p) => sum + p.price * p.quantity, 0) * 100) / 100
+  const price = typed ?? (parts.length >= COMBO_DISHES.min ? String(comboStartPrice(total)) : '')
+  const often = target
+    ? draft.often
+    : (comboOften ?? oftenFor(Math.max(0, total - (Number(price) || 0))))
+  const prize = target
+    ? spinPrize(draft, targets, products)
+    : comboPrize(parts, Number(price), often)
+  const exists =
+    prize !== null && onWheel.some((p) => p.title.toLowerCase() === prize.title.toLowerCase())
+  const any = Boolean(target) || parts.length > 0
+
+  function clear() {
+    setDraft(EMPTY)
+    setDishes([])
+    setTyped(null)
+    setComboOften(null)
+  }
+
+  /** An item or a ready combo starts from a fair amount and a gift that fits it. */
+  function pickTarget(key: string) {
+    const next = targets.find((t) => t.key === key)
+    if (!next || key === draft.target) return clear()
+    const amount = fairOff(next)
+    clear()
+    setDraft({
+      target: key,
+      win: 'off',
+      amount: String(amount),
+      gift: giftsFor(next, products)[0]?.id ?? '',
+      often: oftenFor(amount),
+    })
+  }
+
+  function toggle(dish: GameDish) {
+    if (on === 'product') return pickTarget(`product:${dish.productId}`)
+    if (dish.category === SAVED && targets.some((t) => t.key === dish.productId))
+      return pickTarget(dish.productId)
+    if (target) setDraft(EMPTY)
+    if (dishes.some((d) => d.productId === dish.productId))
+      return setDishes(dishes.filter((d) => d.productId !== dish.productId))
+    if (dishes.length >= COMBO_DISHES.max)
+      return void toast.info(`A combo can have up to ${COMBO_DISHES.max} dishes`)
+    setDishes([...dishes, { productId: dish.productId, quantity: 1 }])
+  }
+
+  function pickWin(win: SpinWin) {
+    const gift = gifts.find((g) => g.id === draft.gift) ?? gifts[0]
+    setDraft({
+      ...draft,
+      win,
+      gift: gift?.id ?? '',
+      often: oftenFor(win === 'free' && gift ? dishPrice(gift) : Number(draft.amount) || 0),
+    })
+  }
+
+  function save(more: boolean) {
+    if (!prize) return
+    onSave(prize, () => {
+      if (!more) return onClose()
+      setSaved((n) => n + 1)
+      clear()
+    })
+  }
+
+  const picked: DishCount[] = target
+    ? [{ productId: on === 'product' ? target.id : target.key, quantity: 1 }]
+    : dishes
+
+  const problem = !any
+    ? null
+    : target
+      ? draft.win === 'off' && !prize
+        ? `Type a whole number from 1 to ${Math.ceil(target.price) - 1}.`
+        : null
+      : parts.length < COMBO_DISHES.min
+        ? `Add ${COMBO_DISHES.min - parts.length} more dish to make a combo.`
+        : prize
+          ? null
+          : `Type a whole price below ${rupees(total)}.`
+
+  return (
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="right"
+        className="flex h-dvh w-full max-w-5xl flex-col gap-0 p-0 sm:max-w-5xl"
+      >
+        <SheetHeader className="shrink-0 gap-2 border-b border-border px-4 py-3 sm:pl-5 md:flex-row md:pr-14 md:items-center md:justify-between">
+          <div className="pr-10 md:pr-0">
+            <SheetTitle>New prize for {day}</SheetTitle>
+            <SheetDescription className="sr-only">
+              Pick from your menu, set the price and save.
+            </SheetDescription>
+          </div>
+          <SegmentedControl<SpinPrizeOn>
+            ariaLabel="Prize on"
+            className="grid w-full grid-cols-2 md:w-80"
+            options={[
+              { value: 'product', label: 'Single item' },
+              { value: 'combo', label: 'Create combo' },
+            ]}
+            value={on}
+            onChange={(next) => {
+              setOn(next)
+              clear()
+            }}
+          />
+        </SheetHeader>
+
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <DishPicker
+            // Each kind starts at the top of the menu again.
+            key={on}
+            wide
+            menu={menu}
+            picked={picked}
+            several={on === 'combo'}
+            onToggle={toggle}
+            onCount={(id, by) =>
+              setDishes(
+                dishes.map((d) =>
+                  d.productId === id
+                    ? { ...d, quantity: Math.max(1, Math.min(9, d.quantity + by)) }
+                    : d,
+                ),
+              )
+            }
+            className="min-w-0 flex-1 px-4 pt-3 sm:px-5 md:pb-4"
+          />
+
+          <SheetFooter className="mt-0 flex max-h-[62dvh] shrink-0 flex-col gap-0 border-t border-border bg-surface p-0 md:max-h-none md:w-88 md:border-l md:border-t-0">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:px-5 md:py-4">
+              <div className="hidden rounded-card bg-stage p-3 text-center text-white md:block">
+                <SpinnerWheel
+                  label={prize?.title ?? 'your prizes'}
+                  slices={wheelSlices([
+                    ...(prize && !exists
+                      ? [
+                          {
+                            id: 'draft',
+                            title: prize.title,
+                            description: null,
+                            type: prize.type,
+                            typeLabel: '',
+                            rewardValue: prize.rewardValue,
+                            imageUrl: null,
+                          },
+                        ]
+                      : []),
+                    ...onWheel,
+                  ])}
+                  className="mx-auto w-full max-w-44"
+                />
+              </div>
+
+              {!any ? (
+                <p className="flex items-center gap-2 py-1 text-caption font-medium text-text-secondary">
+                  {on === 'combo' ? (
+                    <Package className="size-5 shrink-0 text-primary" aria-hidden />
+                  ) : (
+                    <Utensils className="size-5 shrink-0 text-primary" aria-hidden />
+                  )}
+                  {on === 'combo'
+                    ? `Tap + on ${COMBO_DISHES.min} to ${COMBO_DISHES.max} dishes.`
+                    : 'Tap the item to give money off on.'}
+                </p>
+              ) : (
+                <>
+                  {target ? (
+                    <p className="line-clamp-2 text-body font-bold leading-tight text-foreground">
+                      {target.name}
+                    </p>
+                  ) : (
+                    <ul
+                      aria-label="In this combo"
+                      className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+                    >
+                      <AnimatePresence initial={false} mode="popLayout">
+                        {parts.map((p, i) => (
+                          <motion.li
+                            key={p.productId}
+                            layout
+                            initial={{ scale: 0.6, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.6, opacity: 0 }}
+                            className="flex shrink-0 items-center gap-1.5"
+                          >
+                            {i > 0 && <Plus className="size-4 text-text-muted" aria-hidden />}
+                            <span className="flex h-9 items-center gap-1 rounded-full bg-primary-soft pl-3 text-caption font-semibold text-foreground">
+                              <span className="max-w-36 truncate">
+                                {p.quantity > 1 && `${p.quantity}× `}
+                                {p.name}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${p.name}`}
+                                onClick={() => toggle(p)}
+                                className="grid size-9 place-items-center rounded-full text-text-secondary"
+                              >
+                                <X className="size-4" aria-hidden />
+                              </button>
+                            </span>
+                          </motion.li>
+                        ))}
+                      </AnimatePresence>
+                    </ul>
+                  )}
+
+                  {target && gifts.length > 0 && (
+                    <SegmentedControl<SpinWin>
+                      ariaLabel="What do they win?"
+                      size="sm"
+                      className="grid w-full grid-cols-2"
+                      options={[
+                        { value: 'off', label: '₹ off' },
+                        { value: 'free', label: 'Free dish with it' },
+                      ]}
+                      value={draft.win}
+                      onChange={pickWin}
+                    />
+                  )}
+
+                  <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-3 md:grid-cols-2">
+                    <div className="md:col-span-2 md:flex md:items-baseline md:justify-between">
+                      <p className="text-caption text-text-secondary">Main price</p>
+                      <p className="flex h-11 items-center text-title font-extrabold tabular-nums text-foreground md:h-auto">
+                        {rupees(target?.price ?? total)}
+                      </p>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <Label htmlFor="spin-price">
+                        {!target ? 'Winner pays' : draft.win === 'off' ? '₹ off' : 'Free dish'}
+                      </Label>
+                      {target && draft.win === 'free' ? (
+                        <select
+                          id="spin-price"
+                          className={SELECT}
+                          value={draft.gift}
+                          onChange={(e) => {
+                            const gift = gifts.find((g) => g.id === e.target.value)
+                            setDraft({
+                              ...draft,
+                              gift: e.target.value,
+                              often: gift ? oftenFor(dishPrice(gift)) : draft.often,
+                            })
+                          }}
+                        >
+                          {gifts.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name} · {rupees(dishPrice(g))}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <Input
+                          id="spin-price"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          step={1}
+                          placeholder="₹"
+                          className="text-body font-bold"
+                          value={target ? draft.amount : price}
+                          onChange={(e) =>
+                            target
+                              ? setDraft({
+                                  ...draft,
+                                  amount: e.target.value,
+                                  often: oftenFor(Number(e.target.value) || 0),
+                                })
+                              : setTyped(e.target.value)
+                          }
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <Label htmlFor="spin-often">Comes</Label>
+                      <select
+                        id="spin-often"
+                        className={SELECT}
+                        value={often}
+                        onChange={(e) => {
+                          const next = e.target.value as HowOften
+                          if (target) setDraft({ ...draft, often: next })
+                          else setComboOften(next)
+                        }}
+                      >
+                        {(Object.keys(HOW_OFTEN) as HowOften[]).map((h) => (
+                          <option key={h} value={h}>
+                            {HOW_OFTEN[h].label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div aria-live="polite" className="space-y-1">
+                    {problem ? (
+                      <p className="text-caption font-medium text-destructive">{problem}</p>
+                    ) : (
+                      prize && <GiveLine prize={prize} />
+                    )}
+                    {prize && prize.share > LOW_PROFIT_SHARE && (
+                      <p className="flex items-start gap-1.5 text-small font-semibold text-destructive">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        Careful: you give away {prize.share}% of the full price.
+                      </p>
+                    )}
+                    {!target && !problem && (
+                      <p className="text-small text-text-secondary">
+                        Only winners get this combo. It is not added to your menu.
+                      </p>
+                    )}
+                    {exists && (
+                      <p className="text-caption font-medium text-destructive">
+                        This prize is already on the wheel.
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="shrink-0 space-y-2 border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+              {saved > 0 && (
+                <p
+                  role="status"
+                  className="flex items-center gap-1.5 text-caption font-semibold text-success"
+                >
+                  <CheckCircle2 className="size-4" aria-hidden /> {saved}{' '}
+                  {saved === 1 ? 'prize' : 'prizes'} saved
+                </p>
+              )}
+              <div className="grid grid-cols-[auto_1fr_auto] gap-2 md:grid-cols-2">
+                <Button
+                  variant="ghost"
+                  size="md"
+                  className="px-3 text-caption md:order-2"
+                  onClick={onClose}
+                >
+                  {saved > 0 && !any ? 'Done' : 'Cancel'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="md"
+                  className="whitespace-nowrap px-2 text-caption md:order-3"
+                  disabled={!prize || exists || saving}
+                  onClick={() => save(true)}
+                >
+                  Save &amp; add more
+                </Button>
+                <Button
+                  size="md"
+                  className="px-5 md:order-1 md:col-span-2"
+                  disabled={!prize || exists}
+                  isLoading={saving}
+                  onClick={() => save(false)}
+                >
+                  Save
+                </Button>
+              </div>
+            </div>
+          </SheetFooter>
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}

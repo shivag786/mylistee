@@ -2,7 +2,7 @@
  * Spin prizes made from the shop's own menu: ₹ off a dish or a combo, or
  * something small free with it. Every idea says what the shop gives away.
  */
-import type { Combo } from './comboTypes'
+import { COMBO_DISHES, type Combo } from './comboTypes'
 import type { Product } from './productTypes'
 import { HOW_OFTEN, type HowOften } from './spinBuilder'
 import type { OfferType } from './types'
@@ -31,9 +31,8 @@ export interface SpinDraft {
   often: HowOften
 }
 
-export interface SpinPrize {
-  draft: SpinDraft
-  target: SpinTarget
+/** What goes on the wheel, and what one win costs the shop. */
+export interface NewPrize {
   gift: Product | null
   title: string
   type: OfferType
@@ -45,6 +44,11 @@ export interface SpinPrize {
   pays: number
   /** `give` out of the full value, in %. */
   share: number
+}
+
+export interface SpinPrize extends NewPrize {
+  draft: SpinDraft
+  target: SpinTarget
 }
 
 /** Above this share of the full value the shop earns little. */
@@ -61,7 +65,8 @@ const PER_SORT = 2
 
 export const dishPrice = (p: Product) => p.effectivePrice ?? p.sellingPrice
 
-const sellable = (p: Product) => p.isVisible && p.inStock && dishPrice(p) > 0
+/** On the menu, in stock and with a price. */
+export const sellable = (p: Product) => p.isVisible && p.inStock && dishPrice(p) > 0
 
 export function oftenFor(give: number): HowOften {
   if (give <= OFTEN_UPTO) return 'often'
@@ -156,6 +161,35 @@ export function spinPrize(
     give,
     pays: target.price,
     share: Math.round((give / (give + target.price)) * 100),
+  }
+}
+
+/** The price a combo made for the wheel starts from: a fair bit under its dishes. */
+export function comboStartPrice(total: number): number {
+  const off = Math.max(MIN_OFF, Math.round((total * OFF_SHARE.combo) / ROUND_TO) * ROUND_TO)
+  return Math.max(1, Math.floor(total - off))
+}
+
+/** A combo made only for the winner, or null while a dish or a lower price is missing. */
+export function comboPrize(
+  dishes: { name: string; price: number; quantity: number }[],
+  price: number,
+  often: HowOften,
+): NewPrize | null {
+  if (dishes.length < COMBO_DISHES.min || dishes.length > COMBO_DISHES.max) return null
+  const total = Math.round(dishes.reduce((sum, d) => sum + d.price * d.quantity, 0) * 100) / 100
+  if (!Number.isInteger(price) || price <= 0 || price >= total) return null
+  const give = Math.round((total - price) * 100) / 100
+  const names = dishes.map((d) => (d.quantity > 1 ? `${d.quantity}× ${d.name}` : d.name))
+  return {
+    gift: null,
+    title: `${names.join(' + ')} for ${rupees(price)}`,
+    type: 'combo',
+    rewardValue: `${rupees(price)} COMBO`,
+    weight: HOW_OFTEN[often].weight,
+    give,
+    pays: price,
+    share: Math.round((give / total) * 100),
   }
 }
 

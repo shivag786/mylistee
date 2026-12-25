@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Combo } from './comboTypes'
 import type { Product } from './productTypes'
-import { LOW_PROFIT_SHARE, giftsFor, spinIdeas, spinPrize, spinTargets } from './spinIdeas'
+import { LOW_PROFIT_SHARE, comboPrize, comboStartPrice, giftsFor, spinIdeas, spinPrize, spinTargets } from './spinIdeas'
 
 const dish = (id: string, sellingPrice: number, more: Partial<Product> = {}) =>
   ({
@@ -79,5 +79,35 @@ describe('spin ideas from the menu', () => {
       '₹30 off Party',
     )
     expect(spinIdeas([], [], [])).toEqual([])
+  })
+})
+
+describe('a combo made for the wheel', () => {
+  const two = [
+    { name: 'Pizza', price: 300, quantity: 1 },
+    { name: 'Coke', price: 40, quantity: 2 },
+  ]
+
+  it('says its dishes and the price winners pay', () => {
+    expect(comboPrize(two, 340, 'often')).toMatchObject({
+      title: 'Pizza + 2× Coke for ₹340',
+      type: 'combo',
+      rewardValue: '₹340 COMBO',
+      weight: 6,
+      give: 40,
+      pays: 340,
+      share: 11,
+    })
+  })
+
+  it('needs two dishes and a whole price below theirs', () => {
+    expect(comboPrize(two.slice(0, 1), 200, 'often')).toBeNull()
+    for (const price of [0, -5, 99.5, 380, 500, NaN]) expect(comboPrize(two, price, 'often')).toBeNull()
+  })
+
+  it('starts below the total, even for a tiny combo', () => {
+    expect(comboStartPrice(380)).toBe(350)
+    expect(comboStartPrice(12)).toBe(2)
+    expect(comboStartPrice(8)).toBe(1)
   })
 })

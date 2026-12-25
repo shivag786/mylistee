@@ -43,6 +43,7 @@ const OwnerMorePage = lazyPage(() => import('@/pages/owner/OwnerMorePage'), 'Own
 const AlertsPage = lazyPage(() => import('@/pages/owner/AlertsPage'), 'AlertsPage')
 const CombosPage = lazyPage(() => import('@/pages/owner/CombosPage'), 'CombosPage')
 const OwnerGamePage = lazyPage(() => import('@/pages/owner/OwnerGamePage'), 'OwnerGamePage')
+const OwnerGameReportPage = lazyPage(() => import('@/pages/owner/OwnerGameReportPage'), 'OwnerGameReportPage')
 const GrowSalesPage = lazyPage(() => import('@/pages/owner/GrowSalesPage'), 'GrowSalesPage')
 const AiAdvisorPage = lazyPage(() => import('@/pages/owner/AiAdvisorPage'), 'AiAdvisorPage')
 const OrdersPage = lazyPage(() => import('@/pages/owner/OrdersPage'), 'OrdersPage')
@@ -384,6 +385,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.combos} element={<OwnerModuleGuard module="combos"><CombosPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.growSales} element={<OwnerModuleGuard module="grow_sales"><GrowSalesPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.game(':game')} element={<OwnerModuleGuard module="spin_rewards"><OwnerGamePage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.gameReport(':game')} element={<OwnerModuleGuard module="spin_rewards"><OwnerGameReportPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.aiAdvisor} element={<AiAdvisorPage />} />
             <Route path={ROUTES.owner.offers} element={<OwnerModuleGuard module="spin_rewards"><OffersPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.loyalty} element={<OwnerModuleGuard module="loyalty"><LoyaltyPage /></OwnerModuleGuard>} />

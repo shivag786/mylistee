@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, Plus, RotateCcw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Package, Plus, RotateCcw, Utensils } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -23,8 +23,13 @@ import { spinIdeas, spinTargets, type SpinDraft } from '@/features/owner/spinIde
 import type { OfferType } from '@/features/owner/types'
 import { RunningList } from './RunningList'
 import { SpinIdeas } from './SpinIdeas'
-import { SpinPrizeMaker } from './SpinPrizeMaker'
+import { SpinPrizeSheet, type SpinPrizeOn } from './SpinPrizeSheet'
 import { rupees, spinDate, type SpinDay } from './growTime'
+
+const MAKE: { on: SpinPrizeOn; label: string; hint: string; icon: typeof Package }[] = [
+  { on: 'product', label: 'Single item', hint: '₹ off on one item', icon: Utensils },
+  { on: 'combo', label: 'Create combo', hint: 'Items together, your price', icon: Package },
+]
 
 interface PrizeIdea {
   title: string
@@ -36,11 +41,11 @@ interface PrizeIdea {
 
 /**
  * Spin tab: prizes run for one day, today or tomorrow, and the wheel needs a
- * few of them. Shows that day's state and prizes with Stop, the last day's
- * prizes to run again, then prizes to add: ready ones on the shop's own dishes
- * and combos, a maker with the wheel drawn live, and quick ones.
+ * few of them. Shows that day's state, the last day's prizes to run again, a
+ * prize to make on one item or a combo, the prizes on the wheel with Stop, then
+ * ready ones on the shop's own menu and quick ones. Who played is in the report.
  */
-export function SpinTab({ spin, numbers = true }: { spin: GrowSummary['spin']; /** Off where the page shows them itself. */ numbers?: boolean }) {
+export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   const qc = useQueryClient()
   const { data: products, isLoading: loadingDishes } = useProducts()
   const { data: combos, isLoading: loadingCombos } = useCombos()
@@ -67,7 +72,7 @@ export function SpinTab({ spin, numbers = true }: { spin: GrowSummary['spin']; /
   )
   const need = Math.max(0, spin.minPrizes - dayPrizes.length)
 
-  // Prizes on a dish or combo. The maker opens on the first idea.
+  // What a prize can be on.
   const targets = useMemo(
     () => spinTargets(products ?? [], combos ?? [], until),
     [products, combos, until],
@@ -82,10 +87,7 @@ export function SpinTab({ spin, numbers = true }: { spin: GrowSummary['spin']; /
       ),
     [targets, products, dayPrizes, hidden],
   )
-  const [picked, setPicked] = useState<SpinDraft | null>(null)
-  const draft: SpinDraft = picked ??
-    menuIdeas[0]?.draft ?? { target: '', win: 'off', amount: '', gift: '', often: 'sometimes' }
-  const maker = useRef<HTMLElement>(null)
+  const [making, setMaking] = useState<{ on: SpinPrizeOn; start: SpinDraft | null } | null>(null)
   // The wheel's words live on the offer, not in the Grow summary.
   const onWheel = dayPrizes.map((p) => ({
     id: p.id,
@@ -130,6 +132,7 @@ export function SpinTab({ spin, numbers = true }: { spin: GrowSummary['spin']; /
     onSuccess: (o) => {
       toast.success(`“${o.title}” is on the wheel ${day}`)
       void qc.invalidateQueries({ queryKey: ownerKeys.offers })
+      void qc.invalidateQueries({ queryKey: growKeys.games })
       // Stay busy until the idea has left the list, so a second tap can not add it twice.
       return qc.invalidateQueries({ queryKey: growKeys.summary })
     },
@@ -195,18 +198,32 @@ export function SpinTab({ spin, numbers = true }: { spin: GrowSummary['spin']; /
         </Card>
       )}
 
-      {numbers && <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        {[
-          ['Spins', spin.spins],
-          ['Today', spin.spinsToday],
-          ['Players', spin.players],
-        ].map(([label, n]) => (
-          <Card key={label} padding="sm" className="text-center sm:p-5">
-            <p className="text-title font-extrabold text-foreground">{n}</p>
-            <p className="text-caption text-text-secondary">{label}</p>
-          </Card>
-        ))}
-      </div>}
+      {targets.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-body-lg font-bold text-foreground">Make your own prize</h2>
+          <div className="grid grid-cols-2 gap-3">
+            {MAKE.map(({ on, label, hint, icon: Icon }) => (
+              <motion.button
+                key={on}
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setMaking({ on, start: null })}
+                className="flex min-h-20 flex-col gap-2 rounded-card border-2 border-primary/30 bg-surface p-3 text-left shadow-soft outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:items-center sm:gap-3 sm:p-4"
+              >
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
+                  <Icon className="size-6" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-body font-bold leading-tight text-foreground">
+                    {label}
+                  </span>
+                  <span className="block text-small text-text-secondary">{hint}</span>
+                </span>
+              </motion.button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-body-lg font-bold text-foreground">On the wheel</h2>
@@ -248,26 +265,24 @@ export function SpinTab({ spin, numbers = true }: { spin: GrowSummary['spin']; /
             onAdd={(p) => add.mutate(p)}
             onNotNow={(p) => setHidden(addNotNow(p.title))}
             onChange={(p) => {
-              setPicked(p.draft)
-              maker.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              setMaking({ on: p.target.kind, start: p.draft })
             }}
           />
         )}
       </section>
 
-      {targets.length > 0 && (
-        <section ref={maker} className="scroll-mt-20 space-y-3">
-          <h2 className="text-body-lg font-bold text-foreground">Make your own</h2>
-          <SpinPrizeMaker
-            draft={draft}
-            onDraft={setPicked}
-            targets={targets}
-            products={products ?? []}
-            onWheel={onWheel}
-            saving={add.isPending}
-            onAdd={(p) => add.mutate(p, { onSuccess: () => setPicked(null) })}
-          />
-        </section>
+      {making && (
+        <SpinPrizeSheet
+          day={day}
+          on={making.on}
+          start={making.start}
+          targets={targets}
+          products={products ?? []}
+          onWheel={onWheel}
+          saving={add.isPending}
+          onSave={(p, done) => add.mutate(p, { onSuccess: done })}
+          onClose={() => setMaking(null)}
+        />
       )}
 
       <section className="space-y-3">

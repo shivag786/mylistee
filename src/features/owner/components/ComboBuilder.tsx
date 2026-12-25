@@ -22,7 +22,7 @@ import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { cn } from '@/utils/cn'
-import type { Combo, ComboFormValues } from '../comboTypes'
+import { COMBO_DISHES, type Combo, type ComboFormValues } from '../comboTypes'
 import type { Product } from '../productTypes'
 
 interface Picked {
@@ -39,8 +39,7 @@ interface ComboBuilderProps {
   combo: Combo | null
 }
 
-const MAX = 5
-const MIN = 2
+const { min: MIN, max: MAX } = COMBO_DISHES
 
 /** How long a combo runs — chips instead of a date picker, so it's one tap. */
 type Duration = 'keep' | 'today' | '1d' | '2d' | '3d' | '7d' | 'always'

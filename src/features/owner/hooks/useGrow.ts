@@ -5,7 +5,11 @@ import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 
-export const growKeys = { summary: ['owner', 'grow'] as const }
+export const growKeys = {
+  summary: ['owner', 'grow'] as const,
+  /** The game pages: a prize added or stopped can turn the wheel on or off there. */
+  games: ['owner', 'games'] as const,
+}
 
 /** What is running on the Grow page, with use counts. */
 export function useGrow() {
@@ -20,6 +24,7 @@ export function useSpinAgain() {
     onSuccess: (data) => {
       qc.setQueryData(growKeys.summary, data)
       void qc.invalidateQueries({ queryKey: ownerKeys.offers })
+      void qc.invalidateQueries({ queryKey: growKeys.games })
       toast.success('Your prizes are back on the wheel for today')
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
@@ -33,6 +38,7 @@ export function useGrowStop() {
     mutationFn: ({ type, id }: { type: GrowStopType; id: string }) => growService.stop(type, id),
     onSuccess: (data) => {
       qc.setQueryData(growKeys.summary, data)
+      void qc.invalidateQueries({ queryKey: growKeys.games })
       toast.success('Stopped')
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic),

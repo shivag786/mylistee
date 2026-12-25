@@ -101,6 +101,8 @@ export const ROUTES = {
     /** One game: the wheel (`spin`) or a Food Tower game. */
     games: '/business/games',
     game: (game: string) => `/business/games/${game}`,
+    /** Who played and won it. */
+    gameReport: (game: string) => `/business/games/${game}/report`,
     aiAdvisor: '/business/ai-advisor',
     offers: '/business/offers',
     analytics: '/business/analytics',

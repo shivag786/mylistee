@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react'
-import { Check, Minus, Plus, Search, Utensils } from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,8 +10,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { DishPicker } from '@/features/owner/components/DishPicker'
 import { formatRupees } from '@/features/wallet/coinMoney'
-import { useProgressiveReveal } from '@/hooks/useProgressiveReveal'
 import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
 import { normalPrice, priceAt, prizeProblem } from '../prizeDraft'
@@ -39,16 +38,7 @@ export function PrizeSheet({
   // Follows the dishes until the shop types a price of its own.
   const [percent, setPercent] = useState<number | null>(START_PERCENT)
   const [typed, setTyped] = useState('')
-  const [search, setSearch] = useState('')
   const combo = kind === 'combo'
-
-  const found = useMemo(() => {
-    const words = search.trim().toLowerCase()
-    return words
-      ? menu.filter((d) => `${d.name} ${d.category ?? ''}`.toLowerCase().includes(words))
-      : menu
-  }, [menu, search])
-  const { visible, hasMore, sentinelRef } = useProgressiveReveal(found, 24)
 
   const normal = normalPrice({ items }, menu) ?? 0
   const price = percent === null ? Number(typed) || 0 : normal > 0 ? priceAt(normal, percent) : 0
@@ -71,7 +61,7 @@ export function PrizeSheet({
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="right" className="flex w-full max-w-lg flex-col gap-0 p-0">
+      <SheetContent side="right" className="flex w-full max-w-lg flex-col gap-0 p-0 sm:max-w-lg">
         <SheetHeader className="border-b border-border px-5 py-4">
           <SheetTitle>{combo ? 'Combo prize' : 'Dish prize'}</SheetTitle>
           <SheetDescription>
@@ -81,100 +71,14 @@ export function PrizeSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
-              aria-hidden
-            />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search your menu"
-              aria-label="Search your menu"
-              className="pl-9"
-            />
-          </div>
-          <ul className="space-y-2">
-            {visible.map((d) => {
-              const item = items.find((i) => i.productId === d.productId)
-              return (
-                <li
-                  key={d.productId}
-                  className={cn(
-                    'flex items-center gap-2 rounded-2xl border-2 pr-2',
-                    item ? 'border-primary bg-primary-soft' : 'border-border bg-surface',
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={Boolean(item)}
-                    onClick={() => toggle(d)}
-                    className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-muted text-text-muted">
-                      {d.imageUrl ? (
-                        <img
-                          src={d.imageUrl}
-                          alt=""
-                          loading="lazy"
-                          className="size-full object-cover"
-                        />
-                      ) : (
-                        <Utensils className="size-5" aria-hidden />
-                      )}
-                      {item && (
-                        <span className="absolute inset-0 grid place-items-center bg-primary/75 text-primary-foreground">
-                          <Check className="size-6" aria-hidden />
-                        </span>
-                      )}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="line-clamp-2 text-caption font-bold leading-tight text-foreground">
-                        {d.name}
-                      </span>
-                      <span className="text-caption text-text-secondary">
-                        {d.mrp !== null && <s className="mr-1.5">MRP {formatRupees(d.mrp)}</s>}
-                        {formatRupees(d.price)}
-                      </span>
-                    </span>
-                  </button>
-                  {combo && item && (
-                    <span className="flex shrink-0 items-center rounded-full bg-surface">
-                      <button
-                        type="button"
-                        aria-label={`One less ${d.name}`}
-                        disabled={item.quantity <= 1}
-                        onClick={() => count(d.productId, -1)}
-                        className="grid size-10 place-items-center rounded-full disabled:opacity-40"
-                      >
-                        <Minus className="size-4" aria-hidden />
-                      </button>
-                      <b className="min-w-4 text-center text-caption tabular-nums">
-                        {item.quantity}
-                      </b>
-                      <button
-                        type="button"
-                        aria-label={`One more ${d.name}`}
-                        disabled={item.quantity >= 9}
-                        onClick={() => count(d.productId, 1)}
-                        className="grid size-10 place-items-center rounded-full disabled:opacity-40"
-                      >
-                        <Plus className="size-4" aria-hidden />
-                      </button>
-                    </span>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          {hasMore && <div ref={sentinelRef} className="h-8" />}
-          {found.length === 0 && (
-            <p className="py-6 text-center text-caption text-text-secondary">
-              {menu.length === 0 ? 'Add dishes to your menu first.' : 'No dish with this name.'}
-            </p>
-          )}
-        </div>
+        <DishPicker
+          menu={menu}
+          picked={items}
+          several={combo}
+          onToggle={toggle}
+          onCount={count}
+          className="flex-1 px-4 pt-4 sm:px-5"
+        />
 
         {/* The price stays in sight while dishes are picked. */}
         <SheetFooter className="block space-y-3 border-t border-border px-5 py-4">

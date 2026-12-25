@@ -55,3 +55,6 @@ export interface ComboFormValues {
   items: ComboItemInput[]
   image?: File | null
 }
+
+/** How many different dishes a combo can have. */
+export const COMBO_DISHES = { min: 2, max: 5 } as const
