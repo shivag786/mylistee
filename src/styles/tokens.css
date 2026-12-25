@@ -55,6 +55,7 @@
   --front-sand: #ecd9b4;
   --front-open: #8ff0a8;
   --front-closed: #ffb4a8;
+  --front-night: #1a0c16;
 
   --premium: #fbbf24;
   --premium-soft: #fff7e0;
@@ -240,6 +241,7 @@
   --color-front-sand: var(--front-sand);
   --color-front-open: var(--front-open);
   --color-front-closed: var(--front-closed);
+  --color-front-night: var(--front-night);
 
   --color-premium: var(--premium);
   --color-premium-soft: var(--premium-soft);

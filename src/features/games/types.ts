@@ -26,6 +26,12 @@ export interface ShopGame {
   won: boolean
 }
 
+/** A game of the shop that has no prize now. */
+export interface LockedGame {
+  game: GameKey
+  name: string
+}
+
 export interface GamePrizeChoice {
   id: string
   name: string

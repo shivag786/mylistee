@@ -18,6 +18,7 @@ import { MenuList } from '@/features/businesses/components/MenuList'
 import { BusinessInfo } from '@/features/businesses/components/BusinessInfo'
 import { ReviewsSection } from '@/features/businesses/components/ReviewsSection'
 import { FavoriteButton } from '@/features/businesses/components/FavoriteButton'
+import { festivalOf } from '@/features/businesses/festivals'
 import { ShopContact } from '@/features/businesses/components/ShopContact'
 import { ShopFront } from '@/features/businesses/components/ShopFront'
 import { ShopHero } from '@/features/businesses/components/ShopHero'
@@ -103,6 +104,7 @@ export function BusinessProfilePage() {
     )
   }
 
+  const festival = data.gameZone ? festivalOf(data.festival) : null
   const galleryImages = business.gallery.filter((image) => image.url)
 
   // The table bound from a scanned table QR (?table=…), if it belongs to this shop.
@@ -171,6 +173,7 @@ export function BusinessProfilePage() {
       {data.gameZone && (
         <ShopFront
           business={business}
+          festival={festival}
           onReviews={showReviews}
           favourite={
             <FavoriteButton
@@ -185,6 +188,8 @@ export function BusinessProfilePage() {
             business={business}
             spin={spinState}
             games={data.games ?? []}
+            locked={data.lockedGames ?? []}
+            festival={festival}
             tableId={tableParam}
           />
         </ShopFront>

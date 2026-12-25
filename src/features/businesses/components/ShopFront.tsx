@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Star, Store } from 'lucide-react'
 import { cn } from '@/utils/cn'
+import type { Festival } from '../festivals'
 import type { PublicBusiness } from '../publicTypes'
 import { shopStatus } from '../shopStatus'
 
@@ -12,11 +13,14 @@ import { shopStatus } from '../shopStatus'
  */
 export function ShopFront({
   business,
+  festival,
   favourite,
   onReviews,
   children,
 }: {
   business: PublicBusiness
+  /** What it wears today; null = the everyday look. */
+  festival: Festival | null
   favourite: ReactNode
   /** Opens the reviews when the rating is tapped. */
   onReviews: () => void
@@ -26,17 +30,37 @@ export function ShopFront({
   const status = shopStatus(business)
 
   return (
-    <header className="front-sky relative mx-[calc(50%-50vw)] -mt-4 mb-5 overflow-hidden sm:-mt-6">
+    <header
+      data-festival={festival?.key ?? 'none'}
+      className="front-sky relative mx-[calc(50%-50vw)] -mt-4 mb-5 overflow-hidden sm:-mt-6"
+    >
       <motion.div
         initial={reduce ? false : { y: -190, rotate: -4 }}
         animate={{ y: 0, rotate: 0 }}
-        transition={{ y: { type: 'spring', stiffness: 260, damping: 17 }, rotate: { type: 'spring', stiffness: 90, damping: 5, delay: 0.2 } }}
+        transition={{
+          y: { type: 'spring', stiffness: 260, damping: 17 },
+          rotate: { type: 'spring', stiffness: 90, damping: 5, delay: 0.2 },
+        }}
         className="relative z-[2] mx-auto w-[calc(100%-24px)] max-w-150 origin-[50%_-40px] pt-2.5"
       >
         <span aria-hidden className="absolute -top-15 left-[18%] h-20 w-1 bg-front-deep" />
         <span aria-hidden className="absolute -top-15 right-[18%] h-20 w-1 bg-front-deep" />
         <div className="front-board relative flex items-center gap-3 rounded-2xl px-4.5 py-4 text-white md:gap-4.5 md:px-6.5 md:py-5">
+          {festival?.cap && (
+            <img
+              src={festival.cap}
+              alt=""
+              className="pointer-events-none absolute -left-[1%] -top-2.5 z-[2] h-6.5 w-[102%] max-w-none"
+            />
+          )}
           <Bulbs />
+          {festival && (
+            <img
+              src={festival.pin}
+              alt=""
+              className="pointer-events-none absolute -top-1 left-6 z-[3] h-7 w-auto max-w-12 -rotate-[14deg] object-contain md:left-8 md:h-9 md:max-w-16"
+            />
+          )}
           <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border-3 border-front-gold bg-white md:size-19">
             {business.logoUrl ? (
               <img src={business.logoUrl} alt="" className="size-full object-cover" />
@@ -45,15 +69,24 @@ export function ShopFront({
             )}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-balance break-words text-[clamp(1.35rem,6.2vw,2.35rem)] font-extrabold leading-[1.12] tracking-tight text-front-cream">{business.name}</h1>
+            <h1 className="text-balance break-words text-[clamp(1.35rem,6.2vw,2.35rem)] font-extrabold leading-[1.12] tracking-tight text-front-cream">
+              {business.name}
+            </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-front-sand">
               {status && (
                 <span>
-                  <b className={status.open ? 'text-front-open' : 'text-front-closed'}>{status.label}</b> {status.detail}
+                  <b className={status.open ? 'text-front-open' : 'text-front-closed'}>
+                    {status.label}
+                  </b>{' '}
+                  {status.detail}
                 </span>
               )}
               {business.totalReviews > 0 && (
-                <button type="button" onClick={onReviews} className="-my-2 inline-flex min-h-9 items-center gap-1 font-bold text-front-gold">
+                <button
+                  type="button"
+                  onClick={onReviews}
+                  className="-my-2 inline-flex min-h-9 items-center gap-1 font-bold text-front-gold"
+                >
                   <Star className="size-3.5 fill-current" aria-hidden />
                   {business.averageRating.toFixed(1)} ({business.totalReviews})
                 </button>
@@ -70,6 +103,13 @@ export function ShopFront({
         transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.2 }}
         className="front-awning relative z-[1] mt-3 h-11 origin-top"
       />
+      {festival && (
+        <div
+          aria-hidden
+          className="pointer-events-none relative z-[2] -mt-12 mb-3 h-9 bg-top bg-repeat-x"
+          style={{ backgroundImage: `url("${festival.string}")` }}
+        />
+      )}
       {children}
       <div aria-hidden className="front-counter h-4 border-t-5 border-front-cream" />
     </header>
@@ -85,7 +125,9 @@ function Bulbs() {
   const [size, setSize] = useState({ w: 0, h: 0 })
   useEffect(() => {
     if (!box.current || typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(([entry]) => setSize({ w: entry.contentRect.width, h: entry.contentRect.height }))
+    const watch = new ResizeObserver(([entry]) =>
+      setSize({ w: entry.contentRect.width, h: entry.contentRect.height }),
+    )
     watch.observe(box.current)
     return () => watch.disconnect()
   }, [])
@@ -102,7 +144,11 @@ function Bulbs() {
   return (
     <div ref={box} aria-hidden className="pointer-events-none absolute inset-0">
       {spots.map(([left, top], i) => (
-        <span key={i} className={cn('front-bulb absolute -m-1 size-2 rounded-full')} style={{ left, top, animationDelay: `${(i % 4) * 0.26 - 1.04}s` }} />
+        <span
+          key={i}
+          className={cn('front-bulb absolute -m-1 size-2 rounded-full')}
+          style={{ left, top, animationDelay: `${(i % 4) * 0.26 - 1.04}s` }}
+        />
       ))}
     </div>
   )

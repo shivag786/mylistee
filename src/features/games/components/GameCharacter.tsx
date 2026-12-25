@@ -1,13 +1,18 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { motion, useAnimate, useReducedMotion } from 'framer-motion'
+import type { Wear } from '@/features/businesses/festivals'
 import { SpinnerWheel } from '@/features/spinner/components/SpinnerWheel'
 import { boxSlices } from '@/features/spinner/wheel'
 import { cn } from '@/utils/cn'
 import { EXTRA, LAYERS, RX, RY, paintLayer, reseed } from '../engine/food'
 import { GAME_FACE } from '../gameLooks'
 import type { AnyGame } from '../types'
+import { GameFace } from './GameFace'
+import { GameLock } from './GameLock'
 
 const HEIGHT = 158
+/** Lower where a hat goes on top, so the bubble keeps its place. */
+const HEIGHT_UNDER = { top: 113, ear: 146, eyes: HEIGHT, side: HEIGHT, hand: HEIGHT }
 /** Room under a layer for what hangs over its edge. */
 const BELOW = 58
 /** Falls like a thing with weight: down, and two small bounces. */
@@ -24,7 +29,12 @@ interface GameCharacterProps {
   game: AnyGame
   /** Not open yet: eyes shut, breathing. */
   asleep?: boolean
-  /** What it says in the bubble. */
+  /** No prize: grey, with a lock; each new number rattles it. */
+  locked?: boolean
+  shake?: number
+  /** What it wears for a festival. */
+  wear?: Wear
+  /** What it says in the bubble; empty = no bubble. */
   say: string
   /** Each new number makes it jump (a sleeping one only stirs). */
   hop?: number
@@ -33,7 +43,16 @@ interface GameCharacterProps {
 }
 
 /** A game as someone alive: the same food the game is played with, with a face. */
-export function GameCharacter({ game, asleep = false, say, hop = 0, delay = 0 }: GameCharacterProps) {
+export function GameCharacter({
+  game,
+  asleep = false,
+  locked = false,
+  shake = 0,
+  wear,
+  say,
+  hop = 0,
+  delay = 0,
+}: GameCharacterProps) {
   const reduce = useReducedMotion()
   const [scope, animate] = useAnimate<HTMLSpanElement>()
 
@@ -60,67 +79,168 @@ export function GameCharacter({ game, asleep = false, say, hop = 0, delay = 0 }:
 
   return (
     <span className="relative block h-40 w-50">
-      <motion.span
-        key={say}
-        initial={reduce ? false : { scale: 0.4, x: '-50%' }}
-        animate={{ scale: 1, x: '-50%' }}
-        transition={{ type: 'spring', stiffness: 420, damping: 16 }}
-        className="front-say absolute -top-9 left-1/2 z-10 whitespace-nowrap rounded-2xl bg-white px-3.5 py-1.5 text-caption font-bold text-front-deep"
+      {say && (
+        <motion.span
+          key={say}
+          initial={reduce ? false : { scale: 0.4, x: '-50%' }}
+          animate={{ scale: 1, x: '-50%' }}
+          transition={{ type: 'spring', stiffness: 420, damping: 16 }}
+          className="front-say absolute -top-9 left-1/2 z-10 whitespace-nowrap rounded-2xl bg-white px-3.5 py-1.5 text-caption font-bold text-front-deep"
+        >
+          {say}
+        </motion.span>
+      )}
+      <span
+        ref={scope}
+        className={cn('absolute inset-0 block origin-bottom', asleep && 'front-breathe')}
       >
-        {say}
-      </motion.span>
-      <span ref={scope} className={cn('absolute inset-0 block origin-bottom', asleep && 'front-breathe')}>
-        {game === 'spin' ? <Wheel /> : <Tower game={game} asleep={asleep} delay={delay} />}
+        {game === 'spin' ? (
+          <Wheel locked={locked} wear={wear} />
+        ) : (
+          <Tower game={game} asleep={asleep} locked={locked} wear={wear} delay={delay} />
+        )}
+        {locked && (
+          <GameLock
+            shake={shake}
+            className="absolute -bottom-2 left-1/2 z-[5] ml-8.5 h-17.5 w-14.5"
+          />
+        )}
       </span>
     </span>
   )
 }
 
-function Wheel() {
+function Wheel({ locked, wear }: { locked: boolean; wear?: Wear }) {
   const slices = useMemo(boxSlices, [])
   return (
     <span className="absolute inset-x-0 -bottom-2 mx-auto block w-41">
-      <SpinnerWheel slices={slices} label="gifts and extra spins" />
+      <span className={cn('block', locked && 'front-grey')}>
+        <SpinnerWheel slices={slices} label="gifts and extra spins" />
+      </span>
       {/* The face covers the hub. */}
       <span className="absolute left-1/2 top-[53.2%] grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-front-gold">
-        <Face className="w-11" />
+        <GameFace className="w-11" />
       </span>
+      {/* The pointer is on its head: no hat for the wheel. */}
+      {wear && wear.at !== 'top' && (
+        <Worn wear={wear} style={{ left: '50%', ...ON_WHEEL[wear.at] }} />
+      )}
     </span>
   )
 }
 
-function Tower({ game, asleep, delay }: { game: Exclude<AnyGame, 'spin'>; asleep: boolean; delay: number }) {
+/** Places on the wheel, from its middle. */
+const ON_WHEEL: Record<Exclude<Wear['at'], 'top'>, CSSProperties> = {
+  eyes: { top: '53.2%', margin: '-25px 0 0 -50px', scale: '.72' },
+  side: { top: '50%', margin: '22px 0 0 30px', scale: '.9' },
+  ear: { top: '50%', margin: '22px 0 0 30px', scale: '.9' },
+  hand: { top: '50%', margin: '-100px 0 0 52px', scale: '.8', rotate: '14deg' },
+}
+
+function Worn({ wear, style, lift }: { wear: Wear; style: CSSProperties; lift?: number }) {
+  return (
+    <img
+      src={wear.url}
+      alt=""
+      data-lift={lift}
+      width={wear.width}
+      height={wear.height}
+      className="pointer-events-none absolute z-[4] max-w-none"
+      style={{ width: wear.width, height: wear.height, ...style }}
+    />
+  )
+}
+
+interface TowerProps {
+  game: Exclude<AnyGame, 'spin'>
+  asleep: boolean
+  locked: boolean
+  wear?: Wear
+  delay: number
+}
+
+function Tower({ game, asleep, locked, wear, delay }: TowerProps) {
   const { stack, eyes, drop } = GAME_FACE[game]
-  const { scale, pieces } = useMemo(() => {
-    const total = stack.reduce((sum, name) => sum + LAYERS[name], 0) + (EXTRA[stack[stack.length - 1]] ?? 0) + RY
-    const scale = Math.min(1.12, HEIGHT / total)
+  const room = wear ? HEIGHT_UNDER[wear.at] : HEIGHT
+  const { scale, pieces, top } = useMemo(() => {
+    const total =
+      stack.reduce((sum, name) => sum + LAYERS[name], 0) +
+      (EXTRA[stack[stack.length - 1]] ?? 0) +
+      RY
+    const scale = Math.min(1.12, room / total)
     let at = 0
     const pieces = stack.map((name) => {
       const bottom = at
       at += LAYERS[name]
       return { name, bottom }
     })
-    return { scale, pieces }
-  }, [stack])
+    return { scale, pieces, top: (total - RY) * scale }
+  }, [stack, room])
+  const face = (pieces[eyes].bottom + LAYERS[stack[eyes]] / 2) * scale - drop
+  const middle = face + 23
+  const worn: Record<Wear['at'], CSSProperties> = {
+    top: {
+      bottom: top - 4,
+      marginLeft: -40,
+      rotate: '-7deg',
+      scale: '.86',
+      transformOrigin: '50% 100%',
+    },
+    ear: { bottom: top - 30, marginLeft: 14, scale: '.8' },
+    eyes: { bottom: middle - 25, marginLeft: -50 },
+    side: { bottom: middle - 58, marginLeft: 30, scale: '.8' },
+    hand: { bottom: middle - 40, marginLeft: 52, rotate: '12deg', zIndex: 0 },
+  }
 
   return (
     <>
-      <span aria-hidden className="absolute -bottom-2 left-1/2 h-6.5 w-50 -translate-x-1/2 rounded-[50%] bg-white shadow-[0_6px_0_#d9c4b4]" />
-      {pieces.map((p, i) => (
-        <Layer key={`${p.name}-${i}`} name={p.name} bottom={p.bottom} scale={scale} lift={i} delay={delay + i * 0.09} />
-      ))}
+      <span
+        aria-hidden
+        className="absolute -bottom-2 left-1/2 h-6.5 w-50 -translate-x-1/2 rounded-[50%] bg-white shadow-[0_6px_0_#d9c4b4]"
+      />
+      <span className={cn('absolute inset-0', locked && 'front-grey')}>
+        {pieces.map((p, i) => (
+          <Layer
+            key={`${p.name}-${i}`}
+            name={p.name}
+            bottom={p.bottom}
+            scale={scale}
+            lift={i}
+            delay={delay + i * 0.09}
+          />
+        ))}
+      </span>
       <span
         data-lift={eyes}
         className="absolute left-1/2 z-[2] -ml-[35px] block w-[70px]"
-        style={{ bottom: (pieces[eyes].bottom + LAYERS[stack[eyes]] / 2) * scale - drop }}
+        style={{ bottom: face }}
       >
-        <Face asleep={asleep} className="w-[70px]" />
+        <GameFace asleep={asleep} className="w-[70px]" />
       </span>
+      {wear && (
+        <Worn
+          wear={wear}
+          lift={wear.at === 'top' || wear.at === 'ear' ? stack.length : eyes}
+          style={{ left: '50%', ...worn[wear.at] }}
+        />
+      )}
     </>
   )
 }
 
-function Layer({ name, bottom, scale, lift, delay }: { name: string; bottom: number; scale: number; lift: number; delay: number }) {
+function Layer({
+  name,
+  bottom,
+  scale,
+  lift,
+  delay,
+}: {
+  name: string
+  bottom: number
+  scale: number
+  lift: number
+  delay: number
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const reduce = useReducedMotion()
   const top = LAYERS[name] + RY + (EXTRA[name] ?? 0) + 8
@@ -149,47 +269,12 @@ function Layer({ name, bottom, scale, lift, delay }: { name: string; bottom: num
       animate={{ y: 0, rotate: 0 }}
       transition={{ duration: 0.5, delay, ease: bounce }}
       className="absolute left-1/2 block max-w-none"
-      style={{ width: width * scale, height: height * scale, marginLeft: (-width * scale) / 2, bottom: (bottom - BELOW) * scale + 8 }}
+      style={{
+        width: width * scale,
+        height: height * scale,
+        marginLeft: (-width * scale) / 2,
+        bottom: (bottom - BELOW) * scale + 8,
+      }}
     />
-  )
-}
-
-/** Two eyes and a smile. Awake, the eyes blink and follow the finger. */
-function Face({ asleep = false, className }: { asleep?: boolean; className?: string }) {
-  const svg = useRef<SVGSVGElement>(null)
-  const pupils = useRef<SVGGElement>(null)
-
-  useEffect(() => {
-    if (asleep) return
-    const look = (e: PointerEvent) => {
-      const box = svg.current?.getBoundingClientRect()
-      if (!box || !pupils.current || box.bottom < 0) return
-      const dx = e.clientX - box.x - box.width / 2
-      const dy = e.clientY - box.y - box.height / 2
-      const far = Math.hypot(dx, dy) || 1
-      pupils.current.style.transform = `translate(${(dx / far) * 4}px, ${(dy / far) * 4}px)`
-    }
-    window.addEventListener('pointermove', look, { passive: true })
-    return () => window.removeEventListener('pointermove', look)
-  }, [asleep])
-
-  return (
-    <svg ref={svg} viewBox="-35 -23 70 46" aria-hidden className={cn('block overflow-visible', className)}>
-      {asleep ? (
-        <path d="M-26 0q9 7 18 0M8 0q9 7 18 0" fill="none" stroke="#2a0a12" strokeWidth="3.5" strokeLinecap="round" />
-      ) : (
-        <g className="front-blink">
-          <circle cx="-17" r="10.5" fill="#fff" />
-          <circle cx="17" r="10.5" fill="#fff" />
-          <g ref={pupils} className="transition-transform duration-200">
-            <circle cx="-17" r="5.3" fill="#2a0a12" />
-            <circle cx="17" r="5.3" fill="#2a0a12" />
-            <circle cx="-15" cy="-2" r="1.7" fill="#fff" />
-            <circle cx="19" cy="-2" r="1.7" fill="#fff" />
-          </g>
-        </g>
-      )}
-      <path d={asleep ? 'M-4 13h8' : 'M-7 11q7 8 14 0'} fill="none" stroke="#2a0a12" strokeWidth="3.2" strokeLinecap="round" />
-    </svg>
   )
 }

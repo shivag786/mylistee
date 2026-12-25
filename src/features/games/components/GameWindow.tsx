@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
+import { FestivalScene } from '@/features/businesses/components/FestivalWindow'
+import type { Festival } from '@/features/businesses/festivals'
 import type { PublicBusiness, SpinState } from '@/features/businesses/publicTypes'
 import { useSpinPlay } from '@/features/spinner/useSpinPlay'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/utils/cn'
 import { GAME_WORDS } from '../gameLooks'
-import type { AnyGame, ShopGame } from '../types'
+import type { AnyGame, LockedGame, ShopGame } from '../types'
 import { useGamePlay } from '../useGamePlay'
 import { GameCharacter } from './GameCharacter'
+import { GameShutter } from './GameShutter'
 
 /** How often someone in the window asks to be played. */
 const HOP_MS = 4200
@@ -21,15 +24,28 @@ interface Stand {
   action: string
   say: string
   asleep: boolean
+  /** No prize on it: it can only be looked at. */
+  locked?: boolean
   play: () => void
+}
+
+interface GameWindowProps {
+  business: PublicBusiness
+  spin: SpinState
+  games: ShopGame[]
+  /** The shop's games without a prize now. */
+  locked: LockedGame[]
+  festival: Festival | null
+  tableId: string | null
 }
 
 /**
  * The shop window: the wheel and the games running here, as characters. One at
  * a time on a phone, side by side from a tablet up. A game not open yet sleeps
- * until the one before it is won.
+ * until the one before it is won; one without a prize is locked, and with no
+ * prize at all the shutter is down.
  */
-export function GameWindow({ business, spin, games, tableId }: { business: PublicBusiness; spin: SpinState; games: ShopGame[]; tableId: string | null }) {
+export function GameWindow({ business, spin, games, locked, festival, tableId }: GameWindowProps) {
   const reduce = useReducedMotion()
   const wide = !useIsMobile()
   // The wheel stands right here, so it does not open over the window by itself.
@@ -46,9 +62,19 @@ export function GameWindow({ business, spin, games, tableId }: { business: Publi
     return {
       key: g.game,
       name: g.name,
-      line: asleep ? `${before} jeeto, yeh jaagega` : g.prizes > 1 ? `Jeeto to ${g.prizes} mein se 1 inaam` : 'Jeeto to inaam aapka',
+      line: asleep
+        ? `${before} jeeto, yeh jaagega`
+        : g.prizes > 1
+          ? `Jeeto to ${g.prizes} mein se 1 inaam`
+          : 'Jeeto to inaam aapka',
       action: asleep ? 'Jagao' : won ? 'Phir se' : 'Khelo',
-      say: asleep ? (told === g.game ? `Pehle ${before} jeeto…` : 'Zzz…') : won ? 'Phir se jeetoge?' : GAME_WORDS[g.game].say,
+      say: asleep
+        ? told === g.game
+          ? `Pehle ${before} jeeto…`
+          : 'Zzz…'
+        : won
+          ? 'Phir se jeetoge?'
+          : (festival?.say[(i + 1) % 2] ?? GAME_WORDS[g.game].say),
       asleep,
       play: () => {
         if (!asleep) return play(g)
@@ -62,8 +88,37 @@ export function GameWindow({ business, spin, games, tableId }: { business: Publi
       ? ['Kal naya free spin', 'Wheel dekho', 'Kal phir aana!']
       : wheel.keptTill
         ? [`Box ${wheel.keptTill} tak rakha hai`, 'Box kholo', 'Aapka box band hai!']
-        : ['Roz 1 free spin', 'Ghumao', 'Ghuma ke dekho!']
-    stands.unshift({ key: 'spin', name: 'Spin & Win', line, action, say, asleep: false, play: wheel.play })
+        : ['Roz 1 free spin', 'Ghumao', festival?.say[0] ?? 'Ghuma ke dekho!']
+    stands.unshift({
+      key: 'spin',
+      name: 'Spin & Win',
+      line,
+      action,
+      say,
+      asleep: false,
+      play: wheel.play,
+    })
+  }
+
+  const shut = stands.length === 0
+  if (!shut) {
+    const waiting: { game: AnyGame; name: string }[] = spin.available
+      ? locked
+      : [{ game: 'spin', name: 'Spin & Win' }, ...locked]
+    for (const g of waiting)
+      stands.push({
+        key: g.game,
+        name: g.name,
+        line: 'Jald khulega',
+        action: '',
+        say: told === g.game ? 'Abhi lock hai' : '',
+        asleep: false,
+        locked: true,
+        play: () => {
+          setTold(g.game)
+          jump(g.game)
+        },
+      })
   }
 
   useEffect(() => {
@@ -73,7 +128,7 @@ export function GameWindow({ business, spin, games, tableId }: { business: Publi
   }, [told])
 
   // The first tower stands in the middle; the wheel peeks in from the side.
-  const first = stands.length > 1 && stands[0].key === 'spin' ? 1 : 0
+  const first = stands.length > 1 && stands[0].key === 'spin' && !stands[1].locked ? 1 : 0
   const [at, setAt] = useState(first)
   const row = useRef<HTMLUListElement>(null)
   const count = stands.length
@@ -87,7 +142,9 @@ export function GameWindow({ business, spin, games, tableId }: { business: Publi
     let near = Infinity
     ;[...el.children].forEach((child, i) => {
       const item = child as HTMLElement
-      const off = wide ? 0 : (item.offsetLeft + item.clientWidth / 2 - middle) / (item.clientWidth || 1)
+      const off = wide
+        ? 0
+        : (item.offsetLeft + item.clientWidth / 2 - middle) / (item.clientWidth || 1)
       const far = Math.min(1, Math.abs(off))
       if (!wide && Math.abs(off) < near) {
         near = Math.abs(off)
@@ -103,7 +160,8 @@ export function GameWindow({ business, spin, games, tableId }: { business: Publi
   const show = useCallback((i: number, behavior: ScrollBehavior) => {
     const el = row.current
     const item = el?.children[i] as HTMLElement | undefined
-    if (el && item) el.scrollTo?.({ left: item.offsetLeft - (el.clientWidth - item.clientWidth) / 2, behavior })
+    if (el && item)
+      el.scrollTo?.({ left: item.offsetLeft - (el.clientWidth - item.clientWidth) / 2, behavior })
   }, [])
 
   useEffect(() => {
@@ -115,8 +173,12 @@ export function GameWindow({ business, spin, games, tableId }: { business: Publi
 
   // Someone asks to be played, while the window is on screen and no game is open.
   const busy = playing || wheel.playing
-  const awake = stands.filter((s) => !s.asleep).map((s) => s.key)
-  const turn = wide ? awake.join() : stands[at]?.asleep ? '' : (stands[at]?.key ?? '')
+  const awake = stands.filter((s) => !s.asleep && !s.locked).map((s) => s.key)
+  const turn = wide
+    ? awake.join()
+    : stands[at]?.asleep || stands[at]?.locked
+      ? ''
+      : (stands[at]?.key ?? '')
   useEffect(() => {
     if (reduce || busy || !turn) return
     const keys = turn.split(',') as AnyGame[]
@@ -130,57 +192,108 @@ export function GameWindow({ business, spin, games, tableId }: { business: Publi
 
   return (
     <>
-      {count > 0 && (
-        <section aria-label="Khelo aur jeeto" className="front-window relative -mt-5 pb-0.5 pt-7 text-white md:pb-6">
-          <span aria-hidden className="front-lamp left-[12%]" />
-          <span aria-hidden className="front-lamp left-[88%]" />
-          <h2 className="relative px-4 text-center text-[1.3rem] font-extrabold md:text-title lg:text-heading">Khelo, jeeto, phir khao</h2>
-          <ul
-            ref={row}
-            onScroll={focus}
-            className="relative mx-auto flex max-w-6xl snap-x snap-mandatory overflow-x-auto px-[17%] [scrollbar-width:none] md:justify-center md:overflow-visible md:px-4"
-          >
-            {stands.map((s, i) => (
-              <li key={s.key} className="flex shrink-0 basis-full snap-center flex-col items-center pt-11 md:max-w-72 md:shrink md:basis-0 md:grow md:pt-14">
-                <button
-                  type="button"
-                  onClick={s.play}
-                  // The button on its card does the same and is the one read out.
-                  tabIndex={-1}
-                  aria-hidden
-                  className="origin-bottom [transform:rotate(var(--lean,0deg))_scale(var(--size,1))] md:[zoom:.94] lg:[zoom:1.2]"
+      {(count > 0 || locked.length > 0) && (
+        <section
+          aria-label="Khelo aur jeeto"
+          className="front-window relative -mt-5 pb-0.5 pt-7 text-white md:pb-6"
+        >
+          {festival && <FestivalScene festival={festival} />}
+          {['left-[12%]', 'left-[88%]'].map((side) =>
+            festival ? (
+              festival.hang && (
+                <span key={side} aria-hidden className={cn('front-hang', side)}>
+                  <img
+                    src={festival.hang}
+                    alt=""
+                    width={72}
+                    height={80}
+                    className="absolute -left-8.5 top-8.5 max-w-none"
+                  />
+                </span>
+              )
+            ) : (
+              <span key={side} aria-hidden className={cn('front-hang front-lamp', side)} />
+            ),
+          )}
+          <h2 className="relative px-4 text-center text-[1.3rem] font-extrabold md:text-title lg:text-heading">
+            {festival?.hook ?? 'Khelo, jeeto, phir khao'}
+          </h2>
+          {shut ? (
+            <GameShutter />
+          ) : (
+            <ul
+              ref={row}
+              onScroll={focus}
+              className="relative mx-auto flex max-w-6xl snap-x snap-mandatory overflow-x-auto px-[17%] [scrollbar-width:none] md:justify-center md:overflow-visible md:px-4"
+            >
+              {stands.map((s, i) => (
+                <li
+                  key={s.key}
+                  className="flex shrink-0 basis-full snap-center flex-col items-center pt-11 md:max-w-72 md:shrink md:basis-0 md:grow md:pt-14"
                 >
-                  <GameCharacter game={s.key} asleep={s.asleep} say={s.say} hop={hops?.key === s.key ? hops.n : 0} delay={0.3 + i * 0.1} />
-                </button>
-                <motion.div
-                  initial={reduce ? false : { y: 50 }}
-                  animate={{ y: 0 }}
-                  transition={{ delay: 0.4 + i * 0.07, type: 'spring', stiffness: 300, damping: 20 }}
-                  className="relative z-[3] mt-4 flex w-[98%] items-center gap-2.5 rounded-2xl bg-front-cream py-2 pl-3.5 pr-2 text-front-deep opacity-[var(--fade,1)] shadow-[0_5px_0_rgba(58,15,26,.35)] md:w-[calc(100%-14px)] md:grow md:flex-col md:items-stretch md:p-3 md:text-center"
-                >
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-body-lg font-extrabold leading-tight">{s.name}</h3>
-                    <p className="text-small leading-tight">{s.line}</p>
-                  </div>
                   <button
                     type="button"
                     onClick={s.play}
-                    aria-label={`${s.name}: ${s.action}`}
-                    className={cn(
-                      'min-h-12 shrink-0 rounded-xl px-4 text-body font-extrabold outline-none transition-[transform,box-shadow] focus-visible:ring-2 focus-visible:ring-front-deep',
-                      s.asleep
-                        ? 'bg-front-sand text-front-deep'
-                        : 'bg-front-red text-white shadow-[0_4px_0_var(--front-red-edge)] active:translate-y-[3px] active:shadow-[0_1px_0_var(--front-red-edge)]',
-                    )}
+                    // The button on its card does the same and is the one read out.
+                    tabIndex={-1}
+                    aria-hidden
+                    className="origin-bottom [transform:rotate(var(--lean,0deg))_scale(var(--size,1))] md:[zoom:.94] lg:[zoom:1.2]"
                   >
-                    {s.action}
+                    <GameCharacter
+                      game={s.key}
+                      asleep={s.asleep}
+                      locked={s.locked}
+                      wear={s.asleep || s.locked ? undefined : festival?.wear}
+                      say={s.say}
+                      hop={!s.locked && hops?.key === s.key ? hops.n : 0}
+                      shake={s.locked && hops?.key === s.key ? hops.n : 0}
+                      delay={0.3 + i * 0.1}
+                    />
                   </button>
-                </motion.div>
-              </li>
-            ))}
-          </ul>
+                  <motion.div
+                    initial={reduce ? false : { y: 50 }}
+                    animate={{ y: 0 }}
+                    transition={{
+                      delay: 0.4 + i * 0.07,
+                      type: 'spring',
+                      stiffness: 300,
+                      damping: 20,
+                    }}
+                    className="relative z-[3] mt-4 flex w-[98%] items-center gap-2.5 rounded-2xl bg-front-cream py-2 pl-3.5 pr-2 text-front-deep opacity-[var(--fade,1)] shadow-[0_5px_0_rgba(58,15,26,.35)] md:w-[calc(100%-14px)] md:grow md:flex-col md:items-stretch md:p-3 md:text-center"
+                  >
+                    <div
+                      className={cn('min-w-0 flex-1', s.locked && 'self-center py-1.5 text-center')}
+                    >
+                      <h3 className="text-body-lg font-extrabold leading-tight">{s.name}</h3>
+                      <p className="text-small leading-tight">{s.line}</p>
+                    </div>
+                    {!s.locked && (
+                      <button
+                        type="button"
+                        onClick={s.play}
+                        aria-label={`${s.name}: ${s.action}`}
+                        className={cn(
+                          'min-h-12 shrink-0 rounded-xl px-4 text-body font-extrabold outline-none transition-[transform,box-shadow] focus-visible:ring-2 focus-visible:ring-front-deep',
+                          s.asleep
+                            ? 'bg-front-sand text-front-deep'
+                            : 'bg-front-red text-white shadow-[0_4px_0_var(--front-red-edge)] active:translate-y-[3px] active:shadow-[0_1px_0_var(--front-red-edge)]',
+                        )}
+                      >
+                        {s.action}
+                      </button>
+                    )}
+                  </motion.div>
+                </li>
+              ))}
+            </ul>
+          )}
           {count > 1 ? (
-            <div className="mt-1 flex justify-center md:hidden">
+            <div
+              className={cn(
+                'relative mx-auto flex w-max justify-center md:hidden',
+                festival ? 'my-2 rounded-full bg-black/40 px-1.5' : 'mt-1',
+              )}
+            >
               {stands.map((s, i) => (
                 <button
                   key={s.key}
@@ -190,12 +303,17 @@ export function GameWindow({ business, spin, games, tableId }: { business: Publi
                   onClick={() => show(i, reduce ? 'instant' : 'smooth')}
                   className="grid h-7 w-8 place-items-center"
                 >
-                  <span className={cn('h-2 rounded-full transition-[width]', i === at ? 'w-6 bg-white' : 'w-2 bg-white/55')} />
+                  <span
+                    className={cn(
+                      'h-2 rounded-full transition-[width]',
+                      i === at ? 'w-6 bg-white' : 'w-2 bg-white/55',
+                    )}
+                  />
                 </button>
               ))}
             </div>
           ) : (
-            <div className="h-5 md:hidden" />
+            !shut && <div className="h-5 md:hidden" />
           )}
         </section>
       )}

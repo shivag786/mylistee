@@ -39,7 +39,7 @@ export function MenuJump({ entries, cakeSlug }: { entries: MenuJumpEntry[]; cake
       )}
     >
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
-        <DropdownMenuTrigger className="pointer-events-auto inline-flex h-12 items-center gap-2 rounded-full bg-stone-900 px-5 text-caption font-extrabold text-white shadow-floating outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <DropdownMenuTrigger className="pointer-events-auto inline-flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-caption font-extrabold text-primary-foreground shadow-floating outline-none focus-visible:ring-2 focus-visible:ring-primary">
           {open ? <X className="size-4.5" aria-hidden /> : <Utensils className="size-4.5" aria-hidden />}
           {open ? 'Band karo' : 'Menu'}
         </DropdownMenuTrigger>
