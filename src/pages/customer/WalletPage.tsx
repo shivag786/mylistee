@@ -39,13 +39,14 @@ export function WalletPage() {
 
       <LoyaltyCards />
 
-      <Tabs defaultValue="cards">
+      {/* What was won comes first: it is what the customer opens this page for. */}
+      <Tabs defaultValue="rewards">
         <TabsList className="w-full">
-          <TabsTrigger value="cards" className="flex-1 gap-1.5">
-            <Gift className="size-4" aria-hidden /> Scratch cards
-          </TabsTrigger>
           <TabsTrigger value="rewards" className="flex-1 gap-1.5">
             <Ticket className="size-4" aria-hidden /> Prizes
+          </TabsTrigger>
+          <TabsTrigger value="cards" className="flex-1 gap-1.5">
+            <Gift className="size-4" aria-hidden /> Scratch cards
           </TabsTrigger>
           <TabsTrigger value="coins" className="flex-1 gap-1.5">
             <Coins className="size-4" aria-hidden /> Coin activity
