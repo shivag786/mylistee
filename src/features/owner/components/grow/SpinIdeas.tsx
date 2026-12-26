@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes'
 import { HOW_OFTEN } from '@/features/owner/spinBuilder'
 import type { NewPrize, SpinPrize } from '@/features/owner/spinIdeas'
-import { rupees } from './growTime'
+import { formatRupees } from '@/features/wallet/coinMoney'
 
 /** The dish or combo photo; its icon when there is none. */
 function Photo({ url, kind }: { url: string | null; kind: 'combo' | 'product' | 'gift' }) {
@@ -26,9 +26,9 @@ function Photo({ url, kind }: { url: string | null; kind: 'combo' | 'product' | 
 export function GiveLine({ prize }: { prize: NewPrize }) {
   return (
     <p className="text-small text-text-secondary">
-      Customer pays <b className="text-success">{rupees(prize.pays)}</b> · you give{' '}
+      Customer pays <b className="text-success">{formatRupees(prize.pays)}</b> · you give{' '}
       {prize.gift ? 'a dish worth ' : ''}
-      <b className="text-foreground">{rupees(prize.give)}</b>
+      <b className="text-foreground">{formatRupees(prize.give)}</b>
     </p>
   )
 }

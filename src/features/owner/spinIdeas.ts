@@ -1,5 +1,5 @@
 /**
- * Spin prizes made from the shop's own menu: ₹ off a dish or a combo, or
+ * Spin prizes made from the shop's own menu: ₹ or % off a dish or a combo, or
  * something small free with it. Every idea says what the shop gives away.
  */
 import { COMBO_DISHES, type Combo } from './comboTypes'
@@ -20,12 +20,13 @@ export interface SpinTarget {
   contains: string[]
 }
 
-export type SpinWin = 'off' | 'free'
+export type SpinWin = 'off' | 'percent' | 'free'
 
 /** What the owner has picked in "Make your own". */
 export interface SpinDraft {
   target: string
   win: SpinWin
+  /** ₹ or %, as typed. */
   amount: string
   gift: string
   often: HowOften
@@ -57,6 +58,7 @@ export const LOW_PROFIT_SHARE = 25
 const OFF_SHARE = { combo: 0.08, product: 0.12 } as const
 const ROUND_TO = 5
 const MIN_OFF = 10
+const MAX_FAIR_PERCENT = 20
 /** Prizes up to this many ₹ can come often; up to the second, sometimes. */
 const OFTEN_UPTO = 20
 const SOMETIMES_UPTO = 60
@@ -124,6 +126,16 @@ export function fairOff(target: SpinTarget): number {
   )
 }
 
+/** A fair % off to start from, in round fives. */
+export const fairPercent = (target: SpinTarget) =>
+  Math.min(
+    MAX_FAIR_PERCENT,
+    Math.max(ROUND_TO, Math.round(((fairOff(target) / target.price) * 100) / ROUND_TO) * ROUND_TO),
+  )
+
+/** What `percent` of a price comes to, in rupees and paise. */
+export const percentOf = (price: number, percent: number) => Math.round(price * percent) / 100
+
 /** The prize for a draft, or null while something is missing or makes no sense. */
 export function spinPrize(
   draft: SpinDraft,
@@ -134,17 +146,21 @@ export function spinPrize(
   if (!target) return null
   const often = { draft, target, weight: HOW_OFTEN[draft.often].weight }
 
-  if (draft.win === 'off') {
-    const give = Number(draft.amount)
-    if (!Number.isInteger(give) || give <= 0 || give >= target.price) return null
+  if (draft.win !== 'free') {
+    const percent = draft.win === 'percent'
+    const amount = Number(draft.amount)
+    if (!Number.isInteger(amount) || amount <= 0 || amount >= (percent ? 100 : target.price))
+      return null
+    const give = percent ? percentOf(target.price, amount) : amount
+    const off = percent ? `${amount}%` : rupees(amount)
     return {
       ...often,
       gift: null,
-      title: `${rupees(give)} off ${target.name}`,
-      type: 'flat',
-      rewardValue: `${rupees(give)} OFF ${target.name}`,
+      title: `${off} off ${target.name}`,
+      type: percent ? 'percentage' : 'flat',
+      rewardValue: `${off} OFF ${target.name}`,
       give,
-      pays: target.price - give,
+      pays: Math.round((target.price - give) * 100) / 100,
       share: Math.round((give / target.price) * 100),
     }
   }
@@ -215,13 +231,13 @@ export function prizeParts(
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
   const single = (draft: SpinDraft): PrizeParts => ({ draft, dishes: [], price: '', often })
 
-  const off = /^₹([\d,]+) off (.+)$/i.exec(prize.title)
-  const offOn = off && targets.find((t) => same(t.name, off[2]))
+  const off = /^(?:₹([\d,]+)|(\d{1,2})%) off (.+)$/i.exec(prize.title)
+  const offOn = off && targets.find((t) => same(t.name, off[3]))
   if (off && offOn)
     return single({
       target: offOn.key,
-      win: 'off',
-      amount: off[1].replaceAll(',', ''),
+      win: off[2] ? 'percent' : 'off',
+      amount: off[2] ?? off[1].replaceAll(',', ''),
       gift: '',
       often,
     })
@@ -260,9 +276,9 @@ export function spinIdeas(
   onWheel: string[],
 ): SpinPrize[] {
   const have = onWheel.map((t) => t.toLowerCase())
-  // Any ₹ off (or anything free) with it counts: one of each is enough.
+  // Any ₹ or % off (or anything free) with it counts: one of each is enough.
   const running = (target: SpinTarget, win: SpinWin) =>
-    have.some((t) => t.endsWith(` ${win === 'off' ? 'off' : 'with'} ${target.name.toLowerCase()}`))
+    have.some((t) => t.endsWith(` ${win === 'free' ? 'with' : 'off'} ${target.name.toLowerCase()}`))
   const usedGifts = new Set<string>()
 
   const make = (target: SpinTarget, win: SpinWin): SpinPrize | null => {

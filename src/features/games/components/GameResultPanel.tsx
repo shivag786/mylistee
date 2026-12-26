@@ -134,7 +134,7 @@ export function GameResultPanel({
             )}
           >
             <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 text-body font-bold leading-tight">{p.name}</span>
+              <span className="block break-words text-body font-bold leading-tight">{p.name}</span>
               {p.held && (
                 <span className="flex items-center gap-1 text-small font-semibold">
                   <Check className="size-4" aria-hidden /> In {REWARDS_NAME}

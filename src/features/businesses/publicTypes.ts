@@ -1,4 +1,4 @@
-import type { LockedGame, ShopGame } from '@/features/games/types'
+import type { ShopGame } from '@/features/games/types'
 import type { ShopPerks } from '@/features/rewards/types'
 /** Customer-facing (public) business profile + spin types — mirror the Laravel
  * PublicBusinessResource / RewardResource. */
@@ -189,8 +189,6 @@ export interface PublicBusinessResponse {
   games?: ShopGame[]
   /** The shop has the games, running or not: its page opens with the shop front. */
   gameZone?: boolean
-  /** The shop's games without a prize now, shown locked. Absent on an older API. */
-  lockedGames?: LockedGame[]
   /** The festival the shop front wears today (features/businesses/festivals.ts). */
   festival?: string | null
   /** Bill discount, come-back, loyalty progress and coupons. Absent on an older API. */

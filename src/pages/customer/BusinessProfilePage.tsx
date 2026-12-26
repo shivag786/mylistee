@@ -188,7 +188,6 @@ export function BusinessProfilePage() {
             business={business}
             spin={spinState}
             games={data.games ?? []}
-            locked={data.lockedGames ?? []}
             festival={festival}
             tableId={tableParam}
           />

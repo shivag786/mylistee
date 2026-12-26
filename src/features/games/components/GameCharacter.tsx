@@ -8,7 +8,6 @@ import { EXTRA, LAYERS, RX, RY, paintLayer, reseed } from '../engine/food'
 import { GAME_FACE } from '../gameLooks'
 import type { AnyGame } from '../types'
 import { GameFace } from './GameFace'
-import { GameLock } from './GameLock'
 
 const HEIGHT = 158
 /** Lower where a hat goes on top, so the bubble keeps its place. */
@@ -29,9 +28,6 @@ interface GameCharacterProps {
   game: AnyGame
   /** Not open yet: eyes shut, breathing. */
   asleep?: boolean
-  /** No prize: grey, with a lock; each new number rattles it. */
-  locked?: boolean
-  shake?: number
   /** What it wears for a festival. */
   wear?: Wear
   /** What it says in the bubble; empty = no bubble. */
@@ -46,8 +42,6 @@ interface GameCharacterProps {
 export function GameCharacter({
   game,
   asleep = false,
-  locked = false,
-  shake = 0,
   wear,
   say,
   hop = 0,
@@ -95,28 +89,20 @@ export function GameCharacter({
         className={cn('absolute inset-0 block origin-bottom', asleep && 'front-breathe')}
       >
         {game === 'spin' ? (
-          <Wheel locked={locked} wear={wear} />
+          <Wheel wear={wear} />
         ) : (
-          <Tower game={game} asleep={asleep} locked={locked} wear={wear} delay={delay} />
-        )}
-        {locked && (
-          <GameLock
-            shake={shake}
-            className="absolute -bottom-2 left-1/2 z-[5] ml-8.5 h-17.5 w-14.5"
-          />
+          <Tower game={game} asleep={asleep} wear={wear} delay={delay} />
         )}
       </span>
     </span>
   )
 }
 
-function Wheel({ locked, wear }: { locked: boolean; wear?: Wear }) {
+function Wheel({ wear }: { wear?: Wear }) {
   const slices = useMemo(boxSlices, [])
   return (
     <span className="absolute inset-x-0 -bottom-2 mx-auto block w-41">
-      <span className={cn('block', locked && 'front-grey')}>
-        <SpinnerWheel slices={slices} label="gifts and extra spins" />
-      </span>
+      <SpinnerWheel slices={slices} label="gifts and extra spins" />
       {/* The face covers the hub. */}
       <span className="absolute left-1/2 top-[53.2%] grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-front-gold">
         <GameFace className="w-11" />
@@ -154,12 +140,11 @@ function Worn({ wear, style, lift }: { wear: Wear; style: CSSProperties; lift?: 
 interface TowerProps {
   game: Exclude<AnyGame, 'spin'>
   asleep: boolean
-  locked: boolean
   wear?: Wear
   delay: number
 }
 
-function Tower({ game, asleep, locked, wear, delay }: TowerProps) {
+function Tower({ game, asleep, wear, delay }: TowerProps) {
   const { stack, eyes, drop } = GAME_FACE[game]
   const room = wear ? HEIGHT_UNDER[wear.at] : HEIGHT
   const { scale, pieces, top } = useMemo(() => {
@@ -198,7 +183,7 @@ function Tower({ game, asleep, locked, wear, delay }: TowerProps) {
         aria-hidden
         className="absolute -bottom-2 left-1/2 h-6.5 w-50 -translate-x-1/2 rounded-[50%] bg-white shadow-[0_6px_0_#d9c4b4]"
       />
-      <span className={cn('absolute inset-0', locked && 'front-grey')}>
+      <span className="absolute inset-0">
         {pieces.map((p, i) => (
           <Layer
             key={`${p.name}-${i}`}

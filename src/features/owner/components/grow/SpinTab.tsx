@@ -31,7 +31,7 @@ import { SpinPrizeSheet, type SpinPrizeOn } from './SpinPrizeSheet'
 import { rupees, spinDate, tillLabel, type SpinDay } from './growTime'
 
 const MAKE: { on: SpinPrizeOn; label: string; hint: string; icon: typeof Package }[] = [
-  { on: 'product', label: 'Single item', hint: '₹ off on one item', icon: Utensils },
+  { on: 'product', label: 'Single item', hint: '₹ or % off on one item', icon: Utensils },
   { on: 'combo', label: 'Create combo', hint: 'Items together, your price', icon: Package },
 ]
 
@@ -217,7 +217,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
         <Card padding="sm" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="min-w-0">
             <p className="text-body font-bold text-foreground">Run your last prizes again?</p>
-            <p className="line-clamp-2 text-caption text-text-secondary">{spin.again.join(' · ')}</p>
+            <p className="break-words text-caption text-text-secondary">{spin.again.join(' · ')}</p>
           </div>
           <Button
             className="shrink-0"
@@ -383,7 +383,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
                 disabled={add.isPending}
                 onClick={() => add.mutate(i)}
               >
-                <span className="line-clamp-2">{i.title}</span>
+                {i.title}
               </Button>
             ))}
           </div>

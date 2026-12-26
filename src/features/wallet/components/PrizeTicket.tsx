@@ -3,6 +3,9 @@ import { cn } from '@/utils/cn'
 import { prizeWords, savedOn, type PrizePrices } from '../prizeSaving'
 import { PrizeValue } from './PrizeValue'
 
+/** Words longer than this are set smaller, so the whole offer can be read. */
+const LONG = 24
+
 export interface Ticket extends PrizePrices {
   title: string
   rewardValue?: string | null
@@ -19,14 +22,21 @@ export function PrizeTicket({ prize, className }: { prize: Ticket; className?: s
     <div className={cn('rounded-2xl bg-surface px-4 py-3 text-center text-foreground', className)}>
       {priced ? (
         <>
-          <p className="line-clamp-2 break-words text-caption font-bold leading-tight">{prize.title}</p>
+          <p className="break-words text-caption font-bold leading-tight">{prize.title}</p>
           <PrizeValue prize={prize} className="mt-1 justify-center" />
         </>
       ) : (
         <>
-          <p className="line-clamp-2 break-words text-heading font-extrabold leading-tight text-primary">{big}</p>
+          <p
+            className={cn(
+              'break-words font-extrabold leading-tight text-primary',
+              big.length > LONG ? 'text-title' : 'text-heading',
+            )}
+          >
+            {big}
+          </p>
           {big !== prize.title && (
-            <p className="line-clamp-2 text-caption font-bold">{prize.title}</p>
+            <p className="break-words text-caption font-bold">{prize.title}</p>
           )}
         </>
       )}

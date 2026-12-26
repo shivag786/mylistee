@@ -78,7 +78,7 @@ export function OffersPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-title font-bold text-foreground">Offers</h1>
           <p className="text-caption text-text-secondary">Rewards customers can win on your spinner.</p>
@@ -123,7 +123,7 @@ export function OffersPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="truncate text-body font-semibold text-foreground">{offer.title}</p>
+                      <p className="min-w-0 break-words text-body font-semibold leading-tight text-foreground">{offer.title}</p>
                       <OfferStatusBadge status={offer.status} />
                     </div>
                     <p className="text-caption text-text-secondary">

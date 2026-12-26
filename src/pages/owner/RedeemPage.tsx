@@ -35,7 +35,7 @@ export function RedeemPage() {
     if (!verified) return
     try {
       await redeem.mutateAsync(verified.code)
-      toast.success(`Redeemed: ${verified.rewardValue || verified.title}`)
+      toast.success(`Redeemed: ${verified.title}`)
       setVerified(null)
       setCode('')
     } catch (err) {
@@ -91,9 +91,9 @@ export function RedeemPage() {
               <span className="grid size-11 place-items-center rounded-xl bg-premium-soft text-premium-foreground">
                 <Gift className="size-5" aria-hidden />
               </span>
-              <div>
-                <p className="text-body font-semibold text-foreground">
-                  {verified.rewardValue || verified.title}
+              <div className="min-w-0">
+                <p className="break-words text-body font-semibold text-foreground">
+                  {verified.title}
                 </p>
                 <p className="inline-flex items-center gap-1 text-caption text-text-secondary">
                   <User className="size-3.5" aria-hidden /> {verified.customerName ?? 'Customer'}
@@ -128,10 +128,10 @@ export function RedeemPage() {
         ) : (
           <div className="space-y-2">
             {history.map((r) => (
-              <Card key={r.id} className="flex items-center justify-between" padding="md">
+              <Card key={r.id} className="flex items-center justify-between gap-3" padding="md">
                 <div className="min-w-0">
-                  <p className="truncate text-body font-medium text-foreground">
-                    {r.rewardValue || r.title}
+                  <p className="break-words text-body font-medium text-foreground">
+                    {r.title}
                   </p>
                   <p className="truncate text-caption text-text-secondary">{r.customerName ?? 'Customer'}</p>
                 </div>

@@ -62,7 +62,7 @@ export function RunningList({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">
+                    <p className="break-words text-body font-bold leading-tight text-foreground">
                       {r.name}
                     </p>
                     {r.sub && <p className="truncate text-caption text-text-secondary">{r.sub}</p>}

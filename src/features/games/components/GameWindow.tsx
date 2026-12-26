@@ -9,10 +9,9 @@ import { useSpinPlay } from '@/features/spinner/useSpinPlay'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/utils/cn'
 import { GAME_WORDS, SPIN_LINE, prizeLine } from '../gameLooks'
-import type { AnyGame, LockedGame, ShopGame } from '../types'
+import type { AnyGame, ShopGame } from '../types'
 import { useGamePlay } from '../useGamePlay'
 import { GameCharacter } from './GameCharacter'
-import { GameShutter } from './GameShutter'
 import { StandCard } from './StandCard'
 
 /** How often someone in the window asks to be played. */
@@ -29,8 +28,6 @@ interface Stand {
   asleep: boolean
   /** When it stops. */
   endsAt?: string | null
-  /** No prize on it: it can only be looked at. */
-  locked?: boolean
   play: () => void
 }
 
@@ -38,19 +35,16 @@ interface GameWindowProps {
   business: PublicBusiness
   spin: SpinState
   games: ShopGame[]
-  /** The shop's games without a prize now. */
-  locked: LockedGame[]
   festival: Festival | null
   tableId: string | null
 }
 
 /**
- * The shop window: the wheel and the games running here, as characters. One at
- * a time on a phone, side by side from a tablet up. A game not open yet sleeps
- * until the one before it is won; one without a prize is locked, and with no
- * prize at all the shutter is down.
+ * The shop window: the wheel first, then the games running here, as characters.
+ * One at a time on a phone, side by side from a tablet up. A game not open yet
+ * sleeps until the one before it is won. What is off is not shown at all.
  */
-export function GameWindow({ business, spin, games, locked, festival, tableId }: GameWindowProps) {
+export function GameWindow({ business, spin, games, festival, tableId }: GameWindowProps) {
   const reduce = useReducedMotion()
   const wide = !useIsMobile()
   // The wheel stands right here, so it does not open over the window by itself.
@@ -110,36 +104,13 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
     })
   }
 
-  const shut = stands.length === 0
-  if (!shut) {
-    const waiting: { game: AnyGame; name: string }[] = spin.available
-      ? locked
-      : [{ game: 'spin', name: 'Spin & Win' }, ...locked]
-    for (const g of waiting)
-      stands.push({
-        key: g.game,
-        name: g.name,
-        line: 'Opening soon',
-        action: '',
-        say: told === g.game ? 'Locked for now' : '',
-        asleep: false,
-        locked: true,
-        play: () => {
-          setTold(g.game)
-          jump(g.game)
-        },
-      })
-  }
-
   useEffect(() => {
     if (!told) return
     const id = window.setTimeout(() => setTold(null), TELL_MS)
     return () => window.clearTimeout(id)
   }, [told])
 
-  // The first tower stands in the middle; the wheel peeks in from the side.
-  const first = stands.length > 1 && stands[0].key === 'spin' && !stands[1].locked ? 1 : 0
-  const [at, setAt] = useState(first)
+  const [at, setAt] = useState(0)
   const row = useRef<HTMLUListElement>(null)
   const count = stands.length
 
@@ -175,18 +146,18 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
   }, [])
 
   useEffect(() => {
-    show(first, 'instant')
+    show(0, 'instant')
     focus()
     window.addEventListener('resize', focus)
     return () => window.removeEventListener('resize', focus)
-  }, [show, focus, first, count])
+  }, [show, focus, count])
 
   // Someone asks to be played, while the window is on screen and no game is open.
   const busy = playing || wheel.playing
-  const awake = stands.filter((s) => !s.asleep && !s.locked).map((s) => s.key)
+  const awake = stands.filter((s) => !s.asleep).map((s) => s.key)
   const turn = wide
     ? awake.join()
-    : stands[at]?.asleep || stands[at]?.locked
+    : stands[at]?.asleep
       ? ''
       : (stands[at]?.key ?? '')
   useEffect(() => {
@@ -202,7 +173,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
 
   return (
     <>
-      {(count > 0 || locked.length > 0) && (
+      {count > 0 && (
         <section
           aria-label="Play and win"
           className="front-window relative -mt-5 pb-0.5 pt-7 text-white md:pb-6"
@@ -228,64 +199,58 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
           <h2 className="relative px-4 text-center text-[1.3rem] font-extrabold md:text-title lg:text-heading">
             {festival?.hook ?? 'Play, win, then eat!'}
           </h2>
-          {shut ? (
-            <GameShutter />
-          ) : (
-            <ul
-              ref={row}
-              onScroll={focus}
-              className="relative mx-auto flex max-w-6xl snap-x snap-mandatory overflow-x-auto px-[17%] [scrollbar-width:none] md:justify-center md:overflow-visible md:px-4"
-            >
-              {stands.map((s, i) => (
-                <li
-                  key={s.key}
-                  className="flex shrink-0 basis-full snap-center flex-col items-center pt-11 md:max-w-72 md:shrink md:basis-0 md:grow md:pt-14"
+          <ul
+            ref={row}
+            onScroll={focus}
+            className="relative mx-auto flex max-w-6xl snap-x snap-mandatory overflow-x-auto px-[17%] [scrollbar-width:none] md:justify-center md:overflow-visible md:px-4"
+          >
+            {stands.map((s, i) => (
+              <li
+                key={s.key}
+                className="flex shrink-0 basis-full snap-center flex-col items-center pt-11 md:max-w-72 md:shrink md:basis-0 md:grow md:pt-14"
+              >
+                <button
+                  type="button"
+                  onClick={s.play}
+                  // The button on its card does the same and is the one read out.
+                  tabIndex={-1}
+                  aria-hidden
+                  className="origin-bottom [transform:rotate(var(--lean,0deg))_scale(var(--size,1))] md:[zoom:.94] lg:[zoom:1.2]"
                 >
-                  <button
-                    type="button"
-                    onClick={s.play}
-                    // The button on its card does the same and is the one read out.
-                    tabIndex={-1}
-                    aria-hidden
-                    className="origin-bottom [transform:rotate(var(--lean,0deg))_scale(var(--size,1))] md:[zoom:.94] lg:[zoom:1.2]"
-                  >
-                    <GameCharacter
-                      game={s.key}
-                      asleep={s.asleep}
-                      locked={s.locked}
-                      wear={s.asleep || s.locked ? undefined : festival?.wear}
-                      say={s.say}
-                      hop={!s.locked && hops?.key === s.key ? hops.n : 0}
-                      shake={s.locked && hops?.key === s.key ? hops.n : 0}
-                      delay={0.3 + i * 0.1}
-                    />
-                  </button>
-                  <motion.div
-                    initial={reduce ? false : { y: 50 }}
-                    animate={{ y: 0 }}
-                    transition={{
-                      delay: 0.4 + i * 0.07,
-                      type: 'spring',
-                      stiffness: 300,
-                      damping: 20,
-                    }}
-                    className="relative z-[3] mt-4 flex w-[98%] opacity-[var(--fade,1)] md:w-[calc(100%-14px)] md:grow"
-                  >
-                    <StandCard
-                      name={s.name}
-                      line={s.line}
-                      action={s.action}
-                      endsAt={s.endsAt}
-                      asleep={s.asleep}
-                      onOver={refresh}
-                      onPlay={s.play}
-                      className="w-full shadow-[0_5px_0_rgba(58,15,26,.35)] md:flex-col md:items-stretch md:p-3 md:text-center"
-                    />
-                  </motion.div>
-                </li>
-              ))}
-            </ul>
-          )}
+                  <GameCharacter
+                    game={s.key}
+                    asleep={s.asleep}
+                    wear={s.asleep ? undefined : festival?.wear}
+                    say={s.say}
+                    hop={hops?.key === s.key ? hops.n : 0}
+                    delay={0.3 + i * 0.1}
+                  />
+                </button>
+                <motion.div
+                  initial={reduce ? false : { y: 50 }}
+                  animate={{ y: 0 }}
+                  transition={{
+                    delay: 0.4 + i * 0.07,
+                    type: 'spring',
+                    stiffness: 300,
+                    damping: 20,
+                  }}
+                  className="relative z-[3] mt-4 flex w-[98%] opacity-[var(--fade,1)] md:w-[calc(100%-14px)] md:grow"
+                >
+                  <StandCard
+                    name={s.name}
+                    line={s.line}
+                    action={s.action}
+                    endsAt={s.endsAt}
+                    asleep={s.asleep}
+                    onOver={refresh}
+                    onPlay={s.play}
+                    className="w-full shadow-[0_5px_0_rgba(58,15,26,.35)] md:flex-col md:items-stretch md:p-3 md:text-center"
+                  />
+                </motion.div>
+              </li>
+            ))}
+          </ul>
           {count > 1 ? (
             <div
               className={cn(
@@ -312,7 +277,7 @@ export function GameWindow({ business, spin, games, locked, festival, tableId }:
               ))}
             </div>
           ) : (
-            !shut && <div className="h-5 md:hidden" />
+            <div className="h-5 md:hidden" />
           )}
         </section>
       )}

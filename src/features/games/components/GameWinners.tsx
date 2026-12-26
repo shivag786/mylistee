@@ -54,7 +54,7 @@ export function GameWinners({ page, onPage }: { page: GamePage; onPage: (page: n
                   <span className="block truncate text-body font-bold text-foreground">
                     {w.name}
                   </span>
-                  <span className="line-clamp-2 text-caption text-text-secondary">{w.prize}</span>
+                  <span className="block break-words text-caption text-text-secondary">{w.prize}</span>
                 </span>
                 <span className="shrink-0 text-right">
                   <Badge tone={STATUS[w.status].tone}>{STATUS[w.status].label}</Badge>

@@ -63,6 +63,16 @@ describe('spin ideas from the menu', () => {
       give: 20,
       pays: 400,
     })
+    expect(spinPrize({ ...base, win: 'percent', amount: '15' }, targets, menu)).toMatchObject({
+      title: '15% off Party',
+      type: 'percentage',
+      rewardValue: '15% OFF Party',
+      give: 60,
+      pays: 340,
+      share: 15,
+    })
+    for (const amount of ['', '0', '-5', '2.5', '100'])
+      expect(spinPrize({ ...base, win: 'percent', amount }, targets, menu)).toBeNull()
     for (const amount of ['', '0', '-5', '2.5', '400'])
       expect(spinPrize({ ...base, win: 'off', amount }, targets, menu)).toBeNull()
   })
@@ -114,6 +124,7 @@ describe('a combo made for the wheel', () => {
   it('reads a saved prize back so it can be edited', () => {
     const drafts = [
       { target: 'combo:Party', win: 'off' as const, amount: '50', gift: '', often: 'rarely' as const },
+      { target: 'product:Pizza', win: 'percent' as const, amount: '10', gift: '', often: 'often' as const },
       { target: 'product:Pizza', win: 'free' as const, amount: '', gift: 'Dip', often: 'often' as const },
     ]
     for (const draft of drafts) {

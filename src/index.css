@@ -157,14 +157,6 @@
   .front-window h2 {
     text-shadow: 0 2px 0 rgba(20, 8, 30, 0.4), 0 0 14px rgba(20, 8, 30, 0.3);
   }
-  /* A game without a prize. */
-  .front-grey {
-    filter: grayscale(1) brightness(0.82) contrast(0.8);
-  }
-  .front-slats {
-    background: repeating-linear-gradient(#cdd5e0 0 3px, #a8b3c4 3px 15px, #7f8ba0 15px 18px);
-    border-bottom: 9px solid #5d687c;
-  }
   .front-counter {
     background: repeating-conic-gradient(var(--front-cloth) 0 25%, #fff 0 50%) 0 0 / 16px 16px;
   }

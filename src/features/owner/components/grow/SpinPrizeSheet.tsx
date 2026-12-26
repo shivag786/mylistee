@@ -24,8 +24,10 @@ import {
   comboStartPrice,
   dishPrice,
   fairOff,
+  fairPercent,
   giftsFor,
   oftenFor,
+  percentOf,
   sellable,
   spinPrize,
   type NewPrize,
@@ -45,6 +47,7 @@ import { rupees, type SpinDay } from './growTime'
 const SELECT =
   'h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-2.5 text-caption font-semibold text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20'
 const EMPTY: SpinDraft = { target: '', win: 'off', amount: '', gift: '', often: 'sometimes' }
+const WIN_LABEL: Record<SpinWin, string> = { off: '₹ off', percent: '% off', free: 'Free dish' }
 const SAVED = 'Your combos'
 
 export type SpinPrizeOn = SpinTarget['kind']
@@ -69,7 +72,8 @@ interface SpinPrizeSheetProps {
 /**
  * Make a wheel prize on one screen: the menu on one side, what was picked with
  * its price and Save on the other (under it on a phone). On one item the shop
- * types ₹ off; for a combo it adds dishes and sets the price winners pay.
+ * types ₹ or % off; for a combo it adds dishes and sets the price winners pay,
+ * in ₹ or as % off.
  */
 export function SpinPrizeSheet({
   day,
@@ -88,6 +92,8 @@ export function SpinPrizeSheet({
   const [dishes, setDishes] = useState<DishCount[]>(edit?.dishes ?? [])
   // The combo's price follows its dishes until the shop types one.
   const [typed, setTyped] = useState<string | null>(edit?.price || null)
+  /** The combo's price is typed in ₹, or as % off its dishes. */
+  const [comboPercent, setComboPercent] = useState(false)
   const [comboOften, setComboOften] = useState<HowOften | null>(edit?.often ?? null)
   const [saved, setSaved] = useState(0)
 
@@ -122,13 +128,25 @@ export function SpinPrizeSheet({
     return dish ? [{ ...dish, quantity: d.quantity }] : []
   })
   const total = Math.round(parts.reduce((sum, p) => sum + p.price * p.quantity, 0) * 100) / 100
-  const price = typed ?? (parts.length >= COMBO_DISHES.min ? String(comboStartPrice(total)) : '')
+  const startPrice = parts.length >= COMBO_DISHES.min ? comboStartPrice(total) : null
+  const comboInput =
+    typed ??
+    (startPrice === null
+      ? ''
+      : String(comboPercent ? Math.max(1, Math.round((1 - startPrice / total) * 100)) : startPrice))
+  // Winners pay whole rupees.
+  const percentOk = Number.isInteger(Number(comboInput)) && Number(comboInput) > 0
+  const price = comboPercent
+    ? percentOk
+      ? Math.round(total - percentOf(total, Number(comboInput)))
+      : 0
+    : Number(comboInput) || 0
   const often = target
     ? draft.often
-    : (comboOften ?? oftenFor(Math.max(0, total - (Number(price) || 0))))
+    : (comboOften ?? oftenFor(Math.max(0, total - price)))
   const prize = target
     ? spinPrize(draft, targets, products)
-    : comboPrize(parts, Number(price), often)
+    : comboPrize(parts, price, often)
   const exists =
     prize !== null && onWheel.some((p) => p.title.toLowerCase() === prize.title.toLowerCase())
   const any = Boolean(target) || parts.length > 0
@@ -137,6 +155,7 @@ export function SpinPrizeSheet({
     setDraft(EMPTY)
     setDishes([])
     setTyped(null)
+    setComboPercent(false)
     setComboOften(null)
   }
 
@@ -167,13 +186,20 @@ export function SpinPrizeSheet({
     setDishes([...dishes, { productId: dish.productId, quantity: 1 }])
   }
 
+  /** What one win costs the shop, to say how often it should come. */
+  const costOf = (win: SpinWin, amount: string) =>
+    win === 'percent' && target ? percentOf(target.price, Number(amount) || 0) : Number(amount) || 0
+
   function pickWin(win: SpinWin) {
+    if (!target || win === draft.win) return
     const gift = gifts.find((g) => g.id === draft.gift) ?? gifts[0]
+    const amount = String(win === 'percent' ? fairPercent(target) : fairOff(target))
     setDraft({
       ...draft,
       win,
+      amount,
       gift: gift?.id ?? '',
-      often: oftenFor(win === 'free' && gift ? dishPrice(gift) : Number(draft.amount) || 0),
+      often: oftenFor(win === 'free' && gift ? dishPrice(gift) : costOf(win, amount)),
     })
   }
 
@@ -193,14 +219,16 @@ export function SpinPrizeSheet({
   const problem = !any
     ? null
     : target
-      ? draft.win === 'off' && !prize
-        ? `Type a whole number from 1 to ${Math.ceil(target.price) - 1}.`
+      ? draft.win !== 'free' && !prize
+        ? `Type a whole number from 1 to ${draft.win === 'percent' ? 99 : Math.ceil(target.price) - 1}.`
         : null
       : parts.length < COMBO_DISHES.min
         ? `Add ${COMBO_DISHES.min - parts.length} more dish to make a combo.`
         : prize
           ? null
-          : `Type a whole price below ${rupees(total)}.`
+          : comboPercent
+            ? 'Type a whole number from 1 to 99.'
+            : `Type a whole price below ${rupees(total)}.`
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
@@ -329,17 +357,33 @@ export function SpinPrizeSheet({
                     </ul>
                   )}
 
-                  {target && gifts.length > 0 && (
+                  {target ? (
                     <SegmentedControl<SpinWin>
                       ariaLabel="What do they win?"
                       size="sm"
-                      className="grid w-full grid-cols-2"
+                      className={cn('grid w-full', gifts.length > 0 ? 'grid-cols-3' : 'grid-cols-2')}
                       options={[
                         { value: 'off', label: '₹ off' },
-                        { value: 'free', label: 'Free dish with it' },
+                        { value: 'percent', label: '% off' },
+                        ...(gifts.length > 0 ? [{ value: 'free' as const, label: 'Free dish' }] : []),
                       ]}
                       value={draft.win}
                       onChange={pickWin}
+                    />
+                  ) : (
+                    <SegmentedControl<'price' | 'percent'>
+                      ariaLabel="Set the combo price by"
+                      size="sm"
+                      className="grid w-full grid-cols-2"
+                      options={[
+                        { value: 'price', label: '₹ price' },
+                        { value: 'percent', label: '% off' },
+                      ]}
+                      value={comboPercent ? 'percent' : 'price'}
+                      onChange={(by) => {
+                        setComboPercent(by === 'percent')
+                        setTyped(null)
+                      }}
                     />
                   )}
 
@@ -352,7 +396,7 @@ export function SpinPrizeSheet({
                     </div>
                     <div className="min-w-0 space-y-1">
                       <Label htmlFor="spin-price">
-                        {!target ? 'Combo price' : draft.win === 'off' ? '₹ off' : 'Free dish'}
+                        {target ? WIN_LABEL[draft.win] : comboPercent ? '% off' : 'Combo price'}
                       </Label>
                       {target && draft.win === 'free' ? (
                         <select
@@ -381,15 +425,15 @@ export function SpinPrizeSheet({
                           inputMode="numeric"
                           min={1}
                           step={1}
-                          placeholder="₹"
+                          placeholder={(target ? draft.win === 'percent' : comboPercent) ? '%' : '₹'}
                           className="text-body font-bold"
-                          value={target ? draft.amount : price}
+                          value={target ? draft.amount : comboInput}
                           onChange={(e) =>
                             target
                               ? setDraft({
                                   ...draft,
                                   amount: e.target.value,
-                                  often: oftenFor(Number(e.target.value) || 0),
+                                  often: oftenFor(costOf(draft.win, e.target.value)),
                                 })
                               : setTyped(e.target.value)
                           }

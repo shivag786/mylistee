@@ -26,7 +26,7 @@ export function PrizeRow({ kind, name, normal, price, onRemove, ref }: PrizeRowP
       className="flex items-center gap-3 rounded-2xl border border-border bg-gold-soft py-2 pl-3 pr-1 text-gold-foreground"
     >
       <Icon className="size-5 shrink-0" aria-hidden />
-      <span className="line-clamp-2 min-w-0 flex-1 text-caption font-bold leading-tight">
+      <span className="min-w-0 flex-1 break-words text-caption font-bold leading-tight">
         {name}
       </span>
       <span className="shrink-0 text-right text-caption">
