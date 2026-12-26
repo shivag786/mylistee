@@ -44,6 +44,11 @@ export function useCustomerOffers(filters: OfferFilters) {
   })
 }
 
+/** Whose offer a code is. */
+export function useFindOffer() {
+  return useMutation({ mutationFn: (code: string) => redemptionService.find(code) })
+}
+
 /** The customer has taken the offer. */
 export function useTakeOffer() {
   const qc = useQueryClient()

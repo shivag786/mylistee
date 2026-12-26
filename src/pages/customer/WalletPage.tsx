@@ -20,6 +20,7 @@ import { REWARDS_NAME } from '@/constants/rewardsName'
 import { MESSAGES } from '@/constants/messages'
 import { useWalletSummary, useWalletRewards } from '@/features/wallet/hooks/useWallet'
 import { useCoinSummary, useCoinTransactions } from '@/features/wallet/hooks/useCoins'
+import { ClaimedThanks } from '@/features/wallet/components/ClaimedThanks'
 import { CoinsHero } from '@/features/wallet/components/CoinsHero'
 import { RewardCard } from '@/features/wallet/components/RewardCard'
 import type { WalletRewardStatus } from '@/features/wallet/services/walletService'
@@ -32,6 +33,7 @@ export function WalletPage() {
   return (
     <div className="space-y-5">
       <h1 className="text-title font-bold text-foreground">{REWARDS_NAME}</h1>
+      <ClaimedThanks />
 
       {coins && <CoinsHero summary={coins} />}
 

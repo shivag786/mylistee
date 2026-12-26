@@ -34,18 +34,29 @@ export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onT
             {name.charAt(0).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-body font-bold text-foreground">{name}</p>
+            <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">{name}</p>
             {offer.customerPhone && (
               <p className="flex items-center gap-1 text-caption tabular-nums text-text-secondary">
                 <Phone className="size-3.5 shrink-0" aria-hidden /> {offer.customerPhone}
               </p>
             )}
           </div>
-          {offer.status === 'redeemed' ? (
-            <Badge tone="success">Taken</Badge>
-          ) : (
-            <Badge tone={expired ? 'neutral' : 'warning'}>{expired ? 'Expired' : 'Not taken'}</Badge>
-          )}
+          <div className="flex shrink-0 flex-col items-end gap-1 self-start">
+            <span
+              className={cn(
+                'rounded-lg border border-dashed px-2 py-0.5 font-mono text-body font-extrabold tracking-wider',
+                offer.status === 'active' ? 'border-primary text-foreground' : 'border-border-strong text-text-secondary',
+              )}
+            >
+              <span className="sr-only">Code </span>
+              {offer.code}
+            </span>
+            {offer.status === 'redeemed' ? (
+              <Badge tone="success">Taken</Badge>
+            ) : (
+              <Badge tone={expired ? 'neutral' : 'warning'}>{expired ? 'Expired' : 'Not taken'}</Badge>
+            )}
+          </div>
         </div>
 
         <div className="flex-1">
@@ -68,10 +79,17 @@ export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onT
             Taken {offer.takenAt && momentText(offer.takenAt)}
           </p>
         ) : expired ? (
-          <p className="flex min-h-11 items-center gap-1.5 text-caption text-text-secondary">
-            <Clock className="size-4 shrink-0" aria-hidden />
-            Ended {offer.expiresAt && momentText(offer.expiresAt)}
-          </p>
+          <div className="space-y-2">
+            <p className="flex items-center gap-1.5 text-caption text-text-secondary">
+              <Clock className="size-4 shrink-0" aria-hidden />
+              Ended {offer.expiresAt && momentText(offer.expiresAt)}
+            </p>
+            {offer.canGiveLate && (
+              <Button variant="outline" fullWidth onClick={onTake}>
+                Give anyway
+              </Button>
+            )}
+          </div>
         ) : (
           <div className="space-y-2">
             {offer.expiresAt && (

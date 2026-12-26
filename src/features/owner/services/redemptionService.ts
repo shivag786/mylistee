@@ -1,4 +1,5 @@
 /** Reward redemption API for the business owner (document/phase/11 §Redemption). */
+import type { AnyGame } from '@/features/games/types'
 import { apiClient } from '@/services/apiClient'
 
 export interface RedemptionReward {
@@ -20,6 +21,7 @@ export type OfferPeriod = 'today' | 'yesterday' | 'week' | 'custom' | 'open'
 export interface OfferFilters {
   tab: OfferTab
   period: OfferPeriod
+  game?: AnyGame
   page: number
   /** YYYY-MM-DD, both with `custom`. */
   from?: string
@@ -29,6 +31,8 @@ export interface OfferFilters {
 /** An offer a customer got, as the shop sees it. */
 export interface CustomerOffer {
   id: string
+  /** The same as on the customer's phone. */
+  code: string
   title: string
   normalPrice: number | null
   payPrice: number | null
@@ -38,6 +42,8 @@ export interface CustomerOffer {
   /** Masked by the server: "XXXXXXX210". */
   customerPhone: string | null
   status: RedemptionReward['status']
+  /** It ended not long ago: the shop may still give it. */
+  canGiveLate: boolean
   wonAt: string | null
   expiresAt: string | null
   takenAt: string | null
@@ -58,6 +64,10 @@ export const redemptionService = {
   async offers({ page, ...filters }: OfferFilters): Promise<CustomerOffers> {
     const query = new URLSearchParams({ ...filters, page: String(page) })
     return apiClient.get<CustomerOffers>(`business/customer-offers?${query}`)
+  },
+
+  async find(code: string): Promise<CustomerOffer> {
+    return apiClient.post<CustomerOffer>('business/customer-offers/find', { code })
   },
 
   async take(id: string): Promise<CustomerOffer> {

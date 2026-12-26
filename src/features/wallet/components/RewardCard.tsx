@@ -80,8 +80,8 @@ export function RewardCard({ reward }: { reward: WonReward }) {
           {active && <PrizeValue prize={reward} />}
           {active && <Countdown endsAt={reward.expiresAt} startedAt={reward.wonAt} />}
           {reward.status === 'redeemed' && reward.redeemedAt && (
-            <p className="inline-flex items-center gap-1 text-small text-text-secondary">
-              <CheckCircle2 className="size-3.5" aria-hidden /> Used {formatDate(reward.redeemedAt)}
+            <p className="flex items-start gap-1 text-small font-semibold text-success">
+              <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" aria-hidden /> You claimed this offer on {formatDate(reward.redeemedAt)}. Thank you!
             </p>
           )}
           {missed && (

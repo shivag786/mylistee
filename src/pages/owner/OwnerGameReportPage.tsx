@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { ChartColumn } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes'
 import { GamePageFrame } from '@/features/games/components/GamePageFrame'
-import { GameWinners } from '@/features/games/components/GameWinners'
 import { knownGame } from '@/features/games/gameLooks'
 import type { AnyGame, GamePage } from '@/features/games/types'
+import { ClaimByCode } from '@/features/owner/components/ClaimByCode'
+import { CustomerOffersList } from '@/features/owner/components/CustomerOffersList'
 
 /** One game's report: how many played and won, what was won, and who. Setting it up is OwnerGamePage. */
 export function OwnerGameReportPage() {
@@ -16,14 +17,25 @@ export function OwnerGameReportPage() {
 }
 
 function Report({ game }: { game: AnyGame }) {
-  const [at, setAt] = useState(1)
   return (
-    <GamePageFrame game={game} page={at} report>
+    <GamePageFrame game={game} report>
       {(data) => (
         <>
+          <ClaimByCode />
           <Numbers page={data} />
           {data.run && <PrizesWon run={data.run} />}
-          <GameWinners page={data} onPage={setAt} />
+          <CustomerOffersList
+            game={game}
+            heading={<h2 className="text-body-lg font-bold text-foreground">Who won</h2>}
+            action={
+              <Link
+                to={ROUTES.owner.customerOffers}
+                className="flex min-h-11 items-center gap-1.5 rounded-button border-2 border-primary bg-surface px-4 text-caption font-bold text-primary outline-none hover:bg-primary-soft focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
+                <ChartColumn className="size-4" aria-hidden /> Report
+              </Link>
+            }
+          />
         </>
       )}
     </GamePageFrame>
