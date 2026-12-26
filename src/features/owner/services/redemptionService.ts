@@ -13,7 +13,57 @@ export interface RedemptionReward {
   redeemedAt: string | null
 }
 
+export type OfferTab = 'waiting' | 'taken'
+/** `open`: every offer that still works, whichever day it was won. */
+export type OfferPeriod = 'today' | 'yesterday' | 'week' | 'custom' | 'open'
+
+export interface OfferFilters {
+  tab: OfferTab
+  period: OfferPeriod
+  page: number
+  /** YYYY-MM-DD, both with `custom`. */
+  from?: string
+  to?: string
+}
+
+/** An offer a customer got, as the shop sees it. */
+export interface CustomerOffer {
+  id: string
+  title: string
+  normalPrice: number | null
+  payPrice: number | null
+  /** What it was won in: "Spin & win", "Burger Tower"… */
+  from: string | null
+  customerName: string | null
+  /** Masked by the server: "XXXXXXX210". */
+  customerPhone: string | null
+  status: RedemptionReward['status']
+  wonAt: string | null
+  expiresAt: string | null
+  takenAt: string | null
+}
+
+export interface CustomerOffers {
+  from: string | null
+  to: string | null
+  today: string
+  counts: Record<OfferTab, number>
+  /** Won on other days than these, and still good. */
+  stillOpen: number
+  offers: CustomerOffer[]
+  page: { current: number; last: number; total: number }
+}
+
 export const redemptionService = {
+  async offers({ page, ...filters }: OfferFilters): Promise<CustomerOffers> {
+    const query = new URLSearchParams({ ...filters, page: String(page) })
+    return apiClient.get<CustomerOffers>(`business/customer-offers?${query}`)
+  },
+
+  async take(id: string): Promise<CustomerOffer> {
+    return apiClient.post<CustomerOffer>(`business/customer-offers/${id}/taken`)
+  },
+
   /** Preview a code before redeeming (throws ApiError with reason if invalid). */
   async verify(code: string): Promise<RedemptionReward> {
     return apiClient.post<RedemptionReward>('business/redeem/verify', { code })

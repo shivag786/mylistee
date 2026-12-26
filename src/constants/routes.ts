@@ -110,6 +110,8 @@ export const ROUTES = {
     loyalty: '/business/loyalty',
     rewards: '/business/rewards',
     redeem: '/business/redeem',
+    /** Every offer customers got: taken or not. */
+    customerOffers: '/business/customer-offers',
     qr: '/business/qr',
     profile: '/business/profile',
     followers: '/business/followers',

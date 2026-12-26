@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowUpRight, Ban, CalendarDays, Download, Eye, EyeOff, FileSpreadsheet, FileText, NotebookPen, ReceiptText, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Ban, CalendarDays, Download, Eye, EyeOff, FileSpreadsheet, FileText, NotebookPen, ReceiptText, TicketCheck, Wallet } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,8 @@ import { apiClient } from '@/services/apiClient'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { toast } from '@/utils/toast'
+import { useAccess } from '@/features/owner/staffAccess'
+import { FilterChip as Chip } from '@/features/owner/components/FilterChip'
 import { ReadyReports } from '@/features/owner/components/ReadyReports'
 import { cn } from '@/utils/cn'
 
@@ -180,6 +182,7 @@ export function HiddenTransactionsPage() {
 export function ReportsPage({ hidden = false }: { hidden?: boolean } = {}) {
   usePageTitle(hidden ? 'Hidden transactions' : 'Reports & history')
   const qc = useQueryClient()
+  const { canOpen } = useAccess()
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [preset, setPreset] = useState<Preset>('today')
   const [custom, setCustom] = useState<[string, string] | null>(null)
@@ -289,6 +292,14 @@ export function ReportsPage({ hidden = false }: { hidden?: boolean } = {}) {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-caption font-semibold text-text-secondary hover:bg-surface-muted"
             >
               <Wallet className="size-4" aria-hidden /> Cash in / out
+            </Link>
+          )}
+          {!hidden && canOpen(ROUTES.owner.customerOffers) && (
+            <Link
+              to={ROUTES.owner.customerOffers}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-caption font-semibold text-text-secondary hover:bg-surface-muted"
+            >
+              <TicketCheck className="size-4" aria-hidden /> Customer offers
             </Link>
           )}
           {h.full && !hidden && (
@@ -712,25 +723,5 @@ function Stat({ label, value, hint, strong, tone }: { label: string; value: stri
       <p className="text-body font-extrabold tabular-nums">{value}</p>
       {hint && <p className={cn('text-small', tone === 'dark' ? 'text-slate-400' : 'text-text-muted')}>{hint}</p>}
     </Card>
-  )
-}
-
-function Chip({ active, onClick, children, tone }: { active: boolean; onClick: () => void; children: React.ReactNode; tone?: 'dark' }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'rounded-full border px-3 py-1.5 text-caption font-semibold transition-colors',
-        active
-          ? tone === 'dark'
-            ? 'border-slate-800 bg-slate-800 text-white'
-            : 'border-primary bg-primary text-primary-foreground'
-          : 'border-border bg-surface text-text-secondary hover:bg-surface-muted',
-      )}
-    >
-      {children}
-    </button>
   )
 }

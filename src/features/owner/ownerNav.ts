@@ -3,6 +3,7 @@ import {
   CakeSlice,
   LayoutDashboard,
   Tag,
+  TicketCheck,
   BarChart3,
   CreditCard,
   ScanLine,
@@ -109,6 +110,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.loyalty, label: 'Loyalty coins', shortLabel: 'Coins', icon: Coins, module: 'loyalty', group: 'Grow' },
   { to: ROUTES.owner.offers, label: 'Spin rewards', shortLabel: 'Spin', icon: Tag, module: 'spin_rewards', group: 'Grow' },
   { to: ROUTES.owner.growSales, label: 'Grow', shortLabel: 'Grow', icon: Megaphone, module: 'grow_sales', group: 'Grow' },
+  { to: ROUTES.owner.customerOffers, label: 'Customer offers', shortLabel: 'Offers', icon: TicketCheck, module: 'spin_rewards', group: 'Grow' },
   { to: ROUTES.owner.redeem, label: 'Redeem', shortLabel: 'Redeem', icon: ScanLine, module: 'redeem', group: 'Grow' },
 
   { to: ROUTES.owner.notify, label: 'Notify customers', shortLabel: 'Notify', icon: BellRing, module: 'notifications', group: 'Reach customers' },

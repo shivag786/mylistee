@@ -1,7 +1,9 @@
-import { Trophy } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { TicketCheck, Trophy } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { NewerOlder } from '@/components/navigation/NewerOlder'
+import { ROUTES } from '@/constants/routes'
 import { untilLabel } from '@/features/owner/components/grow/growTime'
 import type { GamePage, GameWinner } from '../types'
 
@@ -29,9 +31,19 @@ export function GameWinners({ page, onPage }: { page: GamePage; onPage: (page: n
   const { current, last, total } = page.page
   return (
     <section className="space-y-3" aria-label="Winners">
-      <h2 className="text-body-lg font-bold text-foreground">
-        Who won{total > 0 && ` (${total})`}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-body-lg font-bold text-foreground">
+          Who won{total > 0 && ` (${total})`}
+        </h2>
+        {total > 0 && (
+          <Link
+            to={ROUTES.owner.customerOffers}
+            className="flex min-h-11 items-center gap-1.5 text-caption font-bold text-primary hover:underline"
+          >
+            <TicketCheck className="size-4" aria-hidden /> Mark offers taken
+          </Link>
+        )}
+      </div>
       {page.winners.length === 0 ? (
         <p className="flex items-center gap-3 rounded-card border border-dashed border-border px-4 py-5 text-caption text-text-secondary">
           <Trophy className="size-6 shrink-0 text-gold" aria-hidden />
@@ -70,27 +82,7 @@ export function GameWinners({ page, onPage }: { page: GamePage; onPage: (page: n
         </Card>
       )}
       {last > 1 && (
-        <div className="flex items-center justify-between gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={current <= 1}
-            onClick={() => onPage(current - 1)}
-          >
-            Newer
-          </Button>
-          <span className="text-caption text-text-secondary">
-            {current} of {last}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={current >= last}
-            onClick={() => onPage(current + 1)}
-          >
-            Older
-          </Button>
-        </div>
+        <NewerOlder current={current} last={last} onPage={onPage} />
       )}
     </section>
   )

@@ -61,6 +61,7 @@ const OwnerSettingsPage = lazyPage(() => import('@/pages/owner/OwnerSettingsPage
 const OrderKotSettingsPage = lazyPage(() => import('@/pages/owner/OwnerSettingsPage'), 'OrderKotSettingsPage')
 const NotificationSettingsPage = lazyPage(() => import('@/pages/owner/OwnerSettingsPage'), 'NotificationSettingsPage')
 const ShopAvailabilityPage = lazyPage(() => import('@/pages/owner/OwnerSettingsPage'), 'ShopAvailabilityPage')
+const CustomerOffersPage = lazyPage(() => import('@/pages/owner/CustomerOffersPage'), 'CustomerOffersPage')
 const RedeemPage = lazyPage(() => import('@/pages/owner/RedeemPage'), 'RedeemPage')
 const QrPage = lazyPage(() => import('@/pages/owner/QrPage'), 'QrPage')
 const OwnerProfilePage = lazyPage(() => import('@/pages/owner/OwnerProfilePage'), 'OwnerProfilePage')
@@ -403,6 +404,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.settingsOrders} element={<OwnerModuleGuard module="orders"><OrderKotSettingsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.settingsAlerts} element={<NotificationSettingsPage />} />
             <Route path={ROUTES.owner.settingsShop} element={<ShopAvailabilityPage />} />
+            <Route path={ROUTES.owner.customerOffers} element={<OwnerModuleGuard module="spin_rewards"><CustomerOffersPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.redeem} element={<OwnerModuleGuard module="redeem"><RedeemPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.qr} element={<OwnerModuleGuard module="qr"><QrPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.profile} element={<OwnerProfilePage />} />

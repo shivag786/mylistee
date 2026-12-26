@@ -54,6 +54,7 @@ const PAGES: Record<string, StaffPermission[]> = {
   [R.growSales]: ['marketing'],
   [R.games]: ['marketing'],
   [R.redeem]: ['marketing'],
+  [R.customerOffers]: ['marketing'],
   [R.notify]: ['marketing'],
   [R.whatsapp]: ['marketing'],
   [R.reels]: ['marketing'],
