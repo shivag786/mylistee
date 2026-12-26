@@ -15,6 +15,7 @@ import { ProductForm } from './ProductForm'
 import { PromotionForm } from './PromotionForm'
 import { QuickOfferSheet } from './QuickOfferSheet'
 import { MenuScanSheet } from './MenuScanSheet'
+import { useBackSteps } from '@/hooks/useBackSteps'
 import { useProgressiveReveal } from '@/hooks/useProgressiveReveal'
 import { useProducts, useProductActions } from '../hooks/useProducts'
 import { usePromotions } from '../hooks/usePromotions'
@@ -57,6 +58,13 @@ export function ProductsPanel() {
   // "Add offer" opens the 3-tap sheet; its Advanced link opens the full form.
   const [quickFor, setQuickFor] = useState<Product | null>(null)
   const [editingPromo, setEditingPromo] = useState<Promotion | null>(null)
+  // Back closes what is open over the list, the same as Cancel.
+  useBackSteps(Number(formOpen || offerFor !== null || quickFor !== null || editingPromo !== null), () => {
+    setFormOpen(false)
+    setOfferFor(null)
+    setQuickFor(null)
+    setEditingPromo(null)
+  })
   // ?scan=1 (from the AI sales manager) opens the menu scan straight away.
   const [searchParams, setSearchParams] = useSearchParams()
   const [scanOpen, setScanOpenState] = useState(() => searchParams.get('scan') === '1')

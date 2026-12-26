@@ -40,6 +40,7 @@ import { RunningList } from './RunningList'
 import { SpinIdeas } from './SpinIdeas'
 import { SpinPrizeSheet, type SpinPrizeOn } from './SpinPrizeSheet'
 import { limitsLabel, limitsOf, limitsValues } from '@/features/owner/prizeTime'
+import { useBackSteps } from '@/hooks/useBackSteps'
 import { momentText } from '@/utils/timeLeft'
 import { BetterLuckSwitch } from './BetterLuckSwitch'
 import { FoldCard } from './FoldCard'
@@ -99,6 +100,11 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   )
   const [making, setMaking] = useState<{ on: SpinPrizeOn; start: SpinDraft | null } | null>(null)
   const [editing, setEditing] = useState<{ offer: Offer; parts: PrizeParts | null } | null>(null)
+  // Back closes the prize being made or changed, the same as Cancel.
+  useBackSteps(Number(making !== null || editing !== null), () => {
+    setMaking(null)
+    setEditing(null)
+  })
   const update = useUpdateOffer()
 
   /** One made from the menu opens on the same screen again; any other in the plain form. */

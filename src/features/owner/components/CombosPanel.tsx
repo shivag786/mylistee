@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/feedback/EmptyState'
 import { Stagger, StaggerItem } from '@/components/motion/Stagger'
 import { ComboCard } from './ComboCard'
 import { ComboBuilder } from './ComboBuilder'
+import { useBackSteps } from '@/hooks/useBackSteps'
 import { useProgressiveReveal } from '@/hooks/useProgressiveReveal'
 import { useCombos, useComboActions } from '../hooks/useCombos'
 import { toast } from '@/utils/toast'
@@ -21,6 +22,8 @@ export function CombosPanel() {
 
   const [builderOpen, setBuilderOpen] = useState(false)
   const [editing, setEditing] = useState<Combo | null>(null)
+  // Back closes the combo being made or changed, the same as Cancel.
+  useBackSteps(Number(builderOpen), () => setBuilderOpen(false))
 
   const combos = data ?? []
   const { visible, hasMore, sentinelRef } = useProgressiveReveal(combos, 12)

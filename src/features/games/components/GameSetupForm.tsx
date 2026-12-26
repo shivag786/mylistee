@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { ROUTES } from '@/constants/routes'
 import { PlaySettings } from '@/features/owner/components/grow/PlaySettings'
 import { formatRupees } from '@/features/wallet/coinMoney'
+import { useBackSteps } from '@/hooks/useBackSteps'
 import { toast } from '@/utils/toast'
 import { prizeLine } from '../gameLooks'
 import { draftsFrom, normalPrice, prizeKey, prizeName, safeIdea } from '../prizeDraft'
@@ -39,6 +40,8 @@ export function GameSetupForm({ page }: { page: GamePage }) {
     at: number | null
     edit: PrizeDraft | null
   } | null>(null)
+  // Back closes the prize being made or changed, the same as leaving it with ✕.
+  useBackSteps(Number(open !== null), () => setOpen(null))
   const [show, setShow] = useState(last?.show ?? 2)
   const [whatsapp, setWhatsapp] = useState(false)
   // Never more than there are prizes.

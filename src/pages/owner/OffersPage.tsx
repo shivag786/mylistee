@@ -15,6 +15,7 @@ import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { Stagger, StaggerItem } from '@/components/motion/Stagger'
+import { useBackSteps } from '@/hooks/useBackSteps'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import {
@@ -40,6 +41,13 @@ export function OffersPage() {
   const [creating, setCreating] = useState(false)
   const [seed, setSeed] = useState<OfferSeed | undefined>(undefined)
   const [showIdeas, setShowIdeas] = useState(false)
+  // Back closes the open form or the ideas, not the page.
+  useBackSteps(Number(creating || showIdeas || editing !== null), () => {
+    setCreating(false)
+    setSeed(undefined)
+    setShowIdeas(false)
+    setEditing(null)
+  })
   const suggestions = useOfferSuggestions(showIdeas)
 
   function applySuggestion(s: OfferSuggestion) {
