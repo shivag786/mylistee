@@ -80,7 +80,7 @@ export function RunningList({
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Clock className="size-4" aria-hidden />
-                    {r.starts ?? untilLabel(r.endsAt)}
+                    {r.starts ?? (r.type === 'prize' && !r.endsAt ? 'Every day' : untilLabel(r.endsAt))}
                   </span>
                 </div>
                 <div className="mt-auto flex gap-2">

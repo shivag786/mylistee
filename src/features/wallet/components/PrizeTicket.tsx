@@ -14,16 +14,34 @@ export interface Ticket extends PrizePrices {
   expiresAt: string | null
 }
 
+interface PrizeTicketProps {
+  prize: Ticket
+  /** Only the prize, large, torn off like a real ticket: for the moment it is won. */
+  hero?: boolean
+  className?: string
+}
+
 /** A prize just won: what it was, what it costs now, and the clock it runs on. */
-export function PrizeTicket({ prize, className }: { prize: Ticket; className?: string }) {
+export function PrizeTicket({ prize, hero = false, className }: PrizeTicketProps) {
   const priced = savedOn(prize) !== null
   const big = prizeWords(prize)
   return (
-    <div className={cn('rounded-2xl bg-surface px-4 py-3 text-center text-foreground', className)}>
+    <div className={cn(
+        'rounded-2xl bg-surface px-4 text-center text-foreground',
+        hero ? 'border-t-8 border-gold py-5' : 'py-3',
+        className,
+      )}>
       {priced ? (
         <>
-          <p className="break-words text-caption font-bold leading-tight">{prize.title}</p>
-          <PrizeValue prize={prize} className="mt-1 justify-center" />
+          <p
+            className={cn(
+              'break-words font-bold leading-tight',
+              hero ? 'text-body-lg' : 'text-caption',
+            )}
+          >
+            {prize.title}
+          </p>
+          <PrizeValue prize={prize} className={cn('justify-center', hero ? 'mt-3' : 'mt-1')} />
         </>
       ) : (
         <>
@@ -40,8 +58,12 @@ export function PrizeTicket({ prize, className }: { prize: Ticket; className?: s
           )}
         </>
       )}
-      <Countdown endsAt={prize.expiresAt} startedAt={prize.wonAt} className="mt-2" />
-      {prize.code && (
+      <Countdown
+        endsAt={prize.expiresAt}
+        startedAt={hero ? null : prize.wonAt}
+        className={hero ? 'mt-4 border-t-2 border-dashed border-border pt-3 text-caption' : 'mt-2'}
+      />
+      {prize.code && !hero && (
         <p className="mt-2 border-t-2 border-dashed border-border pt-2 text-small font-semibold">
           PIN for the counter{' '}
           <b className="whitespace-nowrap text-body-lg font-extrabold tracking-widest">{prize.code}</b>

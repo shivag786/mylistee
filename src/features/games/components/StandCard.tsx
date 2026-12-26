@@ -6,6 +6,8 @@ import { cn } from '@/utils/cn'
 interface StandCardProps {
   name: string
   line: string
+  /** "Every day 9 AM to 9 PM": the shop's hours. */
+  hours?: string | null
   /** The word on its button; empty = no button. */
   action: string
   /** When the game stops: its clock runs on the card. */
@@ -27,7 +29,7 @@ const leftText = ({ count, all }: PrizesLeft) =>
   all ? `Only ${count} left today` : `${count} limited left today`
 
 /** A game's start card in the shop window; the shop sees the same one before it starts the game. */
-export function StandCard({ name, line, action, endsAt, opensAt, left, asleep, onOver, onPlay, className }: StandCardProps) {
+export function StandCard({ name, line, hours, action, endsAt, opensAt, left, asleep, onOver, onPlay, className }: StandCardProps) {
   const button = cn(
     'grid min-h-12 shrink-0 place-items-center rounded-xl px-4 text-body font-extrabold outline-none transition-[transform,box-shadow] focus-visible:ring-2 focus-visible:ring-front-deep',
     asleep
@@ -44,6 +46,7 @@ export function StandCard({ name, line, action, endsAt, opensAt, left, asleep, o
       <div className={cn('min-w-0 flex-1', !action && 'self-center py-1.5 text-center')}>
         <h3 className="text-body-lg font-extrabold leading-tight">{name}</h3>
         <p className="text-small leading-tight">{line}</p>
+        {hours && <p className="text-small font-semibold leading-tight">{hours}</p>}
         {left && left.count > 0 && (
           <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-small font-extrabold text-gold-foreground">
             <Flame className="size-[1.1em] shrink-0" aria-hidden />

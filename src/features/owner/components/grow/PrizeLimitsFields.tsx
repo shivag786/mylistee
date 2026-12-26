@@ -6,9 +6,8 @@ import { ChoiceChips } from './ChoiceChips'
 
 /** The quiet hours of an afternoon, to start from. */
 const START_HOURS = { from: '15:00', to: '18:00' }
-const COUNTS = [5, 10, 20]
 
-/** The hours of the day a prize can be won in, and how many a day. */
+/** The hours of the day a prize can be won in. */
 export function PrizeLimitsFields({
   value,
   onChange,
@@ -26,7 +25,7 @@ export function PrizeLimitsFields({
         <ChoiceChips
           label="Time of the day"
           options={[
-            { value: 'all', label: 'All day' },
+            { value: 'all', label: 'Shop open to close' },
             { value: 'hours', label: 'Set time' },
           ]}
           value={timed ? 'hours' : 'all'}
@@ -55,40 +54,6 @@ export function PrizeLimitsFields({
             </p>
           </>
         )}
-      </div>
-      <div className="space-y-2">
-        <p className="text-caption font-semibold text-foreground">How many a day?</p>
-        <ChoiceChips
-          label="How many a day"
-          options={[
-            { value: '', label: 'No limit' },
-            ...COUNTS.map((n) => ({ value: String(n), label: String(n) })),
-          ]}
-          value={value.perDay === null ? '' : String(value.perDay)}
-          onChange={(v) => onChange({ ...value, perDay: v === '' ? null : Number(v) })}
-        />
-        <div className="flex items-center gap-2">
-          <Label htmlFor={`${id}count`} className="shrink-0">
-            Or type
-          </Label>
-          <Input
-            id={`${id}count`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={1000}
-            className="h-11 w-24 px-3 text-caption font-semibold"
-            value={value.perDay ?? ''}
-            onChange={(e) =>
-              onChange({ ...value, perDay: e.target.value === '' ? null : Number(e.target.value) })
-            }
-          />
-        </div>
-        <p className="text-small text-text-secondary">
-          {value.perDay === null
-            ? 'With a number, customers see “Only 3 left today” and hurry.'
-            : 'Customers see how many are left today. New ones come every day.'}
-        </p>
       </div>
       {problem && (
         <p role="alert" className="text-caption font-medium text-destructive">

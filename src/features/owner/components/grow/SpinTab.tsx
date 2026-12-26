@@ -1,8 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, Clock, Package, Plus, RotateCcw, Utensils } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Package, Plus, RotateCcw, Utensils } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,7 +19,7 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { ROUTES } from '@/constants/routes'
 import { CustomerPreview } from '@/features/games/components/CustomerPreview'
-import { spinLine } from '@/features/games/gameLooks'
+import { SPIN_LINE } from '@/features/games/gameLooks'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { ownerKeys, useOffers, useUpdateOffer } from '@/features/owner/hooks/useOwner'
 import { useProducts } from '@/features/owner/hooks/useProducts'
@@ -27,19 +33,17 @@ import { OfferForm } from '../OfferForm'
 import { RunningList } from './RunningList'
 import { SpinIdeas } from './SpinIdeas'
 import { SpinPrizeSheet, type SpinPrizeOn } from './SpinPrizeSheet'
-import { limitsLabel, limitsOf, limitsValues, newWindow, SPIN_LENGTHS, windowOf, windowValues, windowWords } from '@/features/owner/prizeTime'
-import { formatClockTime } from '@/utils/format'
-import { momentText, whenText } from '@/utils/timeLeft'
+import { limitsLabel, limitsOf, limitsValues } from '@/features/owner/prizeTime'
+import { momentText } from '@/utils/timeLeft'
 import { BetterLuckCard } from './BetterLuckCard'
-import { RunWindowPicker } from './RunWindowPicker'
-import { rupees, spinDate, tillLabel, type SpinDay } from './growTime'
+import { KeepOnCard } from './KeepOnCard'
+import { PlayTimesCard } from './PlayTimesCard'
+import { rupees, tillLabel } from './growTime'
 
 const MAKE: { on: SpinPrizeOn; label: string; hint: string; icon: typeof Package }[] = [
   { on: 'product', label: 'Single item', hint: '₹ or % off on one item', icon: Utensils },
   { on: 'combo', label: 'Create combo', hint: 'Items together, your price', icon: Package },
 ]
-
-type PrizeTimeValues = NonNullable<ReturnType<typeof windowValues>> & Partial<ReturnType<typeof limitsValues>>
 
 interface PrizeIdea {
   title: string
@@ -50,8 +54,9 @@ interface PrizeIdea {
 }
 
 /**
- * Spin tab: prizes run for a day, a week, a month or the shop's own time, and
- * the wheel needs a few of them. It turns while the shop is open. Shows its state, the last day's prizes to run again, a
+ * Spin tab: prizes run every day while the shop is open, until they are stopped,
+ * and the wheel needs a few of them. Shows its state, its hours and day off, the
+ * last prizes to run again, a
  * prize to make on one item or a combo, the prizes on the wheel with Stop, then
  * ready ones on the shop's own menu and quick ones. Who played is in the report.
  */
@@ -60,40 +65,23 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   const { data: products, isLoading: loadingDishes } = useProducts()
   const { data: combos, isLoading: loadingCombos } = useCombos()
   const { data: offers } = useOffers()
-  /** How long the prizes added here run. */
-  const [run, setRun] = useState(() => newWindow('today'))
-  const day: SpinDay = run.length === 'tomorrow' ? 'tomorrow' : 'today'
-  const words = windowWords(run)
   const [custom, setCustom] = useState('')
   const [hidden, setHidden] = useState(notNowTitles)
   const again = useSpinAgain()
-  const until = spinDate(day)
-  // Prizes of the chosen day: running ones that last till then, and those set for it.
-  const dayPrizes = useMemo(
-    () =>
-      day === 'today'
-        ? spin.prizes.map((p) => ({ ...p, live: true }))
-        : [
-            ...spin.prizes
-              .filter((p) => !p.endsAt || p.endsAt.slice(0, 10) >= until)
-              .map((p) => ({ ...p, live: true })),
-            ...spin.upcoming
-              .filter((p) => p.startsAt <= until && p.endsAt >= until)
-              .map((p) => ({ ...p, wins: 0, leftToday: null, live: false })),
-          ],
-    [day, until, spin.prizes, spin.upcoming],
-  )
-  // Set for later: seen on today's list too, so nothing the shop made is out of sight.
+  const dayPrizes = spin.prizes
+  // Set for a later day: listed too, so nothing the shop made is out of sight.
   const listed = [
-    ...dayPrizes,
-    ...(day === 'today' ? spin.upcoming.map((p) => ({ ...p, wins: 0, leftToday: null, live: false })) : []),
+    ...spin.prizes.map((p) => ({ ...p, live: true, begins: undefined })),
+    ...spin.upcoming.map((p) => ({ ...p, wins: 0, leftToday: null, live: false })),
   ]
+  /** Some were started with an end date: the wheel would stop then. */
+  const ends = spin.running ? spin.endsAt : null
   const need = Math.max(0, spin.minPrizes - dayPrizes.length)
 
   // What a prize can be on.
   const targets = useMemo(
-    () => spinTargets(products ?? [], combos ?? [], until),
-    [products, combos, until],
+    () => spinTargets(products ?? [], combos ?? []),
+    [products, combos],
   )
   const menuIdeas = useMemo(
     () =>
@@ -154,11 +142,8 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   }, [products, dayPrizes])
 
   const add = useMutation({
-    mutationFn: ({ title, type, rewardValue, weight, when }: PrizeIdea & { when?: PrizeTimeValues }) => {
-      const times = when ?? windowValues(run)
-      if (!times) return Promise.reject(new Error('time'))
-      return offerService.create({ title, type, rewardValue, weight, ...times })
-    },
+    mutationFn: ({ title, type, rewardValue, weight, when }: PrizeIdea & { when?: ReturnType<typeof limitsValues> }) =>
+      offerService.create({ title, type, rewardValue, weight, always: true, ...when }),
     onSuccess: (o) => {
       toast.success(o.isLive ? `“${o.title}” is on the wheel` : `“${o.title}” is set`)
       void qc.invalidateQueries({ queryKey: ownerKeys.offers })
@@ -166,23 +151,12 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
       // Stay busy until the idea has left the list, so a second tap can not add it twice.
       return qc.invalidateQueries({ queryKey: growKeys.summary })
     },
-    onError: (err) =>
-      toast.error(
-        err instanceof ApiError
-          ? err.reason
-          : err.message === 'time'
-            ? 'Set the start and end time first'
-            : MESSAGES.errors.generic,
-      ),
+    onError: (err) => toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
   })
 
   return (
     <div className="space-y-6">
-      <section className="space-y-2">
-        <h2 className="text-body-lg font-bold text-foreground">How long should new prizes run?</h2>
-        <RunWindowPicker label="How long new prizes run" options={SPIN_LENGTHS} value={run} onChange={setRun} />
-      </section>
-      <motion.div key={day} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
         {need > 0 ? (
           <div
             role="status"
@@ -191,7 +165,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden />
             <div>
               <p className="text-body font-bold text-foreground">
-                Spin is OFF {day === 'today' ? 'today' : 'for tomorrow'} · approve {need} more{' '}
+                Spin is OFF · approve {need} more{' '}
                 {need === 1 ? 'prize' : 'prizes'} to switch it on
               </p>
               <p className="text-caption text-text-secondary">
@@ -207,30 +181,11 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
             <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
             <div>
               <p className="text-body font-bold text-foreground">
-                Spin is ON for {day} · {dayPrizes.length} prizes
+                Spin is ON · {dayPrizes.length} prizes
               </p>
-              {day === 'today' && spin.endsAt && (
+              {spin.prizeUntil && (
                 <p className="text-caption text-text-secondary">
-                  The wheel runs {tillLabel(spin.endsAt)}.
-                  {spin.prizeUntil && ` A prize won now works ${tillLabel(spin.prizeUntil)}.`}
-                </p>
-              )}
-              {spin.hours ? (
-                <p className="mt-1 flex items-start gap-1.5 text-caption font-semibold text-foreground">
-                  <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  <span>
-                    Opens and closes with your shop: {formatClockTime(spin.hours.from)} to{' '}
-                    {formatClockTime(spin.hours.to)} every day.
-                    {day === 'today' && !spin.openNow && spin.opensAt && ` Closed now, opens ${whenText(spin.opensAt)}.`}
-                  </span>
-                </p>
-              ) : (
-                <p className="mt-1 text-caption text-text-secondary">
-                  Runs all day.{' '}
-                  <Link to={ROUTES.owner.settingsShop} className="font-semibold text-primary hover:underline">
-                    Add your shop timings
-                  </Link>{' '}
-                  and it opens and closes with your shop.
+                  A prize won now works {tillLabel(spin.prizeUntil)}.
                 </p>
               )}
             </div>
@@ -238,11 +193,14 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
         )}
       </motion.div>
 
-      {day === 'today' && need === 0 && spin.endsAt && (
-        <CustomerPreview name="Spin & Win" line={spinLine(spin.hours?.from, spin.hours?.to)} action="Spin" endsAt={spin.endsAt} />
+      {ends && <KeepOnCard game="spin" endsAt={ends} />}
+      <PlayTimesCard times={spin.times} />
+
+      {need === 0 && (
+        <CustomerPreview name="Spin & Win" line={SPIN_LINE} action="Spin" times={spin.times} />
       )}
 
-      {day === 'today' && need > 0 && spin.again.length > 0 && (
+      {need > 0 && spin.again.length > 0 && (
         <Card padding="sm" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="min-w-0">
             <p className="text-body font-bold text-foreground">Run your last prizes again?</p>
@@ -254,7 +212,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
             isLoading={again.isPending}
             onClick={() => again.mutate()}
           >
-            Run them today
+            Run them every day
           </Button>
         </Card>
       )}
@@ -289,7 +247,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
       <section className="space-y-3">
         <h2 className="text-body-lg font-bold text-foreground">On the wheel</h2>
         <RunningList
-          empty={`No prizes ${words} yet. Approve ${spin.minPrizes} below.`}
+          empty={`No prizes yet. Approve ${spin.minPrizes} below.`}
           onEdit={(row) => openEdit(row.id)}
           rows={listed.map((p) => ({
             type: 'prize',
@@ -301,46 +259,54 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
                 .join(' · ') || null,
             used: `Won ${p.wins} ${p.wins === 1 ? 'time' : 'times'}`,
             live: p.live,
-            endsAt: p.until ?? p.endsAt,
-            starts: 'begins' in p && typeof p.begins === 'string' ? `Starts ${momentText(p.begins)}` : undefined,
+            endsAt: p.until ?? null,
+            starts: p.begins ? `Starts ${momentText(p.begins)}` : undefined,
           }))}
         />
       </section>
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-body-lg font-bold text-foreground">Prize ideas from your menu</h2>
-          <p className="text-caption text-text-secondary">
-            They must buy the dish or combo to use the prize, so every win brings a bill. Prizes you
-            approve run {words}.
-          </p>
-        </div>
-        {loadingDishes || loadingCombos ? (
-          <SkeletonList rows={2} />
-        ) : targets.length === 0 ? (
-          <p className="text-caption text-text-secondary">
-            Ideas come from your dishes.{' '}
-            <Link to={ROUTES.owner.products} className="font-semibold text-primary hover:underline">
-              Add a dish first
-            </Link>
-          </p>
-        ) : (
-          <SpinIdeas
-            ideas={menuIdeas}
-            hasCombos={targets.some((t) => t.kind === 'combo')}
-            busy={add.isPending}
-            onAdd={(p) => add.mutate(p)}
-            onNotNow={(p) => setHidden(addNotNow(p.title))}
-            onChange={(p) => {
-              setMaking({ on: p.target.kind, start: p.draft })
-            }}
-          />
-        )}
-      </section>
+      <Card padding="sm" className="py-0 sm:px-5">
+        <Accordion type="single" collapsible defaultValue="ideas">
+          <AccordionItem value="ideas">
+            <AccordionTrigger className="min-h-12 items-center hover:no-underline">
+              <span className="min-w-0">
+                <span className="block text-body-lg font-bold text-foreground">
+                  Prize ideas from your menu
+                </span>
+                <span className="block text-caption font-normal text-text-secondary">
+                  Approve one and it is on every day.
+                </span>
+              </span>
+            </AccordionTrigger>
+            <AccordionContent>
+              {loadingDishes || loadingCombos ? (
+                <SkeletonList rows={2} />
+              ) : targets.length === 0 ? (
+                <p className="text-caption text-text-secondary">
+                  Ideas come from your dishes.{' '}
+                  <Link to={ROUTES.owner.products} className="font-semibold text-primary hover:underline">
+                    Add a dish first
+                  </Link>
+                </p>
+              ) : (
+                <SpinIdeas
+                  ideas={menuIdeas}
+                  hasCombos={targets.some((t) => t.kind === 'combo')}
+                  busy={add.isPending}
+                  onAdd={(p) => add.mutate(p)}
+                  onNotNow={(p) => setHidden(addNotNow(p.title))}
+                  onChange={(p) => {
+                    setMaking({ on: p.target.kind, start: p.draft })
+                  }}
+                />
+              )}
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </Card>
 
       {making && (
         <SpinPrizeSheet
-          run={run}
           on={making.on}
           start={making.start}
           targets={targets}
@@ -355,7 +321,6 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
       {editing?.parts && (
         <SpinPrizeSheet
           key={editing.offer.id}
-          run={windowOf(editing.offer)}
           limits={limitsOf(editing.offer)}
           on={editing.parts.draft?.target.startsWith('product:') ? 'product' : 'combo'}
           start={null}
@@ -367,6 +332,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
           onSave={(p, when, done) =>
             void saveEdit({
               ...when,
+              always: true,
               title: p.title,
               type: p.type,
               rewardValue: p.rewardValue,

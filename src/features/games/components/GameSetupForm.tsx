@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MessageCircle } from 'lucide-react'
 import { SegmentedControl } from '@/components/navigation/SegmentedControl'
@@ -6,11 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { ROUTES } from '@/constants/routes'
-import { RunWindowPicker } from '@/features/owner/components/grow/RunWindowPicker'
-import { hoursFromNow, tillLabel } from '@/features/owner/components/grow/growTime'
-import { CUSTOM, customTimes, newWindow } from '@/features/owner/prizeTime'
+import { PlayTimesCard } from '@/features/owner/components/grow/PlayTimesCard'
 import { formatRupees } from '@/features/wallet/coinMoney'
-import { momentText } from '@/utils/timeLeft'
 import { toast } from '@/utils/toast'
 import { prizeLine } from '../gameLooks'
 import { draftsFrom, normalPrice, prizeKey, prizeName, safeIdea } from '../prizeDraft'
@@ -20,9 +17,7 @@ import { CustomerPreview } from './CustomerPreview'
 import { PrizeBox } from './PrizeBox'
 import { PrizeSheet } from './PrizeSheet'
 
-const LENGTH: Record<number, string> = { 24: '1 day', 48: '2 days', 168: '1 week', 720: '1 month' }
-
-/** Start a game: which layers win which prizes, how many a winner sees, and for how long. */
+/** Start a game: which layers win which prizes, and how many a winner sees. It then runs every day. */
 export function GameSetupForm({ page }: { page: GamePage }) {
   const { choices, menu, last, message, safe } = page
   const { start } = useOwnerGameActions(page.game as GameKey)
@@ -45,17 +40,6 @@ export function GameSetupForm({ page }: { page: GamePage }) {
     edit: PrizeDraft | null
   } | null>(null)
   const [show, setShow] = useState(last?.show ?? 2)
-  const [run, setRun] = useState(() =>
-    newWindow(String(last && choices.hours.includes(last.hours) ? last.hours : choices.hours[0])),
-  )
-  const own = run.length === CUSTOM ? customTimes(run) : null
-  const hours = run.length === CUSTOM ? null : Number(run.length)
-  const endsAt = useMemo(
-    () => (hours !== null ? hoursFromNow(hours) : (own?.till.toISOString() ?? null)),
-    // The two times are typed: the same words are the same moment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hours, run.from, run.till],
-  )
   const [whatsapp, setWhatsapp] = useState(false)
   // Never more than there are prizes.
   const shown = Math.min(show, Math.max(1, big.length))
@@ -64,9 +48,7 @@ export function GameSetupForm({ page }: { page: GamePage }) {
       ? 'Switch on at least one prize'
       : empty.length > 0
         ? `Add a prize for ${empty[0] ?? goal} layers, or switch it off`
-        : endsAt === null
-          ? 'Set the start and end time'
-          : null
+        : null
 
   function put(prize: PrizeDraft, instead: PrizeDraft | null = null) {
     const key = prizeKey(prize, menu)
@@ -142,40 +124,14 @@ export function GameSetupForm({ page }: { page: GamePage }) {
         </section>
       )}
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-body-lg font-bold text-foreground">
-            {big.length > 1 ? 3 : 2}. For how long?
-          </h2>
-          <p className="text-caption text-text-secondary">
-            The game stops by itself. A prize won now works {tillLabel(choices.prizeUntil)}, when
-            you close.
-          </p>
-        </div>
-        <RunWindowPicker
-          label="How long the game runs"
-          options={choices.hours.map((h) => ({
-            value: String(h),
-            label: LENGTH[h] ?? `${h} hours`,
-          }))}
-          value={run}
-          onChange={setRun}
-        />
-        {endsAt && (
-          <p className="text-body font-bold text-foreground">
-            {own?.from
-              ? `Starts ${momentText(own.from.toISOString())}, runs ${tillLabel(endsAt)}`
-              : `Runs ${tillLabel(endsAt)}`}
-          </p>
-        )}
-      </section>
+      <PlayTimesCard times={page.times} />
 
       {prizes.length > 0 && (
         <CustomerPreview
           name={page.name}
           line={prizeLine(big.length > 0 ? shown : 0, prizes.find((p) => p.at !== null)?.at)}
           action="Play"
-          endsAt={endsAt}
+          times={page.times}
           prize={{
             title: prizeName(prizes[0], menu),
             normalPrice: normalPrice(prizes[0], menu),
@@ -217,21 +173,14 @@ export function GameSetupForm({ page }: { page: GamePage }) {
           onClick={() =>
             start.mutate(
               {
-                hours,
-                startsAt: own?.from?.toISOString() ?? null,
-                endsAt: own?.till.toISOString() ?? null,
+                always: true,
                 show: shown,
                 message: whatsapp && Boolean(message?.ready),
                 prizes,
               },
               {
                 onSuccess: () =>
-                  own?.from
-                    ? toast.success(`${page.name} is set`, 'It starts by itself at your time.')
-                    : toast.success(
-                        `${page.name} is on`,
-                        'Customers see it on your shop page now.',
-                      ),
+                  toast.success(`${page.name} is on`, 'It runs every day until you stop it.'),
               },
             )
           }

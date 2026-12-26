@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useOwnerBusiness, useSubscription } from '../hooks/useOwner'
+import { useOwnerBusiness } from '../hooks/useOwner'
 import { useProducts } from '../hooks/useProducts'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -19,7 +19,6 @@ import { cn } from '@/utils/cn'
 import { ApiError } from '@/types/api'
 import {
   OFFER_TYPE_OPTIONS,
-  defaultOfferDates,
   offerSchema,
   type OfferSchema,
 } from '../offerSchema'
@@ -35,7 +34,7 @@ import {
   type WheelId,
 } from '../spinBuilder'
 import type { Offer, OfferFormValues, OfferType } from '../types'
-import { NO_LIMITS, limitsOf, limitsProblem, limitsValues, newWindow, windowOf, windowValues } from '../prizeTime'
+import { NO_LIMITS, limitsOf, limitsProblem, limitsValues } from '../prizeTime'
 import { PrizeWhen } from './grow/PrizeWhen'
 
 /** Prefill values for a brand-new offer (e.g. from a suggestion). */
@@ -51,14 +50,11 @@ interface OfferFormProps {
 }
 
 function initialValues(offer?: Offer, seed?: OfferSeed): OfferSchema {
-  const dates = defaultOfferDates()
   return {
     title: offer?.title ?? seed?.title ?? '',
     type: offer?.type ?? seed?.type ?? 'percentage',
     rewardValue: offer?.rewardValue ?? seed?.rewardValue ?? '',
     description: offer?.description ?? '',
-    startsAt: offer?.startsAt ?? dates.startsAt,
-    endsAt: offer?.endsAt ?? dates.endsAt,
     totalQuantity: offer?.totalQuantity != null ? String(offer.totalQuantity) : '',
   }
 }
@@ -81,12 +77,8 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
     mode: 'onTouched',
   })
 
-  const { data: sub } = useSubscription()
-  const maxDays = sub?.plan?.limits.maxOfferDays ?? null
-  const [run, setRun] = useState(() => (offer ? windowOf(offer) : newWindow('month')))
   const [limits, setLimits] = useState(() => (offer ? limitsOf(offer) : NO_LIMITS))
-  const dates = windowValues(run)
-  const timesOk = dates !== null && limitsProblem(limits) === null
+  const timesOk = limitsProblem(limits) === null
 
   const type = form.watch('type')
   const title = form.watch('title')
@@ -124,8 +116,7 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
 
   async function submit(values: OfferSchema) {
     try {
-      if (!dates) return
-      await onSubmit({ ...values, ...dates, ...limitsValues(limits), image, weight: HOW_OFTEN[often].weight })
+      await onSubmit({ ...values, always: true, ...limitsValues(limits), image, weight: HOW_OFTEN[often].weight })
       toast.success(offer ? 'Offer updated' : 'Offer created')
       onDone()
     } catch (err) {
@@ -137,7 +128,6 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
   const { data: business } = useOwnerBusiness()
   const [filling, setFilling] = useState<WheelId | null>(null)
   async function fillWheel(id: WheelId) {
-    if (!dates) return
     setFilling(id)
     let made = 0
     try {
@@ -147,7 +137,7 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
           title: text.title,
           type: slice.kind,
           rewardValue: text.reward,
-          ...dates,
+          always: true,
           weight: HOW_OFTEN[slice.often].weight,
         })
         made++
@@ -343,14 +333,7 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
         <p className="text-sm text-text-secondary">{title || 'Pick what they win'}</p>
       </div>
 
-      <div className="space-y-1.5">
-        <PrizeWhen limits={limits} onLimits={setLimits} run={run} onRun={setRun} fixed={Boolean(offer)} />
-        {typeof maxDays === 'number' && (
-          <p className="text-xs text-text-muted">
-            Up to {maxDays} {maxDays === 1 ? 'day' : 'days'} ({sub?.plan?.name ?? 'your'} plan)
-          </p>
-        )}
-      </div>
+      <PrizeWhen limits={limits} onLimits={setLimits} />
 
       <button
         type="button"

@@ -20,10 +20,7 @@ import {
   NO_LIMITS,
   limitsProblem,
   limitsValues,
-  windowValues,
-  windowWords,
   type PrizeLimits,
-  type RunWindow,
 } from '@/features/owner/prizeTime'
 import type { Product } from '@/features/owner/productTypes'
 import { HOW_OFTEN, type HowOften } from '@/features/owner/spinBuilder'
@@ -62,12 +59,7 @@ const SAVED = 'Your combos'
 
 export type SpinPrizeOn = SpinTarget['kind']
 
-/** When it runs, as the server saves it. */
-type WhenValues = NonNullable<ReturnType<typeof windowValues>> & ReturnType<typeof limitsValues>
-
 interface SpinPrizeSheetProps {
-  /** How long it runs, to start from. */
-  run: RunWindow
   limits?: PrizeLimits
   /** What it opens on: one item, or a combo. */
   on: SpinPrizeOn
@@ -80,7 +72,7 @@ interface SpinPrizeSheetProps {
   /** Prizes already on the wheel, for the preview. */
   onWheel: PublicOffer[]
   saving: boolean
-  onSave: (prize: NewPrize, when: WhenValues, done: () => void) => void
+  onSave: (prize: NewPrize, when: ReturnType<typeof limitsValues>, done: () => void) => void
   onClose: () => void
 }
 
@@ -91,7 +83,6 @@ interface SpinPrizeSheetProps {
  * in ₹ or as % off.
  */
 export function SpinPrizeSheet({
-  run: startRun,
   limits: startLimits = NO_LIMITS,
   on: opensOn,
   start,
@@ -104,10 +95,8 @@ export function SpinPrizeSheet({
   onClose,
 }: SpinPrizeSheetProps) {
   const [on, setOn] = useState(opensOn)
-  const [run, setRun] = useState(startRun)
   const [limits, setLimits] = useState(startLimits)
-  const dates = windowValues(run)
-  const when = dates && limitsProblem(limits) === null ? { ...dates, ...limitsValues(limits) } : null
+  const when = limitsProblem(limits) === null ? limitsValues(limits) : null
   const [draft, setDraft] = useState<SpinDraft>(edit?.draft ?? start ?? EMPTY)
   const [dishes, setDishes] = useState<DishCount[]>(edit?.dishes ?? [])
   // The combo's price follows its dishes until the shop types one.
@@ -258,24 +247,27 @@ export function SpinPrizeSheet({
       >
         <SheetHeader className="shrink-0 gap-2 border-b border-border px-4 py-3 sm:pl-5 md:flex-row md:pr-14 md:items-center md:justify-between">
           <div className="pr-10 md:pr-0">
-            <SheetTitle>{edit ? 'Edit prize' : run.length === 'custom' ? 'New prize' : `New prize ${windowWords(run)}`}</SheetTitle>
+            <SheetTitle>{edit ? 'Edit prize' : 'New prize'}</SheetTitle>
             <SheetDescription className="sr-only">
               Pick from your menu, set the price and save.
             </SheetDescription>
           </div>
-          <SegmentedControl<SpinPrizeOn>
-            ariaLabel="Prize on"
-            className="grid w-full grid-cols-2 md:w-80"
-            options={[
-              { value: 'product', label: 'Single item' },
-              { value: 'combo', label: 'Create combo' },
-            ]}
-            value={on}
-            onChange={(next) => {
-              setOn(next)
-              clear()
-            }}
-          />
+          {/* What is being changed stays what it is: one item, or a combo. */}
+          {!edit && !start && (
+            <SegmentedControl<SpinPrizeOn>
+              ariaLabel="Prize on"
+              className="grid w-full grid-cols-2 md:w-80"
+              options={[
+                { value: 'product', label: 'Single item' },
+                { value: 'combo', label: 'Create combo' },
+              ]}
+              value={on}
+              onChange={(next) => {
+                setOn(next)
+                clear()
+              }}
+            />
+          )}
         </SheetHeader>
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -506,7 +498,7 @@ export function SpinPrizeSheet({
                       </p>
                     )}
                   </div>
-                  <PrizeWhen limits={limits} onLimits={setLimits} run={run} onRun={setRun} fixed={edit !== null} />
+                  <PrizeWhen limits={limits} onLimits={setLimits} />
                 </>
               )}
             </div>

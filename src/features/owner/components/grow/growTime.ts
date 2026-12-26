@@ -1,9 +1,8 @@
 /**
  * Times for the Grow page. Combos and offers run for some hours from now, or
- * till a picked time. Spin prizes run for one day.
+ * till a picked time. Spin prizes and games run every day.
  */
 export type RunFor = '2' | '4' | '24' | 'custom'
-export type SpinDay = 'today' | 'tomorrow'
 
 /** YYYY-MM-DD for a local date. */
 export function ymd(d: Date): string {
@@ -29,11 +28,6 @@ export function endTime(choice: RunFor, custom: string, now = new Date()): Date 
   const end = new Date(custom)
   return end.getTime() > now.getTime() ? end : null
 }
-
-export const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
-
-/** The date of a spin day. */
-export const spinDate = (day: SpinDay) => dayFromToday(day === 'today' ? 0 : 1)
 
 /** "Till tonight" / "Till 25 Dec" for a whole day, "Till 6:30 pm today" for an hour. */
 export function untilLabel(endsAt: string | null | undefined): string {
