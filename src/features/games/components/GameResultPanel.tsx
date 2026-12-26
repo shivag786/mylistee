@@ -10,13 +10,15 @@ import { saveTitle } from '@/features/wallet/prizeSaving'
 import { coinsToRupees, formatRupees, useCoinValue } from '@/features/wallet/coinMoney'
 import { cn } from '@/utils/cn'
 import type { GameClaim, GamePrizeChoice, GameResult, ShopGame } from '../types'
+import { LockedPrize } from './LockedPrize'
 
 /** After the tower: choose a prize, take the coins, or try again. */
 export function GameResultPanel({
   shop,
   game,
   next,
-  layers,
+  layers: counted,
+  signedIn,
   result,
   failed,
   claimed,
@@ -25,6 +27,7 @@ export function GameResultPanel({
   onAgain,
   onNext,
   onTake,
+  onUnlock,
   onWallet,
 }: {
   shop: string
@@ -32,6 +35,7 @@ export function GameResultPanel({
   /** The level after this one, when it is running. */
   next: ShopGame | null
   layers: number
+  signedIn: boolean
   /** null while the server is asked. */
   result: GameResult | null
   failed: boolean
@@ -41,9 +45,13 @@ export function GameResultPanel({
   onAgain: () => void
   onNext: () => void
   onTake: (prize: GamePrizeChoice | null) => void
+  /** A guest wants to see what is locked. */
+  onUnlock: () => void
   onWallet: () => void
 }) {
   const coinValue = useCoinValue()
+  // The page may have been left for the sign-in: then only the server knows how far it got.
+  const layers = result?.layers ?? counted
   const [picked, setPicked] = useState<string | null>(null)
   const worth = (coins: number) => formatRupees(coinsToRupees(coins, coinValue))
   const more = (n: number) => (n > 1 ? `${n} more layers` : '1 more layer')
@@ -119,6 +127,17 @@ export function GameResultPanel({
       </div>
     )
   }
+
+  if (result.locked)
+    return (
+      <LockedPrize
+        title={result.won ? `${game.name} complete!` : 'You still win a prize!'}
+        shop={shop}
+        busy={busy}
+        onOpen={onUnlock}
+        onAgain={onAgain}
+      />
+    )
 
   const choices = (
     <ul className="space-y-2">
@@ -247,19 +266,21 @@ export function GameResultPanel({
             ? `Only ${more(flag.at - layers)} to ${flag.prize ? 'your first prize' : `${flag.coins} sure coins`}.`
             : toWin}
       </p>
-      <Button fullWidth onClick={onAgain} disabled={busy}>
-        Play again
-      </Button>
       {result.coins > 0 && (
         <Button
-          variant="outline"
-          size="md"
           fullWidth
           isLoading={busy}
           leftIcon={<Coins className="size-4" />}
           onClick={() => onTake(null)}
         >
-          Take {result.coins} coins
+          {signedIn ? `Take ${result.coins} coins` : `Sign in to take ${result.coins} coins`}
+        </Button>
+      )}
+      {result.coins > 0 ? (
+        again()
+      ) : (
+        <Button fullWidth onClick={onAgain} disabled={busy}>
+          Play again
         </Button>
       )}
     </div>

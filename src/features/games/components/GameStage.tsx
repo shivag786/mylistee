@@ -29,8 +29,9 @@ type Step = 'intro' | 'play' | 'candles' | 'result'
 const reasonOf = (err: unknown) => (err instanceof ApiError ? err.reason : MESSAGES.errors.generic)
 
 /**
- * One game over the whole screen. Anyone plays, as often as they like; taking
- * what was won asks for a sign-in. The server decides what a play earned.
+ * One game over the whole screen. Anyone plays, as often as they like; what a
+ * guest won is locked, and the sign-in opens it in the same place. The server
+ * decides what a play earned.
  */
 export function GameStage({
   slug,
@@ -73,7 +74,8 @@ export function GameStage({
   /** Answers of an earlier play must not land in this one. */
   const round = useRef(0)
 
-  async function ask(layers: number) {
+  /** `opening`: the customer has just signed in for this prize, so it is given at once. */
+  async function ask(layers: number, opening = false) {
     const mine = round.current
     setFailed(false)
     setBusy(true)
@@ -82,7 +84,15 @@ export function GameStage({
       const answer = await gameService.finish(key, layers)
       if (mine !== round.current) return
       if (answer.won) gameStore.setDone(slug, game.game)
-      if (answer.prizes.length > 0 || answer.coins > 0) gameStore.wait(slug, game.game, key)
+      if (answer.locked || answer.prizes.length > 0 || answer.coins > 0) gameStore.wait(slug, game.game, key)
+      else gameStore.clear(slug)
+      // Nothing to choose, and no bigger prize to try for: it goes straight into the wallet.
+      const only = answer.prizes.length === 1 && !answer.prizes[0].held && (answer.won || game.prizes === 0)
+      if (opening && only) {
+        wanted.current = answer.prizes[0]
+        await take()
+        if (mine !== round.current) return
+      }
       setResult(answer)
     } catch (err) {
       if (mine !== round.current) return
@@ -149,7 +159,7 @@ export function GameStage({
   useEffect(() => {
     if (!waiting || asked.current) return
     asked.current = true
-    void hooks.current.ask(0)
+    void hooks.current.ask(0, true)
   }, [waiting])
 
   // The tower stands above the panel, however tall that is.
@@ -196,6 +206,12 @@ export function GameStage({
       taking.current = false
       setBusy(false)
     }
+  }
+
+  /** Signed in: show what was locked, or take what was tapped. */
+  async function signedIn() {
+    if (result?.locked) await ask(hud.layers, true)
+    else await take()
   }
 
   function choose(prize: GamePrizeChoice | null) {
@@ -268,6 +284,7 @@ export function GameStage({
             game={game}
             {...hud}
             banner={banner}
+            signedIn={isAuthenticated}
             timed={Boolean(look.time || look.melts)}
             meter={meter}
             meterText={meterText}
@@ -320,7 +337,9 @@ export function GameStage({
                     {s.prize ? (
                       <>
                         <Gift className="size-5 shrink-0" aria-hidden /> {s.at} layers:{' '}
-                        {s.prize.name} for {formatRupees(s.prize.price)}, even if you lose
+                        {isAuthenticated
+                          ? `${s.prize.name} for ${formatRupees(s.prize.price)}, even if you lose`
+                          : 'a sure prize, even if you lose'}
                       </>
                     ) : (
                       <>
@@ -341,6 +360,7 @@ export function GameStage({
               game={game}
               next={next}
               layers={hud.layers}
+              signedIn={isAuthenticated}
               result={result}
               failed={failed}
               claimed={claimed}
@@ -349,6 +369,7 @@ export function GameStage({
               onAgain={begin}
               onNext={onNext}
               onTake={choose}
+              onUnlock={() => setAskSignIn(true)}
               onWallet={() => navigate(ROUTES.wallet)}
             />
           )}
@@ -358,8 +379,12 @@ export function GameStage({
       <SignInDialog
         open={askSignIn}
         onOpenChange={setAskSignIn}
-        reason={`Sign in to keep what you won at ${shop}. It is kept for you.`}
-        onSignedIn={take}
+        reason={
+          result?.locked
+            ? `Sign in to see your prize from ${shop}. It is kept for you.`
+            : `Sign in to keep what you won at ${shop}. It is kept for you.`
+        }
+        onSignedIn={signedIn}
       />
     </DialogContent>
   )

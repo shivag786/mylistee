@@ -49,7 +49,11 @@ export interface GamePrizeChoice {
 
 export interface GameResult {
   won: boolean
+  /** How far the tower counted. Absent on an older API, as `locked`. */
+  layers?: number
   coins: number
+  /** A prize waits; which one is told after the sign-in (then it is in `prizes`). */
+  locked?: boolean
   prizes: GamePrizeChoice[]
   /** Today's prize of this game was taken before. */
   doneToday?: boolean

@@ -14,6 +14,7 @@ export function GameHud({
   layers,
   lives,
   banner,
+  signedIn,
   timed,
   meter,
   meterText,
@@ -23,6 +24,8 @@ export function GameHud({
   lives: number
   /** The flag just reached. */
   banner: SafePoint | null
+  /** A guest is not told which prize it is. */
+  signedIn: boolean
   timed: boolean
   /** Written every frame by the game, so React does not draw 60 times a second. */
   meter: RefObject<HTMLDivElement | null>
@@ -133,7 +136,7 @@ export function GameHud({
             <p className="text-title font-extrabold leading-tight">{banner.prize ? 'You won a prize!' : `${banner.at} layers, safe!`}</p>
             <p className="text-caption font-semibold">
               {banner.prize
-                ? `${banner.prize.name} for ${formatRupees(banner.prize.price)} is yours.${game.prizes > 0 ? ' Go on for a bigger one!' : ''}`
+                ? `${signedIn ? `${banner.prize.name} for ${formatRupees(banner.prize.price)}` : 'It'} is yours.${game.prizes > 0 ? ' Go on for a bigger one!' : ''}`
                 : banner.coins > 0
                 ? `${banner.coins} coins are yours, even if you lose now.`
                 : 'The flag is up. Keep going!'}
