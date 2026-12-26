@@ -11,6 +11,12 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { DishPicker } from '@/features/owner/components/DishPicker'
+import {
+  PickSteps,
+  PickedBar,
+  focusSheet,
+  type PickStep,
+} from '@/features/owner/components/PickSteps'
 import { PrizeWhen } from '@/features/owner/components/grow/PrizeWhen'
 import { NO_LIMITS, limitsProblem, type PrizeLimits } from '@/features/owner/prizeTime'
 import { formatRupees } from '@/features/wallet/coinMoney'
@@ -22,7 +28,10 @@ import type { GameDish, PrizeDraft } from '../types'
 const PERCENTS = [10, 20, 30, 50]
 const START_PERCENT = 20
 
-/** Make one prize: tap the dish (or 2 to 5 for a combo); the price comes by itself and can only be lowered. */
+/**
+ * Make one prize in two steps: tap the dish (or 2 to 5 for a combo), then its price,
+ * which comes by itself and can only be lowered.
+ */
 export function PrizeSheet({
   kind,
   at,
@@ -30,6 +39,8 @@ export function PrizeSheet({
   start = null,
   menu,
   comboItems,
+  turned,
+  onTurn,
   onClose,
   onAdd,
 }: {
@@ -42,6 +53,9 @@ export function PrizeSheet({
   start?: PrizeDraft | null
   menu: GameDish[]
   comboItems: { min: number; max: number }
+  /** On the other step than the one it opened on; kept by the page, for Back. */
+  turned: boolean
+  onTurn: (turned: boolean) => void
   onClose: () => void
   onAdd: (prize: PrizeDraft) => void
 }) {
@@ -51,6 +65,10 @@ export function PrizeSheet({
   const [percent, setPercent] = useState<number | null>(start ? null : START_PERCENT)
   const [typed, setTyped] = useState(start ? String(start.price) : '')
   const combo = kind === 'combo'
+  // One to change opens on its price, a new one on the menu.
+  const first: PickStep = start ? 'price' : 'dishes'
+  const step: PickStep = turned ? (first === 'price' ? 'dishes' : 'price') : first
+  const go = (to: PickStep) => onTurn(to !== first)
 
   const normal = normalPrice({ items }, menu) ?? 0
   const price = percent === null ? Number(typed) || 0 : normal > 0 ? priceAt(normal, percent) : 0
@@ -63,6 +81,12 @@ export function PrizeSheet({
     to: limits.to,
     perDay: limits.perDay,
   }
+  const names = items.flatMap((i) => {
+    const dish = menu.find((d) => d.productId === i.productId)
+    return dish ? [i.quantity > 1 ? `${i.quantity}× ${dish.name}` : dish.name] : []
+  })
+  const least = combo ? comboItems.min : 1
+  const canPrice = names.length >= least
   const problem = prizeProblem(prize, menu, comboItems) ?? limitsProblem(limits)
 
   function toggle(dish: GameDish) {
@@ -82,7 +106,11 @@ export function PrizeSheet({
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="right" className="flex w-full max-w-lg flex-col gap-0 p-0 sm:max-w-lg">
+      <SheetContent
+        side="right"
+        onOpenAutoFocus={focusSheet}
+        className="flex w-full max-w-lg flex-col gap-0 p-0 outline-none sm:max-w-lg"
+      >
         <SheetHeader className="border-b border-border px-5 py-4">
           <SheetTitle>
             {combo ? 'Combo prize' : 'Dish prize'} · {place}
@@ -93,6 +121,7 @@ export function PrizeSheet({
               : 'Tap the dish the winner gets for less.'}
           </SheetDescription>
         </SheetHeader>
+        <PickSteps step={step} canPrice={canPrice} onStep={go} />
 
         <DishPicker
           menu={menu}
@@ -100,13 +129,37 @@ export function PrizeSheet({
           several={combo}
           onToggle={toggle}
           onCount={count}
-          className="flex-1 px-4 pt-4 sm:px-5"
+          className={cn('flex-1 px-4 pt-4 sm:px-5', step === 'price' && 'hidden')}
         />
+        {step === 'dishes' && (
+          <PickedBar
+            names={names}
+            total={normal}
+            hint={
+              canPrice
+                ? ''
+                : names.length > 0
+                  ? `Add ${least - names.length} more dish to make a combo.`
+                  : combo
+                    ? `Tap ${comboItems.min} to ${comboItems.max} dishes.`
+                    : 'Tap the dish the winner gets for less.'
+            }
+            canPrice={canPrice}
+            onNext={() => go('price')}
+          />
+        )}
 
-        {/* The price stays in sight while dishes are picked. */}
-        <SheetFooter className="block max-h-[62dvh] space-y-3 overflow-y-auto border-t border-border px-5 py-4">
+        <SheetFooter
+          className={cn(
+            'mt-0 block min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4',
+            step === 'dishes' && 'hidden',
+          )}
+        >
           {items.length > 0 && (
             <>
+              <p className="break-words text-body font-bold leading-tight text-foreground">
+                {names.join(' + ')}
+              </p>
               <div className="flex items-end justify-between gap-3">
                 <div>
                   <p className="text-caption text-text-secondary">

@@ -100,11 +100,16 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   )
   const [making, setMaking] = useState<{ on: SpinPrizeOn; start: SpinDraft | null } | null>(null)
   const [editing, setEditing] = useState<{ offer: Offer; parts: PrizeParts | null } | null>(null)
-  // Back closes the prize being made or changed, the same as Cancel.
-  useBackSteps(Number(making !== null || editing !== null), () => {
+  /** On a phone a prize is made in two steps; on the one it did not open on. */
+  const [turned, setTurned] = useState(false)
+  const inForm = making !== null || editing !== null
+  function closeForm() {
     setMaking(null)
     setEditing(null)
-  })
+    setTurned(false)
+  }
+  // Back goes to the step before, then closes the prize, the same as Cancel.
+  useBackSteps(inForm ? 1 + Number(turned) : 0, (to) => (to === 1 ? setTurned(false) : closeForm()))
   const update = useUpdateOffer()
 
   /** One made from the menu opens on the same screen again; any other in the plain form. */
@@ -311,7 +316,9 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
           onWheel={onWheel}
           saving={add.isPending}
           onSave={(p, when, done) => add.mutate({ ...p, when }, { onSuccess: done })}
-          onClose={() => setMaking(null)}
+          turned={turned}
+          onTurn={setTurned}
+          onClose={closeForm}
         />
       )}
 
@@ -343,7 +350,9 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
                 toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
               )
           }
-          onClose={() => setEditing(null)}
+          turned={turned}
+          onTurn={setTurned}
+          onClose={closeForm}
         />
       )}
       <Sheet

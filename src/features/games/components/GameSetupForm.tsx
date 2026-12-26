@@ -40,8 +40,14 @@ export function GameSetupForm({ page }: { page: GamePage }) {
     at: number | null
     edit: PrizeDraft | null
   } | null>(null)
-  // Back closes the prize being made or changed, the same as leaving it with ✕.
-  useBackSteps(Number(open !== null), () => setOpen(null))
+  /** A prize is made in two steps; on the one it did not open on. */
+  const [turned, setTurned] = useState(false)
+  function closePrize() {
+    setOpen(null)
+    setTurned(false)
+  }
+  // Back goes to the step before, then closes the prize, the same as leaving it with ✕.
+  useBackSteps(open ? 1 + Number(turned) : 0, (to) => (to === 1 ? setTurned(false) : closePrize()))
   const [show, setShow] = useState(last?.show ?? 2)
   const [whatsapp, setWhatsapp] = useState(false)
   // Never more than there are prizes.
@@ -58,7 +64,7 @@ export function GameSetupForm({ page }: { page: GamePage }) {
     if (all.some((p) => p !== instead && prizeKey(p, menu) === key))
       return void toast.info('This prize is already there')
     setAll(instead ? all.map((p) => (p === instead ? prize : p)) : [...all, prize])
-    setOpen(null)
+    closePrize()
   }
 
   return (
@@ -208,7 +214,9 @@ export function GameSetupForm({ page }: { page: GamePage }) {
             start={open.edit}
             menu={menu}
             comboItems={choices.comboItems}
-            onClose={() => setOpen(null)}
+            turned={turned}
+            onTurn={setTurned}
+            onClose={closePrize}
             onAdd={(prize) => put(prize, open.edit)}
           />
         )}

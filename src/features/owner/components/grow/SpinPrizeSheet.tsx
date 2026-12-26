@@ -47,6 +47,7 @@ import { wheelSlices } from '@/features/spinner/wheel'
 import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
 import { DishPicker, type DishCount } from '../DishPicker'
+import { PickSteps, PickedBar, focusSheet, type PickStep } from '../PickSteps'
 import { GiveLine } from './SpinIdeas'
 import { PrizeWhen } from './PrizeWhen'
 import { rupees } from './growTime'
@@ -71,6 +72,9 @@ interface SpinPrizeSheetProps {
   products: Product[]
   /** Prizes already on the wheel, for the preview. */
   onWheel: PublicOffer[]
+  /** On the other step than the one it opened on; kept by the page, for Back. */
+  turned: boolean
+  onTurn: (turned: boolean) => void
   saving: boolean
   onSave: (prize: NewPrize, when: ReturnType<typeof limitsValues>, done: () => void) => void
   onClose: () => void
@@ -78,7 +82,7 @@ interface SpinPrizeSheetProps {
 
 /**
  * Make a wheel prize on one screen: the menu on one side, what was picked with
- * its price and Save on the other (under it on a phone). On one item the shop
+ * its price and Save on the other; on a phone one after the other. On one item the shop
  * types ₹ or % off; for a combo it adds dishes and sets the price winners pay,
  * in ₹ or as % off.
  */
@@ -90,11 +94,17 @@ export function SpinPrizeSheet({
   targets,
   products,
   onWheel,
+  turned,
+  onTurn,
   saving,
   onSave,
   onClose,
 }: SpinPrizeSheetProps) {
   const [on, setOn] = useState(opensOn)
+  // Something to change opens on its price, a new prize on the menu.
+  const first: PickStep = edit || start ? 'price' : 'dishes'
+  const step: PickStep = turned ? (first === 'price' ? 'dishes' : 'price') : first
+  const go = (to: PickStep) => onTurn(to !== first)
   const [limits, setLimits] = useState(startLimits)
   const when = limitsProblem(limits) === null ? limitsValues(limits) : null
   const [draft, setDraft] = useState<SpinDraft>(edit?.draft ?? start ?? EMPTY)
@@ -159,6 +169,7 @@ export function SpinPrizeSheet({
   const exists =
     prize !== null && onWheel.some((p) => p.title.toLowerCase() === prize.title.toLowerCase())
   const any = Boolean(target) || parts.length > 0
+  const canPrice = Boolean(target) || parts.length >= COMBO_DISHES.min
 
   function clear() {
     setDraft(EMPTY)
@@ -218,6 +229,7 @@ export function SpinPrizeSheet({
       if (!more) return onClose()
       setSaved((n) => n + 1)
       clear()
+      go('dishes')
     })
   }
 
@@ -243,7 +255,8 @@ export function SpinPrizeSheet({
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="right"
-        className="flex h-dvh w-full max-w-5xl flex-col gap-0 p-0 sm:max-w-5xl"
+        onOpenAutoFocus={focusSheet}
+        className="flex h-dvh w-full max-w-5xl flex-col gap-0 p-0 outline-none sm:max-w-5xl"
       >
         <SheetHeader className="shrink-0 gap-2 border-b border-border px-4 py-3 sm:pl-5 md:flex-row md:pr-14 md:items-center md:justify-between">
           <div className="pr-10 md:pr-0">
@@ -256,7 +269,7 @@ export function SpinPrizeSheet({
           {!edit && !start && (
             <SegmentedControl<SpinPrizeOn>
               ariaLabel="Prize on"
-              className="grid w-full grid-cols-2 md:w-80"
+              className={cn('grid w-full grid-cols-2 md:w-80', step === 'price' && 'max-md:hidden')}
               options={[
                 { value: 'product', label: 'Single item' },
                 { value: 'combo', label: 'Create combo' },
@@ -269,6 +282,7 @@ export function SpinPrizeSheet({
             />
           )}
         </SheetHeader>
+        <PickSteps step={step} canPrice={canPrice} onStep={go} className="md:hidden" />
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <DishPicker
@@ -288,10 +302,36 @@ export function SpinPrizeSheet({
                 ),
               )
             }
-            className="min-w-0 flex-1 px-4 pt-3 sm:px-5 md:pb-4"
+            className={cn(
+              'min-w-0 flex-1 px-4 pt-3 sm:px-5 md:pb-4',
+              step === 'price' && 'max-md:hidden',
+            )}
           />
+          {step === 'dishes' && (
+            <PickedBar
+              names={target ? [target.name] : parts.map((p) => (p.quantity > 1 ? `${p.quantity}× ${p.name}` : p.name))}
+              total={target?.price ?? total}
+              hint={
+                canPrice
+                  ? ''
+                  : on === 'product'
+                    ? 'Tap the item to give money off on.'
+                    : parts.length > 0
+                      ? `Add ${COMBO_DISHES.min - parts.length} more dish to make a combo.`
+                      : `Tap + on ${COMBO_DISHES.min} to ${COMBO_DISHES.max} dishes.`
+              }
+              canPrice={canPrice}
+              onNext={() => go('price')}
+              className="md:hidden"
+            />
+          )}
 
-          <SheetFooter className="mt-0 flex max-h-[62dvh] shrink-0 flex-col gap-0 border-t border-border bg-surface p-0 md:max-h-none md:w-88 md:border-l md:border-t-0">
+          <SheetFooter
+            className={cn(
+              'mt-0 flex min-h-0 flex-col gap-0 bg-surface p-0 max-md:flex-1 md:w-88 md:shrink-0 md:border-l md:border-border',
+              step === 'dishes' && 'max-md:hidden',
+            )}
+          >
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:px-5 md:py-4">
               <div className="hidden rounded-card bg-stage p-3 text-center text-white md:block">
                 <SpinnerWheel
@@ -336,7 +376,7 @@ export function SpinPrizeSheet({
                   ) : (
                     <ul
                       aria-label="In this combo"
-                      className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+                      className="flex flex-wrap items-center gap-1.5"
                     >
                       <AnimatePresence initial={false} mode="popLayout">
                         {parts.map((p, i) => (
@@ -357,7 +397,11 @@ export function SpinPrizeSheet({
                               <button
                                 type="button"
                                 aria-label={`Remove ${p.name}`}
-                                onClick={() => toggle(p)}
+                                onClick={() => {
+                                  toggle(p)
+                                  // Nothing left to price: back to the menu.
+                                  if (parts.length === 1) go('dishes')
+                                }}
                                 className="grid size-9 place-items-center rounded-full text-text-secondary"
                               >
                                 <X className="size-4" aria-hidden />
