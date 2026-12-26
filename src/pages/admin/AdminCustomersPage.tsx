@@ -1,14 +1,6 @@
 import { useState } from 'react'
-import { MoreHorizontal, Ban, ShieldX, RotateCcw, KeyRound, Copy, Presentation } from 'lucide-react'
+import { MoreHorizontal, Ban, ShieldX, RotateCcw, KeyRound, Presentation } from 'lucide-react'
 import { ConfirmationDialog } from '@/components/feedback/ConfirmationDialog'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Badge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
@@ -21,6 +13,7 @@ import {
 import { toast } from '@/utils/toast'
 import { AdminTable, type Column } from '@/features/admin/components/AdminTable'
 import { AdminToolbar } from '@/features/admin/components/AdminToolbar'
+import { IssuedPinDialog, type IssuedPin } from '@/features/admin/components/IssuedPinDialog'
 import { Pagination } from '@/features/admin/components/Pagination'
 import { StatusPill } from '@/features/admin/components/StatusPill'
 import { useAdminCustomers, useResetCustomerPin, useSetCustomerDemo, useSetCustomerStatus } from '@/features/admin/hooks/useAdmin'
@@ -40,7 +33,7 @@ export function AdminCustomersPage() {
   const [demoing, setDemoing] = useState<AdminCustomer | null>(null)
   const resetPin = useResetCustomerPin()
   const [resetting, setResetting] = useState<AdminCustomer | null>(null)
-  const [issued, setIssued] = useState<{ name: string; phone: string; pin: string } | null>(null)
+  const [issued, setIssued] = useState<IssuedPin | null>(null)
 
   function confirmReset() {
     if (!resetting) return
@@ -182,54 +175,5 @@ export function AdminCustomersPage() {
 
       <IssuedPinDialog issued={issued} onClose={() => setIssued(null)} />
     </div>
-  )
-}
-
-/**
- * The new PIN, shown once. Closing this is the last chance to read it -- the
- * server keeps only a hash, so there is no "show it again".
- */
-function IssuedPinDialog({
-  issued,
-  onClose,
-}: {
-  issued: { name: string; phone: string; pin: string } | null
-  onClose: () => void
-}) {
-  async function copy() {
-    if (!issued) return
-    try {
-      await navigator.clipboard.writeText(issued.pin)
-      toast.success('PIN copied')
-    } catch {
-      toast.error('Could not copy -- read it out instead.')
-    }
-  }
-
-  return (
-    <Dialog open={issued !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>New PIN for {issued?.name}</DialogTitle>
-          <DialogDescription>
-            Read this to the customer at {issued?.phone}. It will not be shown again. Ask them to
-            change it from their profile once they are in.
-          </DialogDescription>
-        </DialogHeader>
-
-        <p className="rounded-xl bg-surface-muted py-4 text-center font-mono text-3xl font-bold tracking-[0.3em] text-foreground">
-          {issued?.pin}
-        </p>
-
-        <div className="flex gap-2">
-          <Button variant="outline" fullWidth leftIcon={<Copy className="size-4" />} onClick={() => void copy()}>
-            Copy
-          </Button>
-          <Button fullWidth onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { MoreHorizontal, Check, Ban, RotateCcw, X, BadgeCheck, Star, Pencil, Printer, MessageCircle } from 'lucide-react'
+import { MoreHorizontal, Check, Ban, RotateCcw, X, BadgeCheck, Star, Pencil, Printer, MessageCircle, KeyRound } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
+import { ConfirmationDialog } from '@/components/feedback/ConfirmationDialog'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Badge } from '@/components/ui/badge'
@@ -15,6 +16,7 @@ import {
 import { toast } from '@/utils/toast'
 import { AdminTable, type Column } from '@/features/admin/components/AdminTable'
 import { AdminToolbar } from '@/features/admin/components/AdminToolbar'
+import { IssuedPinDialog, type IssuedPin } from '@/features/admin/components/IssuedPinDialog'
 import { Pagination } from '@/features/admin/components/Pagination'
 import { StatusPill } from '@/features/admin/components/StatusPill'
 import { BusinessEditSheet } from '@/features/admin/components/BusinessEditSheet'
@@ -45,7 +47,21 @@ export function AdminBusinessesPage() {
   const [filters, setFilters] = useState<ListFilters>({ page: 1 })
   const [editing, setEditing] = useState<AdminBusiness | null>(null)
   const { data, isLoading, isFetching } = useAdminBusinesses(filters)
-  const { setStatus, verify, feature, uploadImage, welcome } = useBusinessActions()
+  const { setStatus, verify, feature, uploadImage, welcome, resetOwnerPin } = useBusinessActions()
+  const [resetting, setResetting] = useState<AdminBusiness | null>(null)
+  const [issued, setIssued] = useState<IssuedPin | null>(null)
+
+  function confirmReset() {
+    if (!resetting) return
+    const shop = resetting
+    resetOwnerPin
+      .mutateAsync(shop.id)
+      .then(({ pin, phone }) => {
+        setResetting(null)
+        setIssued({ name: shop.ownerName ?? shop.name, phone, pin })
+      })
+      .catch((e) => toast.error(e instanceof Error ? e.message : 'Could not reset the PIN.'))
+  }
 
   function handleUpload(id: string, type: 'logo' | 'cover', file: File) {
     act(uploadImage.mutateAsync({ id, type, image: file }), `${type === 'logo' ? 'Logo' : 'Banner'} updated`)
@@ -118,12 +134,7 @@ export function AdminBusinessesPage() {
       label: 'Owner login',
       cell: (b) =>
         b.ownerMobile ? (
-          <div className="tabular-nums">
-            <p className="font-medium text-foreground">{b.ownerMobile}</p>
-            <p className="text-small text-text-muted">
-              PIN {b.ownerPin ?? <span className="italic">—</span>}
-            </p>
-          </div>
+          <p className="font-medium tabular-nums text-foreground">{b.ownerMobile}</p>
         ) : (
           <span className="text-text-muted">—</span>
         ),
@@ -205,6 +216,11 @@ export function AdminBusinessesPage() {
             <DropdownMenuItem disabled={welcome.isPending} onClick={() => act(welcome.mutateAsync(b.id), 'Welcome message sent on WhatsApp')}>
               <MessageCircle className="size-4" /> Send WhatsApp welcome
             </DropdownMenuItem>
+            {b.ownerMobile && (
+              <DropdownMenuItem onClick={() => setResetting(b)}>
+                <KeyRound className="size-4" /> Reset owner PIN
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             {b.status !== 'active' && (
               <DropdownMenuItem onClick={() => act(setStatus.mutateAsync({ id: b.id, status: 'active' }), 'Business approved')}>
@@ -264,6 +280,18 @@ export function AdminBusinessesPage() {
         onOpenChange={(o) => !o && setEditing(null)}
         business={editing}
       />
+
+      <ConfirmationDialog
+        open={resetting !== null}
+        onOpenChange={(open) => !open && setResetting(null)}
+        title={`Reset the owner's PIN for ${resetting?.name ?? 'this shop'}?`}
+        description={`Call ${resetting?.ownerMobile ?? 'the owner'} first and make sure you are speaking to the owner. Resetting signs them out everywhere, and the new PIN is shown only once.`}
+        confirmLabel="Reset PIN"
+        isLoading={resetOwnerPin.isPending}
+        onConfirm={confirmReset}
+      />
+
+      <IssuedPinDialog issued={issued} onClose={() => setIssued(null)} />
     </div>
   )
 }

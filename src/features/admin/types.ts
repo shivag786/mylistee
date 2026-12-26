@@ -38,7 +38,6 @@ export interface AdminBusiness {
   ownerName: string | null
   ownerEmail: string | null
   ownerMobile: string | null
-  ownerPin: string | null
   category: string | null
   categoryId: string | null
   description: string | null

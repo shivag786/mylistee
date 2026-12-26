@@ -181,6 +181,9 @@ export const adminService = {
     apiClient.patch<AdminCustomer>(`admin/customers/${id}/status`, { status }),
   setCustomerDemo: (id: string, demo: boolean) =>
     apiClient.patch<AdminCustomer>(`admin/customers/${id}/demo`, { demo }),
+  /** A new PIN for a shop's owner. The response is the only time it is ever shown. */
+  resetOwnerPin: (id: string): Promise<{ pin: string; phone: string }> =>
+    apiClient.post<{ pin: string; phone: string }>(`admin/businesses/${id}/reset-owner-pin`),
   /** Issue a new PIN. The response is the only time it is ever shown. */
   resetCustomerPin: (id: string): Promise<{ pin: string; phone: string }> =>
     apiClient.post<{ pin: string; phone: string }>(`admin/customers/${id}/reset-pin`),

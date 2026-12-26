@@ -34,6 +34,28 @@ FileETag None
 </IfModule>
 
 # ---------------------------------------------------------------------------
+# SECURITY HEADERS
+#
+# The API sends its own; these are for the website's pages.
+#
+# The content policy only REPORTS for now: the browser console lists what it
+# would have blocked, and nothing stops working. After payments, Google login,
+# maps, notifications and printing show no reports, rename the header to
+# Content-Security-Policy to switch it on. A new outside service has to be added
+# here. The sha256 is the small script inside index.html (src/test/csp.test.ts
+# checks it).
+# ---------------------------------------------------------------------------
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  # SAMEORIGIN, not DENY: the owner's shop preview shows the shop page in a frame.
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "geolocation=(self), camera=(self), microphone=(self), payment=(self \"https://api.razorpay.com\" \"https://checkout.razorpay.com\")"
+  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'sha256-ZYcpqiz/ljmjXqZACuJKb+Ui2P9Uwx6vm2tc3Rk58h8=' https://checkout.razorpay.com https://*.googletagmanager.com https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data: https://foodgali.co.in; connect-src 'self' https://foodgali.co.in http://127.0.0.1:18632 https://*.googleapis.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://nominatim.openstreetmap.org https://*.razorpay.com; frame-src 'self' https://*.razorpay.com https://*.firebaseapp.com https://accounts.google.com; worker-src 'self' blob:; manifest-src 'self' https://foodgali.co.in; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+</IfModule>
+
+# ---------------------------------------------------------------------------
 # SPA fallback: real files are served as-is, everything else renders index.html
 # so client-side routes survive a direct hit or a refresh.
 # ---------------------------------------------------------------------------
