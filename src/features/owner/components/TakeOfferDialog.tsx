@@ -6,6 +6,7 @@ import { momentText } from '@/utils/timeLeft'
 import { toast } from '@/utils/toast'
 import { useTakeOffer } from '../hooks/useRedemption'
 import type { CustomerOffer } from '../services/redemptionService'
+import { CustomerPhone } from './CustomerPhone'
 
 /** The one question before an offer is used up: is this the right customer, and have they taken it? */
 export function TakeOfferDialog({ offer, onClose, onTaken }: { offer: CustomerOffer | null; onClose: () => void; onTaken?: () => void }) {
@@ -35,8 +36,10 @@ export function TakeOfferDialog({ offer, onClose, onTaken }: { offer: CustomerOf
         shown && (
           <span className="block space-y-3">
             <span className="block">
-              <b className="text-foreground">{shown.customerName ?? 'Customer'}</b>
-              {shown.customerPhone && ` (${shown.customerPhone})`}: {shown.title}
+              <b className="text-foreground">{shown.customerName ?? 'Customer'}</b>: {shown.title}
+              <span className="mt-1 block">
+                <CustomerPhone key={shown.id} offer={shown} />
+              </span>
             </span>
             <span className="block rounded-xl bg-surface-muted px-3 py-2 text-center">
               Same code on the customer’s phone?

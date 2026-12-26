@@ -180,7 +180,7 @@ export function CustomerOffersList({ game, heading, action }: CustomerOffersList
       {list.isError && !data ? (
         <ErrorState onRetry={() => void list.refetch()} />
       ) : !data ? (
-        <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2', !game && 'xl:grid-cols-3')}>
+        <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2', !game && '2xl:grid-cols-3')}>
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="h-48 rounded-card" />
           ))}
@@ -189,7 +189,7 @@ export function CustomerOffersList({ game, heading, action }: CustomerOffersList
         <EmptyState icon={<TicketCheck className="size-7" aria-hidden />} {...EMPTY[tab]} />
       ) : (
         <ul
-          className={cn('grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2', !game && 'xl:grid-cols-3', list.isPlaceholderData && 'opacity-60')}
+          className={cn('grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2', !game && '2xl:grid-cols-3', list.isPlaceholderData && 'opacity-60')}
         >
           {data.offers.map((offer) => (
             <CustomerOfferCard key={offer.id} offer={offer} onTake={() => setGiving(offer)} />

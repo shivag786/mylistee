@@ -41,6 +41,8 @@ export interface CustomerOffer {
   customerName: string | null
   /** Masked by the server: "XXXXXXX210". */
   customerPhone: string | null
+  /** The whole number, for the eye button. Absent on an older API. */
+  customerPhoneFull?: string | null
   status: RedemptionReward['status']
   /** It ended not long ago: the shop may still give it. */
   canGiveLate: boolean

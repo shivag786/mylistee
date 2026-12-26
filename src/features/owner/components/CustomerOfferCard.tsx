@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, Phone } from 'lucide-react'
+import { CheckCircle2, Clock } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/utils/cn'
 import { momentText } from '@/utils/timeLeft'
 import type { CustomerOffer } from '../services/redemptionService'
+import { CustomerPhone } from './CustomerPhone'
 import { rupees, untilLabel } from './grow/growTime'
 
 /** One customer's offer: who, what, till when, and the button once it is given. */
@@ -35,11 +36,7 @@ export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onT
           </span>
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">{name}</p>
-            {offer.customerPhone && (
-              <p className="flex items-center gap-1 text-caption tabular-nums text-text-secondary">
-                <Phone className="size-3.5 shrink-0" aria-hidden /> {offer.customerPhone}
-              </p>
-            )}
+            <CustomerPhone offer={offer} />
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1 self-start">
             <span
