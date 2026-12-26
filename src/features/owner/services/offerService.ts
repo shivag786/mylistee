@@ -11,6 +11,8 @@ function toFormData(values: Partial<OfferFormValues>): FormData {
   for (const [key, value] of Object.entries(fields)) {
     // null is sent empty: it takes the value off.
     if (value === null) form.append(key, '')
+    // The server reads a yes or no in a form as 1 or 0, not as a word.
+    else if (typeof value === 'boolean') form.append(key, value ? '1' : '0')
     else if (value !== undefined && value !== '') form.append(key, String(value))
   }
   if (image) form.append('image', image)
