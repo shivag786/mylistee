@@ -16,6 +16,15 @@ import {
 import type { PublicOffer } from '@/features/businesses/publicTypes'
 import type { GameDish } from '@/features/games/types'
 import { COMBO_DISHES } from '@/features/owner/comboTypes'
+import {
+  NO_LIMITS,
+  limitsProblem,
+  limitsValues,
+  windowValues,
+  windowWords,
+  type PrizeLimits,
+  type RunWindow,
+} from '@/features/owner/prizeTime'
 import type { Product } from '@/features/owner/productTypes'
 import { HOW_OFTEN, type HowOften } from '@/features/owner/spinBuilder'
 import {
@@ -42,7 +51,8 @@ import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
 import { DishPicker, type DishCount } from '../DishPicker'
 import { GiveLine } from './SpinIdeas'
-import { rupees, type SpinDay } from './growTime'
+import { PrizeWhen } from './PrizeWhen'
+import { rupees } from './growTime'
 
 const SELECT =
   'h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-2.5 text-caption font-semibold text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20'
@@ -52,8 +62,13 @@ const SAVED = 'Your combos'
 
 export type SpinPrizeOn = SpinTarget['kind']
 
+/** When it runs, as the server saves it. */
+type WhenValues = NonNullable<ReturnType<typeof windowValues>> & ReturnType<typeof limitsValues>
+
 interface SpinPrizeSheetProps {
-  day: SpinDay
+  /** How long it runs, to start from. */
+  run: RunWindow
+  limits?: PrizeLimits
   /** What it opens on: one item, or a combo. */
   on: SpinPrizeOn
   /** An idea to change before it goes on the wheel. */
@@ -65,7 +80,7 @@ interface SpinPrizeSheetProps {
   /** Prizes already on the wheel, for the preview. */
   onWheel: PublicOffer[]
   saving: boolean
-  onSave: (prize: NewPrize, done: () => void) => void
+  onSave: (prize: NewPrize, when: WhenValues, done: () => void) => void
   onClose: () => void
 }
 
@@ -76,7 +91,8 @@ interface SpinPrizeSheetProps {
  * in ₹ or as % off.
  */
 export function SpinPrizeSheet({
-  day,
+  run: startRun,
+  limits: startLimits = NO_LIMITS,
   on: opensOn,
   start,
   edit = null,
@@ -88,6 +104,10 @@ export function SpinPrizeSheet({
   onClose,
 }: SpinPrizeSheetProps) {
   const [on, setOn] = useState(opensOn)
+  const [run, setRun] = useState(startRun)
+  const [limits, setLimits] = useState(startLimits)
+  const dates = windowValues(run)
+  const when = dates && limitsProblem(limits) === null ? { ...dates, ...limitsValues(limits) } : null
   const [draft, setDraft] = useState<SpinDraft>(edit?.draft ?? start ?? EMPTY)
   const [dishes, setDishes] = useState<DishCount[]>(edit?.dishes ?? [])
   // The combo's price follows its dishes until the shop types one.
@@ -204,8 +224,8 @@ export function SpinPrizeSheet({
   }
 
   function save(more: boolean) {
-    if (!prize) return
-    onSave(prize, () => {
+    if (!prize || !when) return
+    onSave(prize, when, () => {
       if (!more) return onClose()
       setSaved((n) => n + 1)
       clear()
@@ -238,7 +258,7 @@ export function SpinPrizeSheet({
       >
         <SheetHeader className="shrink-0 gap-2 border-b border-border px-4 py-3 sm:pl-5 md:flex-row md:pr-14 md:items-center md:justify-between">
           <div className="pr-10 md:pr-0">
-            <SheetTitle>{edit ? 'Edit prize' : `New prize for ${day}`}</SheetTitle>
+            <SheetTitle>{edit ? 'Edit prize' : run.length === 'custom' ? 'New prize' : `New prize ${windowWords(run)}`}</SheetTitle>
             <SheetDescription className="sr-only">
               Pick from your menu, set the price and save.
             </SheetDescription>
@@ -486,6 +506,7 @@ export function SpinPrizeSheet({
                       </p>
                     )}
                   </div>
+                  <PrizeWhen limits={limits} onLimits={setLimits} run={run} onRun={setRun} fixed={edit !== null} />
                 </>
               )}
             </div>
@@ -519,7 +540,7 @@ export function SpinPrizeSheet({
                     variant="outline"
                     size="md"
                     className="whitespace-nowrap px-2 text-caption md:order-3"
-                    disabled={!prize || exists || saving}
+                    disabled={!prize || !when || exists || saving}
                     onClick={() => save(true)}
                   >
                     Save &amp; add more
@@ -528,7 +549,7 @@ export function SpinPrizeSheet({
                 <Button
                   size="md"
                   className="px-5 md:order-1 md:col-span-2"
-                  disabled={!prize || exists}
+                  disabled={!prize || !when || exists}
                   isLoading={saving}
                   onClick={() => save(false)}
                 >

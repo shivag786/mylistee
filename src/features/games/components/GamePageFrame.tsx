@@ -11,6 +11,7 @@ import { untilLabel } from '@/features/owner/components/grow/growTime'
 import { useDashboard } from '@/features/owner/hooks/useOwner'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { cn } from '@/utils/cn'
+import { momentText } from '@/utils/timeLeft'
 import { GAME_TABS } from '../gameLooks'
 import type { AnyGame, GamePage } from '../types'
 import { useOwnerGame } from '../useOwnerGames'
@@ -100,7 +101,7 @@ export function GamePageFrame({ game, page = 1, report = false, children }: Game
                   : 'One free spin a day'}
               </p>
               <Badge tone={data.running ? 'success' : 'neutral'} className="mt-1.5">
-                {data.running ? `ON${data.endsAt ? ` · ${untilLabel(data.endsAt)}` : ''}` : 'OFF'}
+                {data.running ? `ON${data.endsAt ? ` · ${untilLabel(data.endsAt)}` : ''}` : data.run ? `Starts ${momentText(data.run.startsAt)}` : 'OFF'}
               </Badge>
               {data.running && <Countdown endsAt={data.endsAt} className="mt-1.5 text-caption" />}
             </div>

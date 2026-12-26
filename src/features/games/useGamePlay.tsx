@@ -27,7 +27,7 @@ export function useGamePlay(
     if (won) return { game: won, waiting: waiting.token, round: 0 }
     if (params.get('play') !== '1') return null
     const open = openGames(games, gameStore.done(slug))
-    const next = games.filter((g) => open.has(g.game)).at(-1)
+    const next = games.filter((g) => open.has(g.game) && !g.nextAt).at(-1)
     return next ? { game: next, waiting: null, round: 0 } : null
   })
 
@@ -41,7 +41,9 @@ export function useGamePlay(
       setParams(rest, { replace: true })
     }
   }
-  const next = now && (games[games.findIndex((g) => g.game === now.game.game) + 1] ?? null)
+  const after = now && games[games.findIndex((g) => g.game === now.game.game) + 1]
+  // One that waits for its prizes can not be played yet.
+  const next = after && !after.nextAt ? after : null
 
   return {
     play,

@@ -43,9 +43,13 @@ it('tells how many opened a box, only when the server says so', () => {
 
 it('the box wheel stops on the right kind and has no two same colours side by side', () => {
   for (const r of [0, 0.4, 0.999]) {
-    expect(BOX_WHEEL[sliceFor('again', r)]).toBe('again')
-    expect(BOX_WHEEL[sliceFor('box', r)]).toBe('gift')
+    expect(BOX_WHEEL[sliceFor('again', false, r)]).toBe('again')
+    expect(BOX_WHEEL[sliceFor('box', false, r)]).toBe('gift')
   }
+  // Where the shop has "better luck next time", a gift never stops on that slice.
+  const unlucky = boxSlices(true).findIndex((s) => s.top === 'OOPS')
+  expect(sliceFor('luck', true)).toBe(unlucky)
+  for (let r = 0; r < 1; r += 0.05) expect(sliceFor('box', true, r)).not.toBe(unlucky)
   const fills = boxSlices().map((s) => s.fill)
   fills.forEach((f, i) => expect(f).not.toBe(fills[(i + 1) % fills.length]))
 })

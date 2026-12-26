@@ -1,4 +1,4 @@
-import type { WonReward } from '@/features/businesses/publicTypes'
+import type { PrizesLeft, WonReward } from '@/features/businesses/publicTypes'
 
 /** Food Tower games, in the order of their levels (config/games.php). */
 export type GameKey = 'burger' | 'icecream' | 'cake'
@@ -21,9 +21,14 @@ export interface ShopGame {
   level: number
   goal: number
   safe: SafePoint[]
-  /** How many prizes a winner chooses from. */
+  /** How many prizes a winner chooses from; 0 = only the layers on the way have one. */
   prizes: number
   endsAt: string
+  /** No prize at this hour: when the next one comes. Absent on an older API, as the two below. */
+  nextAt?: string | null
+  left?: PrizesLeft | null
+  /** The signed-in customer took today's prize; the next one comes tomorrow. */
+  doneToday?: boolean
   /** The signed-in customer has won it here before. */
   won: boolean
 }
@@ -36,12 +41,16 @@ export interface GamePrizeChoice {
   price: number
   /** Already in the customer's wallet, not used yet. */
   held: boolean
+  /** How many can still be won today; null = no count to tell. */
+  left?: number | null
 }
 
 export interface GameResult {
   won: boolean
   coins: number
   prizes: GamePrizeChoice[]
+  /** Today's prize of this game was taken before. */
+  doneToday?: boolean
 }
 
 export interface GameClaim {
@@ -53,8 +62,18 @@ export interface GameClaim {
 
 /* ---- the shop's side ---- */
 
-export interface GameRunPrize {
+/** The hours of the day a prize can be won in ("16:00"), and how many a day; null = all day, no limit. */
+interface PrizeTimes {
+  from: string | null
+  to: string | null
+  perDay: number | null
+}
+
+export interface GameRunPrize extends PrizeTimes {
   id: string
+  /** Won from this many layers on, even after losing; null = by finishing the game. */
+  at: number | null
+  leftToday: number | null
   kind: 'product' | 'combo'
   name: string
   normalPrice: number
@@ -69,10 +88,9 @@ export interface GameRun {
   hours: number
   show: number
   message: boolean
+  startsAt: string
   endsAt: string
   prizes: GameRunPrize[]
-  /** Won from `at` layers on, even after losing. Absent on an older API. */
-  safePrize?: (GameRunPrize & { at: number }) | null
 }
 
 /** One of the four boxes on the dashboard. */
@@ -83,6 +101,7 @@ export interface GameBox {
   level: number | null
   goal: number | null
   safe: SafePoint[]
+  /** On now; a run set for later is in `run`, but not running. */
   running: boolean
   run: GameRun | null
   /** When it stops, the wheel too. Absent on an older API. */
@@ -123,8 +142,9 @@ export interface GamePage extends GameBox {
     show: number[]
     maxPrizes: number
     comboItems: { min: number; max: number }
-    /** Layers after which a small prize is sure; null where the game has none. */
-    safePrizeAt?: number | null
+    maxDays: number
+    /** Layers on the way that can have a prize of their own, even after losing. */
+    layers: number[]
     /** Till when a prize won right now works. */
     prizeUntil: string
   }
@@ -135,17 +155,20 @@ export interface GamePage extends GameBox {
   page: { current: number; last: number; total: number }
 }
 
-export interface PrizeDraft {
+export interface PrizeDraft extends PrizeTimes {
+  /** Won from this many layers on; null = by finishing the game. */
+  at: number | null
   kind: 'product' | 'combo'
   items: { productId: string; quantity: number }[]
   price: number
 }
 
 export interface GameSetup {
-  hours: number
+  /** A ready length, or the shop's own start (null = now) and end. */
+  hours: number | null
+  startsAt: string | null
+  endsAt: string | null
   show: number
   message: boolean
   prizes: PrizeDraft[]
-  /** The small prize that stays after losing; only where the game has a place for it. */
-  safePrize?: PrizeDraft | null
 }

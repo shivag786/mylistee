@@ -206,7 +206,7 @@ export function GameStage({
 
   const look = LOOKS[game.game]
   const words = GAME_WORDS[game.game]
-  const sure = game.safe.find((s) => s.coins > 0 || s.prize)
+  const sure = game.safe.filter((s) => s.coins > 0 || s.prize)
   const playing = step === 'play'
   const round44 =
     'grid size-11 shrink-0 place-items-center rounded-full bg-surface text-foreground shadow-medium outline-none focus-visible:ring-2 focus-visible:ring-primary'
@@ -305,25 +305,31 @@ export function GameStage({
                 ))}
               </ul>
               <div className="space-y-1.5 rounded-card bg-gold-soft px-4 py-3 text-caption font-semibold text-gold-foreground">
-                <p className="flex items-center gap-2">
-                  <Gift className="size-5 shrink-0" aria-hidden /> Stack {game.goal} layers,{' '}
-                  {sure?.prize ? 'win a bigger prize' : 'win a prize'} from {shop}
-                </p>
-                {sure && (
-                  <p className="flex items-center gap-2">
-                    {sure.prize ? (
+                {game.doneToday ? (
+                  <p>You took today’s prize. Play for fun, the next prize comes tomorrow.</p>
+                ) : (
+                  game.prizes > 0 && (
+                    <p className="flex items-center gap-2">
+                      <Gift className="size-5 shrink-0" aria-hidden /> Stack {game.goal} layers,{' '}
+                      {sure.some((s) => s.prize) ? 'win a bigger prize' : 'win a prize'} from {shop}
+                    </p>
+                  )
+                )}
+                {sure.map((s) => (
+                  <p key={s.at} className="flex items-center gap-2">
+                    {s.prize ? (
                       <>
-                        <Gift className="size-5 shrink-0" aria-hidden /> {sure.at} layers:{' '}
-                        {sure.prize.name} for {formatRupees(sure.prize.price)}, even if you lose
+                        <Gift className="size-5 shrink-0" aria-hidden /> {s.at} layers:{' '}
+                        {s.prize.name} for {formatRupees(s.prize.price)}, even if you lose
                       </>
                     ) : (
                       <>
-                        <Coins className="size-5 shrink-0" aria-hidden /> {sure.at} layers:{' '}
-                        {sure.coins} coins are yours even if you lose
+                        <Coins className="size-5 shrink-0" aria-hidden /> {s.at} layers: {s.coins}{' '}
+                        coins are yours even if you lose
                       </>
                     )}
                   </p>
-                )}
+                ))}
               </div>
               <Button fullWidth size="hero" onClick={begin} disabled={!ready}>
                 {ready ? 'Start' : 'Loading…'}

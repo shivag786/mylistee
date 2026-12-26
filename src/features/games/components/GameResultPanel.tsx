@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Check, Coins } from 'lucide-react'
+import { Check, Coins, Flame } from 'lucide-react'
 import { REWARDS_NAME } from '@/constants/rewardsName'
 import { Spinner } from '@/components/feedback/Spinner'
 import { Button } from '@/components/ui/button'
@@ -67,6 +67,11 @@ export function GameResultPanel({
         </Button>
       </div>
     )
+  const again = (words = 'Play again') => (
+    <Button variant="outline" size="md" fullWidth onClick={onAgain} disabled={busy}>
+      {words}
+    </Button>
+  )
   if (!result)
     return (
       <div className="py-4 text-center" aria-live="polite">
@@ -98,6 +103,9 @@ export function GameResultPanel({
         )}
         {claimed.whatsapp && (
           <p className="text-small text-text-muted">{shop} will remind you about it on WhatsApp.</p>
+        )}
+        {reward && (
+          <p className={text}>One prize a day from each game. The next one comes tomorrow.</p>
         )}
         {reward && nextButton}
         <div className="grid grid-cols-2 gap-2">
@@ -140,6 +148,11 @@ export function GameResultPanel({
                   <Check className="size-4" aria-hidden /> In {REWARDS_NAME}
                 </span>
               )}
+              {!p.held && Boolean(p.left) && (
+                <span className="flex items-center gap-1 text-small font-extrabold">
+                  <Flame className="size-4" aria-hidden /> Only {p.left} left today
+                </span>
+              )}
             </span>
             {busy && picked === p.id && <Spinner size={20} label={`Adding to ${REWARDS_NAME}`} />}
             <span className="shrink-0 text-right">
@@ -153,6 +166,21 @@ export function GameResultPanel({
       ))}
     </ul>
   )
+
+  if (result.doneToday && result.coins === 0)
+    return (
+      <div className="space-y-3 text-center" aria-live="polite">
+        <DialogTitle className="text-title font-extrabold">
+          {result.won ? `${game.name} complete!` : 'Good try!'}
+        </DialogTitle>
+        <p className={text}>You took today’s prize. The next one comes tomorrow.</p>
+        {result.won && nextButton}
+        {again('Play for fun')}
+        <Button variant="ghost" size="md" fullWidth onClick={onWallet}>
+          See {REWARDS_NAME}
+        </Button>
+      </div>
+    )
 
   if (result.won) {
     const allHeld = result.prizes.every((p) => p.held)
@@ -172,15 +200,14 @@ export function GameResultPanel({
         </div>
         {choices}
         {(allHeld || result.prizes.length === 0) && nextButton}
-        <Button variant="outline" size="md" fullWidth onClick={onAgain} disabled={busy}>
-          Play again
-        </Button>
+        {again()}
       </div>
     )
   }
 
   if (result.prizes.length > 0) {
     const held = result.prizes.every((p) => p.held)
+    const bigger = game.prizes > 0
     return (
       <div className="space-y-3" aria-live="polite">
         <div className="text-center">
@@ -189,18 +216,20 @@ export function GameResultPanel({
           </DialogTitle>
           <p className={text}>
             {held
-              ? `You already have this prize in ${REWARDS_NAME}. Only ${more(game.goal - layers)} to a bigger one.`
-              : `Tap to take it. Only ${more(game.goal - layers)} to a bigger one.`}
+              ? `You already have this prize in ${REWARDS_NAME}.`
+              : bigger
+                ? 'Tap to take it as today’s prize, or leave it and try for the big one.'
+                : 'Tap to take it. It is today’s prize.'}
+            {bigger && ` Only ${more(game.goal - layers)} to the big one.`}
           </p>
         </div>
         {choices}
-        <Button variant="outline" size="md" fullWidth onClick={onAgain} disabled={busy}>
-          Play again
-        </Button>
+        {again(bigger ? 'Try again for the big one' : undefined)}
       </div>
     )
   }
 
+  const toWin = game.prizes > 0 && !result.doneToday ? `Only ${more(game.goal - layers)} to the prize.` : ''
   const flag = game.safe.find((s) => s.at > layers && (s.coins > 0 || s.prize))
   return (
     <div className="space-y-3 text-center" aria-live="polite">
@@ -213,10 +242,10 @@ export function GameResultPanel({
       </DialogTitle>
       <p className={text}>
         {result.coins > 0
-          ? `Only ${more(game.goal - layers)} to the prize.`
+          ? toWin
           : flag
             ? `Only ${more(flag.at - layers)} to ${flag.prize ? 'your first prize' : `${flag.coins} sure coins`}.`
-            : `Only ${more(game.goal - layers)} to the prize.`}
+            : toWin}
       </p>
       <Button fullWidth onClick={onAgain} disabled={busy}>
         Play again

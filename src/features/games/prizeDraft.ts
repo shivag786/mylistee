@@ -1,3 +1,4 @@
+import { NO_LIMITS } from '@/features/owner/prizeTime'
 import type { GameDish, GameRun, PrizeDraft } from './types'
 
 /** What the dishes of a prize cost today; null when one has left the menu. */
@@ -19,6 +20,10 @@ export function prizeName(draft: Pick<PrizeDraft, 'items'>, menu: GameDish[]): s
     )
     .join(' + ')
 }
+
+/** The same dishes, for the same layers, at the same hours: once is enough. */
+export const prizeKey = (p: PrizeDraft, menu: GameDish[]) =>
+  [p.at, prizeName(p, menu), p.from, p.to].join('|')
 
 /** The price after `percent` off, in whole rupees, and at least ₹1 less. */
 export function priceAt(normal: number, percent: number): number {
@@ -44,12 +49,14 @@ export function prizeProblem(
 /** How much less the suggested small prize costs, in percent. */
 export const SAFE_PERCENT = 10
 
-/** A small prize to suggest: the cheapest dish of the big ones, for a little less. */
-export function safeIdea(prizes: PrizeDraft[], menu: GameDish[]): PrizeDraft | null {
+/** A small prize to suggest for `at` layers: the cheapest dish of the big ones, for a little less. */
+export function safeIdea(prizes: PrizeDraft[], menu: GameDish[], at: number): PrizeDraft | null {
   const ids = new Set(prizes.flatMap((p) => p.items.map((i) => i.productId)))
   const dish = menu.filter((d) => ids.has(d.productId)).sort((a, b) => a.price - b.price)[0]
   return dish
     ? {
+        ...NO_LIMITS,
+        at,
         kind: 'product',
         items: [{ productId: dish.productId, quantity: 1 }],
         price: priceAt(dish.price, SAFE_PERCENT),
@@ -64,6 +71,14 @@ export function draftsFrom(
   comboItems: { min: number; max: number },
 ): PrizeDraft[] {
   return (run?.prizes ?? [])
-    .map(({ kind, items, price }) => ({ kind, items, price }))
+    .map(({ kind, items, price, at, from, to, perDay }) => ({
+      kind,
+      items,
+      price,
+      at,
+      from,
+      to,
+      perDay,
+    }))
     .filter((d) => prizeProblem(d, menu, comboItems) === null)
 }

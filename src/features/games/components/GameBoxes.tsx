@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes'
 import { untilLabel } from '@/features/owner/components/grow/growTime'
 import { cn } from '@/utils/cn'
+import { momentText } from '@/utils/timeLeft'
 import type { GameBox } from '../types'
 import { GamePicture } from './GamePicture'
 
@@ -53,7 +54,7 @@ export function GameBoxes({ games }: { games: GameBox[] }) {
                 >
                   <GamePicture game={g.game} className="size-28 sm:size-36" />
                   <Badge tone={g.running ? 'success' : 'neutral'} className="absolute left-2 top-2">
-                    {g.running ? 'ON' : 'OFF'}
+                    {g.running ? 'ON' : g.run ? 'SOON' : 'OFF'}
                   </Badge>
                 </div>
                 <div className="p-3 pb-2 sm:p-4 sm:pb-2">
@@ -68,7 +69,9 @@ export function GameBoxes({ games }: { games: GameBox[] }) {
                       ? `${g.people} ${g.people === 1 ? 'customer' : 'customers'} won`
                       : g.running
                         ? 'No winner yet'
-                        : 'Not started'}
+                        : g.run
+                          ? `Starts ${momentText(g.run.startsAt)}`
+                          : 'Not started'}
                   </p>
                   {g.running && g.endsAt && (
                     <>
@@ -83,12 +86,12 @@ export function GameBoxes({ games }: { games: GameBox[] }) {
                   to={ROUTES.owner.game(g.game)}
                   className={cn(
                     ACTION,
-                    g.running
+                    g.running || g.run
                       ? 'border border-border-strong text-foreground'
                       : 'bg-primary text-primary-foreground',
                   )}
                 >
-                  {g.running ? 'Prizes' : 'Start'}
+                  {g.running || g.run ? 'Prizes' : 'Start'}
                 </Link>
                 {(g.running || g.players > 0) && (
                   <Link

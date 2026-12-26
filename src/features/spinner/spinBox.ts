@@ -36,6 +36,13 @@ export const spinBox = {
   },
 }
 
+/** "Better luck next time" came here today: a guest has no wallet to remember it in. */
+export function markMissed(slug: string, today = new Date()): void {
+  storage.set(`listee.spinMissed.${slug}`, today.toDateString())
+}
+export const missedToday = (slug: string, today = new Date()): boolean =>
+  storage.get(`listee.spinMissed.${slug}`) === today.toDateString()
+
 /** Where this visit began, read once before the app moves on to other pages. */
 const LANDED = typeof window === 'undefined' ? '' : window.location.pathname
 const FROM = typeof document === 'undefined' ? '' : document.referrer

@@ -1,4 +1,4 @@
-import type { PublicOffer } from '@/features/businesses/publicTypes'
+import type { PublicOffer, SpinDraw } from '@/features/businesses/publicTypes'
 
 /** Geometry and colours of the prize wheel, drawn in a 330 × 330 box. */
 export const BOX = 330
@@ -57,24 +57,30 @@ function shorten(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
-/** What each slice of the box wheel is: gifts (a locked box) and "1 more spin", mixed about as they come. */
-export const BOX_WHEEL = ['gift', 'again', 'gift', 'gift', 'again', 'gift', 'again', 'gift'] as const
-/** Gift slices and "+1 spin" slices never share a colour. */
-const BOX_COLOURS = [1, 4, 2, 3, 0, 5, 4, 6]
+type BoxSlice = 'gift' | 'again' | 'luck'
+/** What each slice of the box wheel is: gifts (a locked box) and one "1 more spin", as rare as it comes. */
+export const BOX_WHEEL: readonly BoxSlice[] = ['gift', 'again', 'gift', 'gift', 'gift', 'gift', 'gift', 'gift']
+/** Where a shop has "better luck next time" on its wheel. */
+const LUCK_SLICE = 5
+/** Neighbours never share a colour. */
+const BOX_COLOURS = [1, 4, 2, 3, 0, 5, 7, 6]
+
+const boxKinds = (luck: boolean) => BOX_WHEEL.map((kind, i) => (luck && i === LUCK_SLICE ? 'luck' : kind))
+const WORDS: Record<BoxSlice, [string, string]> = { gift: ['', ''], again: ['+1', 'SPIN'], luck: ['OOPS', 'BETTER LUCK'] }
 
 function slicePath(i: number, step: number): string {
   return `M${CENTRE} ${CENTRE} L${point(i * step)} A${RADIUS} ${RADIUS} 0 0 1 ${point((i + 1) * step)} Z`
 }
 
 /** The wheel customers turn on the website: it does not give the prize away. */
-export function boxSlices(): Slice[] {
+export function boxSlices(luck = false): Slice[] {
   const step = 360 / BOX_WHEEL.length
-  return BOX_WHEEL.map((kind, i) => ({
+  return boxKinds(luck).map((kind, i) => ({
     key: `${kind}-${i}`,
-    top: kind === 'again' ? '+1' : '',
-    bottom: kind === 'again' ? 'SPIN' : '',
-    topSize: 24,
-    bottomSize: 13,
+    top: WORDS[kind][0],
+    bottom: WORDS[kind][1],
+    topSize: fit(WORDS[kind][0], 108, step, 24),
+    bottomSize: fit(WORDS[kind][1], 88, step, 13),
     middle: i * step + step / 2,
     path: slicePath(i, step),
     gift: kind === 'gift',
@@ -83,9 +89,9 @@ export function boxSlices(): Slice[] {
 }
 
 /** A slice of that kind for the wheel to stop on. */
-export function sliceFor(result: 'again' | 'box', random = Math.random()): number {
-  const want = result === 'again' ? 'again' : 'gift'
-  const fits = BOX_WHEEL.flatMap((k, i) => (k === want ? [i] : []))
+export function sliceFor(result: SpinDraw['result'], luck = false, random = Math.random()): number {
+  const want = result === 'box' ? 'gift' : result
+  const fits = boxKinds(luck || result === 'luck').flatMap((k, i) => (k === want ? [i] : []))
   return fits[Math.floor(random * fits.length)]
 }
 

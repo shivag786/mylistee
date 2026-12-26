@@ -19,7 +19,7 @@ export function SpinSection({ business, spin, tableId }: { business: PublicBusin
   const reduce = useReducedMotion()
   const slices = useMemo(boxSlices, [])
   const { used, keptTill, opened, isAuthenticated, play, dialog } = useSpinPlay({ business, spin, tableId, offer: true })
-  if (!spin.available) return null
+  if (!spin.available && !keptTill) return null
 
   const [title, line, action] = used
     ? ['Another box tomorrow!', 'Today’s spin is done, a new free one comes tomorrow', 'See wheel']

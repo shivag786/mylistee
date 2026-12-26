@@ -2,6 +2,7 @@ import { Bird, Droplets, Star, Timer, ThermometerSun, Waves, type LucideIcon } f
 import burger from '@/assets/games/burger.webp'
 import cake from '@/assets/games/cake.webp'
 import icecream from '@/assets/games/icecream.webp'
+import { formatClockTime } from '@/utils/format'
 import type { AnyGame, GameKey } from './types'
 
 /** Each game as a character in the shop window: its layers from the plate up, which one wears the face, and how far (px) the face sits below that layer's middle. */
@@ -46,14 +47,20 @@ export const GAME_WORDS: Record<
   },
 }
 
-/** What there is to win, on a game's start card. */
+/** What there is to win, on a game's start card: by finishing it, and from `safeAt` layers on. */
 export const prizeLine = (prizes: number, safeAt?: number | null) =>
   safeAt
-    ? `${safeAt} layers win a prize too!`
+    ? prizes > 0
+      ? `${safeAt} layers win a prize too!`
+      : `Stack ${safeAt} layers, win a prize`
     : prizes > 1
       ? `Win 1 of ${prizes} prizes`
       : 'Win it, the prize is yours'
-export const SPIN_LINE = '1 free spin every day'
+/** With the shop's hours, as the wheel keeps them. */
+export const spinLine = (from?: string | null, to?: string | null) =>
+  from && to && from !== to
+    ? `1 free spin a day, ${formatClockTime(from)} to ${formatClockTime(to)}`
+    : '1 free spin every day'
 
 /** The canvas game is fetched only when someone opens it. */
 export const loadGame = () => import('./engine/towerGame')

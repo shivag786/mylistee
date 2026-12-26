@@ -35,14 +35,8 @@ import {
   type WheelId,
 } from '../spinBuilder'
 import type { Offer, OfferFormValues, OfferType } from '../types'
-
-/** Add whole days to a yyyy-mm-dd string, returning yyyy-mm-dd. */
-function addDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00`)
-  if (Number.isNaN(d.getTime())) return iso
-  d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 10)
-}
+import { NO_LIMITS, limitsOf, limitsProblem, limitsValues, newWindow, windowOf, windowValues } from '../prizeTime'
+import { PrizeWhen } from './grow/PrizeWhen'
 
 /** Prefill values for a brand-new offer (e.g. from a suggestion). */
 export type OfferSeed = Partial<Pick<OfferFormValues, 'title' | 'type' | 'rewardValue'>>
@@ -87,18 +81,12 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
     mode: 'onTouched',
   })
 
-  // The plan caps how long an offer can run (see the end date below).
   const { data: sub } = useSubscription()
   const maxDays = sub?.plan?.limits.maxOfferDays ?? null
-  const capped = typeof maxDays === 'number'
-  const startsAt = form.watch('startsAt')
-
-  useEffect(() => {
-    if (typeof maxDays === 'number' && startsAt) {
-      form.setValue('endsAt', addDays(startsAt, maxDays), { shouldValidate: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startsAt, maxDays])
+  const [run, setRun] = useState(() => (offer ? windowOf(offer) : newWindow('month')))
+  const [limits, setLimits] = useState(() => (offer ? limitsOf(offer) : NO_LIMITS))
+  const dates = windowValues(run)
+  const timesOk = dates !== null && limitsProblem(limits) === null
 
   const type = form.watch('type')
   const title = form.watch('title')
@@ -136,7 +124,8 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
 
   async function submit(values: OfferSchema) {
     try {
-      await onSubmit({ ...values, image, weight: HOW_OFTEN[often].weight })
+      if (!dates) return
+      await onSubmit({ ...values, ...dates, ...limitsValues(limits), image, weight: HOW_OFTEN[often].weight })
       toast.success(offer ? 'Offer updated' : 'Offer created')
       onDone()
     } catch (err) {
@@ -148,8 +137,8 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
   const { data: business } = useOwnerBusiness()
   const [filling, setFilling] = useState<WheelId | null>(null)
   async function fillWheel(id: WheelId) {
+    if (!dates) return
     setFilling(id)
-    const dates = { startsAt: form.getValues('startsAt'), endsAt: form.getValues('endsAt') }
     let made = 0
     try {
       for (const slice of READY_WHEELS[id].slices) {
@@ -354,25 +343,13 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
         <p className="text-sm text-text-secondary">{title || 'Pick what they win'}</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <TextField
-          label="Starts"
-          type="date"
-          error={err.startsAt?.message}
-          {...form.register('startsAt')}
-        />
-        <TextField
-          label="Ends"
-          type="date"
-          readOnly={capped}
-          hint={
-            capped
-              ? `Auto: ${maxDays} day${maxDays === 1 ? '' : 's'} (${sub?.plan?.name ?? 'your'} plan)`
-              : undefined
-          }
-          error={err.endsAt?.message}
-          {...form.register('endsAt')}
-        />
+      <div className="space-y-1.5">
+        <PrizeWhen limits={limits} onLimits={setLimits} run={run} onRun={setRun} fixed={Boolean(offer)} />
+        {typeof maxDays === 'number' && (
+          <p className="text-xs text-text-muted">
+            Up to {maxDays} {maxDays === 1 ? 'day' : 'days'} ({sub?.plan?.name ?? 'your'} plan)
+          </p>
+        )}
       </div>
 
       <button
@@ -424,7 +401,7 @@ export function OfferForm({ offer, seed, onSubmit, onDone, submitting }: OfferFo
         </div>
       )}
 
-      <Button type="submit" fullWidth isLoading={submitting}>
+      <Button type="submit" fullWidth isLoading={submitting} disabled={!timesOk}>
         {offer ? 'Save changes' : 'Add to wheel'}
       </Button>
     </form>

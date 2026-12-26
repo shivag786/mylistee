@@ -23,6 +23,22 @@ export function clockText(ms: number): string {
 /** How often a clock with this much left has to move. */
 export const tickEvery = (ms: number) => (ms > DAY + HOUR ? 60_000 : 1000)
 
+/** "at 4:00 pm", "tomorrow at 9:00 am", "on 28 Dec at 9:00 am"; without the time at midnight. */
+export function whenText(iso: string, now = new Date()): string {
+  const at = new Date(iso)
+  const next = new Date(now)
+  next.setDate(now.getDate() + 1)
+  const day =
+    at.toDateString() === now.toDateString()
+      ? ''
+      : at.toDateString() === next.toDateString()
+        ? 'tomorrow'
+        : `on ${at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+  if (at.getHours() === 0 && at.getMinutes() === 0 && day) return day
+  const time = at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
+  return `${day} at ${time}`.trim()
+}
+
 /** "7:00 pm" today, "24 Dec, 7:00 pm" on another day. */
 export function momentText(iso: string, now = new Date()): string {
   const at = new Date(iso)

@@ -12,12 +12,15 @@ const dish = (productId: string, price: number): GameDish => ({
 })
 const menu = [dish('Coffee', 80), dish('Burger', 90)]
 const limits = { min: 2, max: 5 }
+const any = { at: null, from: null, to: null, perDay: null }
 const one: PrizeDraft = {
+  ...any,
   kind: 'product',
   items: [{ productId: 'Coffee', quantity: 1 }],
   price: 59,
 }
 const combo: PrizeDraft = {
+  ...any,
   kind: 'combo',
   items: [
     { productId: 'Coffee', quantity: 1 },
@@ -34,8 +37,8 @@ describe('prizes of a game', () => {
   })
 
   it('suggests the cheapest dish of the prizes, for a little less', () => {
-    expect(safeIdea([combo], menu)).toEqual({ ...one, price: 72 })
-    expect(safeIdea([], menu)).toBeNull()
+    expect(safeIdea([combo], menu, 5)).toEqual({ ...one, at: 5, price: 72 })
+    expect(safeIdea([], menu, 5)).toBeNull()
   })
 
   it('lets the price only go down', () => {
@@ -52,11 +55,11 @@ describe('prizes of a game', () => {
   it('brings back last prizes that still fit the menu', () => {
     const run = {
       prizes: [
-        { ...one, id: 'a' },
+        { ...one, at: 5, from: '16:00', to: '19:00', perDay: 3, id: 'a', won: 2 },
         { ...combo, id: 'b', items: [{ productId: 'Gone', quantity: 1 }] },
       ],
     } as unknown as GameRun
-    expect(draftsFrom(run, menu, limits)).toEqual([one])
+    expect(draftsFrom(run, menu, limits)).toEqual([{ ...one, at: 5, from: '16:00', to: '19:00', perDay: 3 }])
     expect(draftsFrom(null, menu, limits)).toEqual([])
   })
 })

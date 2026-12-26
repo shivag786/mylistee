@@ -133,7 +133,7 @@ export function GameHud({
             <p className="text-title font-extrabold leading-tight">{banner.prize ? 'You won a prize!' : `${banner.at} layers, safe!`}</p>
             <p className="text-caption font-semibold">
               {banner.prize
-                ? `${banner.prize.name} for ${formatRupees(banner.prize.price)} is yours. Go on for a bigger one!`
+                ? `${banner.prize.name} for ${formatRupees(banner.prize.price)} is yours.${game.prizes > 0 ? ' Go on for a bigger one!' : ''}`
                 : banner.coins > 0
                 ? `${banner.coins} coins are yours, even if you lose now.`
                 : 'The flag is up. Keep going!'}

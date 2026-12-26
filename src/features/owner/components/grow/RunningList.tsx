@@ -18,6 +18,8 @@ export interface RunningRow {
   /** "12 orders · ₹2,400", "Won 8 times". */
   used: string
   endsAt: string | null
+  /** For one that waits: "Starts 28 Dec, 3 pm", instead of its end. */
+  starts?: string
   /** False while it waits for its hour or start day. */
   live?: boolean
 }
@@ -65,7 +67,7 @@ export function RunningList({
                     <p className="break-words text-body font-bold leading-tight text-foreground">
                       {r.name}
                     </p>
-                    {r.sub && <p className="truncate text-caption text-text-secondary">{r.sub}</p>}
+                    {r.sub && <p className="text-caption text-text-secondary">{r.sub}</p>}
                   </div>
                   <Badge tone={r.live === false ? 'warning' : 'success'}>
                     {r.live === false ? 'Waiting' : 'Running'}
@@ -78,7 +80,7 @@ export function RunningList({
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Clock className="size-4" aria-hidden />
-                    {untilLabel(r.endsAt)}
+                    {r.starts ?? untilLabel(r.endsAt)}
                   </span>
                 </div>
                 <div className="mt-auto flex gap-2">

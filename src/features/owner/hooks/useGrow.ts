@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { growService, type GrowStopType } from '@/features/owner/services/growService'
+import { growService, type BetterLuck, type GrowStopType } from '@/features/owner/services/growService'
 import { ownerKeys } from '@/features/owner/hooks/useOwner'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
@@ -27,6 +27,16 @@ export function useSpinAgain() {
       void qc.invalidateQueries({ queryKey: growKeys.games })
       toast.success('Your prizes are back on the wheel for today')
     },
+    onError: (err) => toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
+  })
+}
+
+/** "Better luck next time" on the wheel: off, or how often. */
+export function useBetterLuck() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (level: BetterLuck) => growService.setBetterLuck(level),
+    onSuccess: (data) => qc.setQueryData(growKeys.summary, data),
     onError: (err) => toast.error(err instanceof ApiError ? err.reason : MESSAGES.errors.generic),
   })
 }

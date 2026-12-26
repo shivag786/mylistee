@@ -4,11 +4,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { FestivalScene } from '@/features/businesses/components/FestivalWindow'
 import type { Festival } from '@/features/businesses/festivals'
 import { publicBusinessKeys } from '@/features/businesses/hooks/usePublicBusiness'
-import type { PublicBusiness, SpinState } from '@/features/businesses/publicTypes'
+import type { PrizesLeft, PublicBusiness, SpinState } from '@/features/businesses/publicTypes'
 import { useSpinPlay } from '@/features/spinner/useSpinPlay'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/utils/cn'
-import { GAME_WORDS, SPIN_LINE, prizeLine } from '../gameLooks'
+import { whenText } from '@/utils/timeLeft'
+import { GAME_WORDS, prizeLine, spinLine } from '../gameLooks'
 import type { AnyGame, ShopGame } from '../types'
 import { useGamePlay } from '../useGamePlay'
 import { GameCharacter } from './GameCharacter'
@@ -28,6 +29,9 @@ interface Stand {
   asleep: boolean
   /** When it stops. */
   endsAt?: string | null
+  /** While it waits: when it opens. */
+  opensAt?: string | null
+  left?: PrizesLeft | null
   play: () => void
 }
 
@@ -42,7 +46,8 @@ interface GameWindowProps {
 /**
  * The shop window: the wheel first, then the games running here, as characters.
  * One at a time on a phone, side by side from a tablet up. A game not open yet
- * sleeps until the one before it is won. What is off is not shown at all.
+ * sleeps until the one before it is won; one with no prize at this hour, or a
+ * wheel whose shop is shut, sleeps till that comes. What is off is not shown at all.
  */
 export function GameWindow({ business, spin, games, festival, tableId }: GameWindowProps) {
   const reduce = useReducedMotion()
@@ -58,7 +63,21 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
   const [hops, setHops] = useState<{ key: AnyGame; n: number } | null>(null)
   const jump = useCallback((key: AnyGame) => setHops((h) => ({ key, n: (h?.n ?? 0) + 1 })), [])
 
+  /** Nothing to play now: it sleeps, with the clock to its opening. */
+  const waiting = (s: Pick<Stand, 'key' | 'name' | 'line' | 'opensAt'>): Stand => ({
+    ...s,
+    action: '',
+    say: told === s.key ? 'Not yet…' : 'Zzz…',
+    asleep: true,
+    play: () => {
+      setTold(s.key)
+      jump(s.key)
+    },
+  })
+
   const stands: Stand[] = games.map((g, i) => {
+    if (g.nextAt)
+      return waiting({ key: g.game, name: g.name, line: `Next prize ${whenText(g.nextAt)}`, opensAt: g.nextAt })
     const asleep = !open.has(g.game)
     const won = g.won || done.includes(g.game)
     const before = games[i - 1]?.name
@@ -67,17 +86,22 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
       name: g.name,
       line: asleep
         ? `Win ${before} to wake it`
-        : prizeLine(g.prizes, g.safe.find((s) => s.prize)?.at),
+        : g.doneToday
+          ? 'Prize taken. Next one tomorrow'
+          : prizeLine(g.prizes, g.safe.find((s) => s.prize)?.at),
       action: asleep ? 'Wake up' : won ? 'Again' : 'Play',
       say: asleep
         ? told === g.game
           ? `Win ${before} first…`
           : 'Zzz…'
         : won
-          ? 'Win again?'
+          ? g.doneToday
+            ? 'Play for fun?'
+            : 'Win again?'
           : (festival?.say[(i + 1) % 2] ?? GAME_WORDS[g.game].say),
       asleep,
-      endsAt: g.endsAt,
+      endsAt: g.doneToday ? null : g.endsAt,
+      left: asleep || g.doneToday ? null : g.left,
       play: () => {
         if (!asleep) return play(g)
         setTold(g.game)
@@ -85,12 +109,12 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
       },
     }
   })
-  if (spin.available) {
+  if (spin.available || wheel.keptTill) {
     const [line, action, say] = wheel.used
       ? ['New free spin tomorrow', 'See wheel', 'Come back tomorrow!']
       : wheel.keptTill
         ? [`Your box is kept till ${wheel.keptTill}`, 'Open box', 'Your box is still locked!']
-        : [SPIN_LINE, 'Spin', festival?.say[0] ?? 'Give me a spin!']
+        : [spinLine(business.openingTime, business.closingTime), 'Spin', festival?.say[0] ?? 'Give me a spin!']
     stands.unshift({
       key: 'spin',
       name: 'Spin & Win',
@@ -100,8 +124,13 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
       asleep: false,
       // Nothing to hurry for once today's spin is done; a kept box has its own time.
       endsAt: wheel.used || wheel.keptTill ? null : spin.endsAt,
+      left: wheel.used || wheel.keptTill ? null : spin.left,
       play: wheel.play,
     })
+  } else if (spin.opensAt) {
+    stands.unshift(
+      waiting({ key: 'spin', name: 'Spin & Win', line: `Opens ${whenText(spin.opensAt)}`, opensAt: spin.opensAt }),
+    )
   }
 
   useEffect(() => {
@@ -242,6 +271,8 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
                     line={s.line}
                     action={s.action}
                     endsAt={s.endsAt}
+                    opensAt={s.opensAt}
+                    left={s.left}
                     asleep={s.asleep}
                     onOver={refresh}
                     onPlay={s.play}

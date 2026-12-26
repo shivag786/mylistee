@@ -9,7 +9,9 @@ function toFormData(values: Partial<OfferFormValues>): FormData {
   const form = new FormData()
   const { image, ...fields } = values
   for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined && value !== null && value !== '') form.append(key, String(value))
+    // null is sent empty: it takes the value off.
+    if (value === null) form.append(key, '')
+    else if (value !== undefined && value !== '') form.append(key, String(value))
   }
   if (image) form.append('image', image)
   return form

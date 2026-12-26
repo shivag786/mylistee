@@ -322,6 +322,14 @@ export interface Offer {
   imageUrl: string | null
   startsAt: string
   endsAt: string
+  /** Exact start and end, where the shop set them. Absent on an older API, as the four below. */
+  liveFrom?: string | null
+  liveUntil?: string | null
+  /** "16:00"; null = all day. */
+  dailyFrom?: string | null
+  dailyTo?: string | null
+  /** How many can be won a day; null = no limit. */
+  perDay?: number | null
   totalQuantity: number | null
   remainingQuantity: number | null
   weight: number
@@ -342,6 +350,12 @@ export interface OfferFormValues {
   description?: string
   startsAt: string
   endsAt: string
+  /** null takes them off again. */
+  liveFrom?: string | null
+  liveUntil?: string | null
+  dailyFrom?: string | null
+  dailyTo?: string | null
+  perDay?: number | null
   totalQuantity?: string
   /** How often the spinner lands on it (1 rarely · 3 sometimes · 6 often). */
   weight?: number

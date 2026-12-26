@@ -170,11 +170,23 @@ export interface PublicBusiness {
   tables: PublicTable[]
 }
 
+export interface PrizesLeft {
+  count: number
+  /** False when other prizes on it have no count. */
+  all: boolean
+}
+
 export interface SpinState {
   available: boolean
   requiresLogin: boolean
-  /** When the wheel stops. Absent on an older API. */
+  /** When it can no longer be turned: the shop closes, or its prizes end. Absent on an older API. */
   endsAt?: string | null
+  /** It has prizes but waits for the shop, or for a prize's hours: when it opens. */
+  opensAt?: string | null
+  /** How many prizes can still be won today, and whether that is all of them; null = no count to tell. */
+  left?: PrizesLeft | null
+  /** One slice says "better luck next time", as the shop chose. */
+  luck?: boolean
   alreadySpunToday: boolean | null
   /** Coins that may be in the box; 0 or absent = none here. */
   coins?: number
@@ -215,7 +227,8 @@ export interface WonReward {
 
 /** Where the wheel stopped: turn it again, or a locked box to open with `token`. */
 export interface SpinDraw {
-  result: 'again' | 'box'
+  /** `luck`: better luck next time, today's spin is used. */
+  result: 'again' | 'box' | 'luck'
   token: string
 }
 

@@ -19,7 +19,7 @@ import { useAppConfig } from '@/hooks/useAppConfig'
 import { ApiError } from '@/types/api'
 import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
-import { spinBox } from '../spinBox'
+import { markMissed, spinBox } from '../spinBox'
 import { canBuzz, spinTick, spinWin, toggleSpinFeedback, useSpinFeedback } from '../spinFeedback'
 import { boxSlices, sliceFor } from '../wheel'
 import { SpinnerWheel } from './SpinnerWheel'
@@ -43,8 +43,8 @@ export function Glow({ className }: { className: string }) {
 /** The dialog is on screen before the wheel starts by itself. */
 const START_MS = 350
 
-/** wheel → (again → wheel) → box, locked → opening → won */
-type Step = 'wheel' | 'again' | 'box' | 'opening' | 'won'
+/** wheel → (again → wheel) → box, locked → opening → won; or → luck, where the shop has that slice */
+type Step = 'wheel' | 'again' | 'luck' | 'box' | 'opening' | 'won'
 
 const reasonOf = (err: unknown) => (err instanceof ApiError ? err.reason : MESSAGES.errors.generic)
 
@@ -57,6 +57,7 @@ export function SpinStage({
   business,
   used,
   opened,
+  luck,
   spinNow,
   onClose,
 }: {
@@ -64,6 +65,8 @@ export function SpinStage({
   used: boolean
   /** How many people opened a box here, in words. */
   opened: string | null
+  /** One slice says "better luck next time". */
+  luck: boolean
   spinNow: boolean
   onClose: () => void
 }) {
@@ -75,7 +78,7 @@ export function SpinStage({
   const coinValue = useCoinValue()
   const draw = useSpinDraw(business.slug)
   const openBox = useOpenBox(business.slug)
-  const slices = useMemo(boxSlices, [])
+  const slices = useMemo(() => boxSlices(luck), [luck])
   const [token, setToken] = useState<string | null>(() => (used ? null : spinBox.get(business.slug)))
   const [step, setStep] = useState<Step>(token ? 'box' : 'wheel')
   const [turning, setTurning] = useState<{ draw: SpinDraw; index: number } | null>(null)
@@ -98,7 +101,7 @@ export function SpinStage({
     try {
       const result = await draw.mutateAsync(token)
       setToken(result.token)
-      setTurning({ draw: result, index: sliceFor(result.result) })
+      setTurning({ draw: result, index: sliceFor(result.result, luck) })
     } catch (err) {
       toast.error(reasonOf(err))
       void queryClient.invalidateQueries({ queryKey: publicBusinessKeys.profile(business.slug) })
@@ -121,6 +124,13 @@ export function SpinStage({
   function handleRest() {
     if (!turning) return
     setTurning(null)
+    if (turning.draw.result === 'luck') {
+      markMissed(business.slug)
+      setToken(null)
+      setSpent(true)
+      setStep('luck')
+      return
+    }
     spinWin()
     if (turning.draw.result === 'box') spinBox.save(business.slug, turning.draw.token)
     setStep(turning.draw.result)
@@ -172,6 +182,7 @@ export function SpinStage({
         ? ['What will it be?', 'You will know when the wheel stops']
         : ['Spin and win', isAuthenticated ? '1 free spin today' : '1 free spin today, no login needed'],
     again: busy ? ['What will it be?', 'One more chance'] : ['You got 1 more spin!', 'Spin again right away'],
+    luck: ['Better luck next time!', 'No gift this time. A new free spin comes tomorrow.'],
     box: ['Your prize is inside!', isAuthenticated ? 'Unlock it and see what you won' : 'Sign in to unlock it'],
     opening: ['Unlocking…', business.name],
     won: [reward ? saveTitle(reward, 'You won!') : 'You won!', reward ? `From ${business.name}` : 'Listee bonus'],
@@ -274,7 +285,7 @@ export function SpinStage({
       </div>
 
       <div className="relative z-10 space-y-3 text-center">
-        {(step === 'wheel' || step === 'again') && (
+        {(step === 'wheel' || step === 'again' || step === 'luck') && (
           <>
             <button type="button" onClick={() => void handleSpin()} disabled={busy || spent} className={BIG_BUTTON}>
               {busy ? 'Good luck…' : spent ? 'Come back tomorrow' : step === 'again' ? 'SPIN AGAIN' : 'SPIN NOW'}

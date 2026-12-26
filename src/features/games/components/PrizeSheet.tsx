@@ -11,6 +11,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { DishPicker } from '@/features/owner/components/DishPicker'
+import { PrizeWhen } from '@/features/owner/components/grow/PrizeWhen'
+import { NO_LIMITS, limitsProblem, type PrizeLimits } from '@/features/owner/prizeTime'
 import { formatRupees } from '@/features/wallet/coinMoney'
 import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
@@ -23,26 +25,45 @@ const START_PERCENT = 20
 /** Make one prize: tap the dish (or 2 to 5 for a combo); the price comes by itself and can only be lowered. */
 export function PrizeSheet({
   kind,
+  at,
+  place,
+  start = null,
   menu,
   comboItems,
   onClose,
   onAdd,
 }: {
   kind: PrizeDraft['kind']
+  /** The layers it is won at; null = by finishing the game. */
+  at: number | null
+  /** "At 5 layers", in words. */
+  place: string
+  /** A prize to change. */
+  start?: PrizeDraft | null
   menu: GameDish[]
   comboItems: { min: number; max: number }
   onClose: () => void
   onAdd: (prize: PrizeDraft) => void
 }) {
-  const [items, setItems] = useState<PrizeDraft['items']>([])
+  const [items, setItems] = useState<PrizeDraft['items']>(start?.items ?? [])
+  const [limits, setLimits] = useState<PrizeLimits>(start ?? NO_LIMITS)
   // Follows the dishes until the shop types a price of its own.
-  const [percent, setPercent] = useState<number | null>(START_PERCENT)
-  const [typed, setTyped] = useState('')
+  const [percent, setPercent] = useState<number | null>(start ? null : START_PERCENT)
+  const [typed, setTyped] = useState(start ? String(start.price) : '')
   const combo = kind === 'combo'
 
   const normal = normalPrice({ items }, menu) ?? 0
   const price = percent === null ? Number(typed) || 0 : normal > 0 ? priceAt(normal, percent) : 0
-  const problem = prizeProblem({ kind, items, price }, menu, comboItems)
+  const prize: PrizeDraft = {
+    kind,
+    items,
+    price,
+    at,
+    from: limits.from,
+    to: limits.to,
+    perDay: limits.perDay,
+  }
+  const problem = prizeProblem(prize, menu, comboItems) ?? limitsProblem(limits)
 
   function toggle(dish: GameDish) {
     const there = items.some((i) => i.productId === dish.productId)
@@ -63,7 +84,9 @@ export function PrizeSheet({
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="right" className="flex w-full max-w-lg flex-col gap-0 p-0 sm:max-w-lg">
         <SheetHeader className="border-b border-border px-5 py-4">
-          <SheetTitle>{combo ? 'Combo prize' : 'Dish prize'}</SheetTitle>
+          <SheetTitle>
+            {combo ? 'Combo prize' : 'Dish prize'} · {place}
+          </SheetTitle>
           <SheetDescription>
             {combo
               ? `Tap ${comboItems.min} to ${comboItems.max} dishes. Their price adds up by itself.`
@@ -81,7 +104,7 @@ export function PrizeSheet({
         />
 
         {/* The price stays in sight while dishes are picked. */}
-        <SheetFooter className="block space-y-3 border-t border-border px-5 py-4">
+        <SheetFooter className="block max-h-[62dvh] space-y-3 overflow-y-auto border-t border-border px-5 py-4">
           {items.length > 0 && (
             <>
               <div className="flex items-end justify-between gap-3">
@@ -130,6 +153,7 @@ export function PrizeSheet({
                   </button>
                 ))}
               </div>
+              <PrizeWhen limits={limits} onLimits={setLimits} />
             </>
           )}
           <p
@@ -145,9 +169,9 @@ export function PrizeSheet({
           <Button
             fullWidth
             disabled={problem !== null}
-            onClick={() => onAdd({ kind, items, price })}
+            onClick={() => onAdd(prize)}
           >
-            Add this prize
+            {start ? 'Save' : 'Add this prize'}
           </Button>
         </SheetFooter>
       </SheetContent>
