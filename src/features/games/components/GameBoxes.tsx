@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes'
 import { untilLabel } from '@/features/owner/components/grow/growTime'
+import { playDays } from '@/features/owner/prizeTime'
 import { cn } from '@/utils/cn'
 import { momentText } from '@/utils/timeLeft'
 import type { GameBox } from '../types'
@@ -73,10 +74,16 @@ export function GameBoxes({ games }: { games: GameBox[] }) {
                           ? `Starts ${momentText(g.run.startsAt)}`
                           : 'Not started'}
                   </p>
-                  {g.running && g.endsAt && (
+                  {g.running && (
                     <>
-                      <Countdown endsAt={g.endsAt} className="mt-1 text-foreground" />
-                      <p className="text-small text-text-secondary">{untilLabel(g.endsAt)}</p>
+                      <Countdown
+                        endsAt={g.times.opensAt ?? g.times.closesAt}
+                        opens={g.times.opensAt !== null}
+                        className="mt-1 text-foreground"
+                      />
+                      <p className="text-small text-text-secondary">
+                        {g.endsAt ? untilLabel(g.endsAt) : playDays(g.times)}
+                      </p>
                     </>
                   )}
                 </div>

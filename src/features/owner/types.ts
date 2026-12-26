@@ -321,7 +321,8 @@ export interface Offer {
   rewardValue: string | null
   imageUrl: string | null
   startsAt: string
-  endsAt: string
+  /** null = every day until the shop stops it. */
+  endsAt: string | null
   /** Exact start and end, where the shop set them. Absent on an older API, as the four below. */
   liveFrom?: string | null
   liveUntil?: string | null
@@ -348,11 +349,9 @@ export interface OfferFormValues {
   type: OfferType
   rewardValue?: string
   description?: string
-  startsAt: string
-  endsAt: string
+  /** Every day until the shop stops it: the only way the panel makes them now. */
+  always: true
   /** null takes them off again. */
-  liveFrom?: string | null
-  liveUntil?: string | null
   dailyFrom?: string | null
   dailyTo?: string | null
   perDay?: number | null

@@ -101,9 +101,15 @@ export function GamePageFrame({ game, page = 1, report = false, children }: Game
                   : 'One free spin a day'}
               </p>
               <Badge tone={data.running ? 'success' : 'neutral'} className="mt-1.5">
-                {data.running ? `ON${data.endsAt ? ` · ${untilLabel(data.endsAt)}` : ''}` : data.run ? `Starts ${momentText(data.run.startsAt)}` : 'OFF'}
+                {data.running ? `ON · ${data.endsAt ? untilLabel(data.endsAt) : 'Every day'}` : data.run ? `Starts ${momentText(data.run.startsAt)}` : 'OFF'}
               </Badge>
-              {data.running && <Countdown endsAt={data.endsAt} className="mt-1.5 text-caption" />}
+              {data.running && (
+                <Countdown
+                  endsAt={data.times.opensAt ?? data.times.closesAt}
+                  opens={data.times.opensAt !== null}
+                  className="mt-1.5 text-caption"
+                />
+              )}
             </div>
             <Link
               to={report ? setup : ROUTES.owner.gameReport(game)}

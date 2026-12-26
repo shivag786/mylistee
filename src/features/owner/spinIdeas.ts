@@ -6,7 +6,8 @@ import { COMBO_DISHES, type Combo } from './comboTypes'
 import type { Product } from './productTypes'
 import { HOW_OFTEN, howOftenOf, type HowOften } from './spinBuilder'
 import type { OfferType } from './types'
-import { rupees, ymd } from './components/grow/growTime'
+import { priceAt } from '@/features/games/prizeDraft'
+import { rupees } from './components/grow/growTime'
 
 /** A dish or combo the customer buys to use the prize. */
 export interface SpinTarget {
@@ -63,7 +64,7 @@ const MAX_FAIR_PERCENT = 20
 const OFTEN_UPTO = 20
 const SOMETIMES_UPTO = 60
 /** Ideas of each sort, so the list stays short and mixed. */
-const PER_SORT = 2
+const PER_SORT = 4
 
 export const dishPrice = (p: Product) => p.effectivePrice ?? p.sellingPrice
 
@@ -77,9 +78,9 @@ export function oftenFor(give: number): HowOften {
 
 /**
  * What a prize can be on: combos first, then dishes, best sellers on top. A
- * combo that stops before the prize does is left out, or the prize is useless.
+ * combo that will stop by itself is left out: the prize would outlive it.
  */
-export function spinTargets(products: Product[], combos: Combo[], until: string): SpinTarget[] {
+export function spinTargets(products: Product[], combos: Combo[]): SpinTarget[] {
   const dishes = products
     .filter(sellable)
     .sort((a, b) => Number(b.isBestseller) - Number(a.isBestseller) || dishPrice(b) - dishPrice(a))
@@ -87,7 +88,7 @@ export function spinTargets(products: Product[], combos: Combo[], until: string)
     (c) =>
       c.isActiveNow &&
       c.comboPrice > 0 &&
-      !(c.autoDisable && c.endsAt && ymd(new Date(c.endsAt)) < until),
+      !(c.autoDisable && c.endsAt),
   )
   return [
     ...live.map<SpinTarget>((c) => ({
@@ -133,8 +134,9 @@ export const fairPercent = (target: SpinTarget) =>
     Math.max(ROUND_TO, Math.round(((fairOff(target) / target.price) * 100) / ROUND_TO) * ROUND_TO),
   )
 
-/** What `percent` of a price comes to, in rupees and paise. */
-export const percentOf = (price: number, percent: number) => Math.round(price * percent) / 100
+/** What `percent` off a price saves; what is left to pay is in whole rupees, and at least ₹1 less. */
+export const percentOf = (price: number, percent: number) =>
+  Math.round((price - priceAt(price, percent)) * 100) / 100
 
 /** The prize for a draft, or null while something is missing or makes no sense. */
 export function spinPrize(

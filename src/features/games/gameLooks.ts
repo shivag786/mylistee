@@ -56,11 +56,10 @@ export const prizeLine = (prizes: number, safeAt?: number | null) =>
     : prizes > 1
       ? `Win 1 of ${prizes} prizes`
       : 'Win it, the prize is yours'
-/** With the shop's hours, as the wheel keeps them. */
-export const spinLine = (from?: string | null, to?: string | null) =>
-  from && to && from !== to
-    ? `1 free spin a day, ${formatClockTime(from)} to ${formatClockTime(to)}`
-    : '1 free spin every day'
+export const SPIN_LINE = '1 free spin every day'
+/** The shop's hours, which the wheel and every game keep; null = none given. */
+export const hoursLine = (from?: string | null, to?: string | null) =>
+  from && to && from !== to ? `Open ${formatClockTime(from)} to ${formatClockTime(to)}` : null
 
 /** The canvas game is fetched only when someone opens it. */
 export const loadGame = () => import('./engine/towerGame')

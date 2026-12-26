@@ -1,4 +1,6 @@
 import { PrizeTicket, type Ticket } from '@/features/wallet/components/PrizeTicket'
+import type { PlayTimes } from '@/features/owner/prizeTime'
+import { hoursLine } from '../gameLooks'
 import { StandCard } from './StandCard'
 
 /** What a customer sees of a game: its start card with the clock and, once won, the prize. */
@@ -6,13 +8,13 @@ export function CustomerPreview({
   name,
   line,
   action,
-  endsAt,
+  times,
   prize,
 }: {
   name: string
   line: string
   action: string
-  endsAt: string | null | undefined
+  times: PlayTimes
   prize?: Ticket | null
 }) {
   return (
@@ -21,7 +23,15 @@ export function CustomerPreview({
       <div className="grid gap-3 rounded-card bg-stage p-3 sm:grid-cols-2 sm:items-center sm:p-4">
         <div className="space-y-1.5">
           <p className="text-small font-semibold text-front-cream">On your shop page</p>
-          <StandCard name={name} line={line} action={action} endsAt={endsAt} />
+          <StandCard
+            name={name}
+            line={line}
+            hours={hoursLine(times.hours?.from, times.hours?.to)}
+            action={times.openNow ? action : ''}
+            endsAt={times.closesAt}
+            opensAt={times.opensAt}
+            asleep={!times.openNow}
+          />
         </div>
         {prize && (
           <div className="space-y-1.5">

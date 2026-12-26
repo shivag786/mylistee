@@ -34,14 +34,13 @@ const menu = [
   dish('Dip', 20),
   dish('Gone', 10, { inStock: false }),
 ]
-const targets = spinTargets(menu, [combo('Party', 400, ['Pizza', 'Coke'])], '2026-12-24')
+const targets = spinTargets(menu, [combo('Party', 400, ['Pizza', 'Coke'])])
 
 describe('spin ideas from the menu', () => {
   it('leaves out sold out dishes and combos that end before the prize', () => {
     expect(targets.map((t) => t.name)).toEqual(['Party', 'Pizza', 'Coke', 'Dip'])
     const ends = combo('Old', 200, [], { autoDisable: true, endsAt: '2026-12-23T12:00:00' })
-    expect(spinTargets([], [ends], '2026-12-24')).toEqual([])
-    expect(spinTargets([], [ends], '2026-12-23')).toHaveLength(1)
+    expect(spinTargets([], [ends])).toEqual([])
   })
 
   it('never gives free what is already in the combo', () => {
@@ -75,6 +74,14 @@ describe('spin ideas from the menu', () => {
       expect(spinPrize({ ...base, win: 'percent', amount }, targets, menu)).toBeNull()
     for (const amount of ['', '0', '-5', '2.5', '400'])
       expect(spinPrize({ ...base, win: 'off', amount }, targets, menu)).toBeNull()
+  })
+
+  it('leaves whole rupees to pay after a percent off', () => {
+    const odd = [{ ...targets[0], price: 165 }]
+    const at = (amount: string) =>
+      spinPrize({ target: odd[0].key, win: 'percent', amount, gift: '', often: 'often' }, odd, menu)
+    expect(at('7')).toMatchObject({ pays: 153, give: 12 })
+    expect(at('10')).toMatchObject({ pays: 149, give: 16 })
   })
 
   it('mixes combos and dishes, skips low profit and what is on the wheel', () => {

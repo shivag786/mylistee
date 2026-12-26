@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Gift, Package, Pencil, Tag } from 'lucide-react'
+import { Check, ChevronDown, Gift, Package, Pencil, Tag } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -33,6 +34,10 @@ export function GiveLine({ prize }: { prize: NewPrize }) {
   )
 }
 
+/** Ideas on screen at first, and how many each "Show more" adds. */
+const FIRST = 2
+const MORE = 3
+
 interface SpinIdeasProps {
   ideas: SpinPrize[]
   hasCombos: boolean
@@ -45,11 +50,13 @@ interface SpinIdeasProps {
 
 /** Ready prizes from the shop's own dishes and combos: approve in one tap, edit first, or not now. */
 export function SpinIdeas({ ideas, hasCombos, busy, onAdd, onChange, onNotNow }: SpinIdeasProps) {
+  const [shown, setShown] = useState(FIRST)
+  const more = Math.min(MORE, ideas.length - shown)
   return (
     <div className="space-y-3">
       <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
         <AnimatePresence initial={false}>
-          {ideas.map((idea) => (
+          {ideas.slice(0, shown).map((idea) => (
             <motion.li
               key={idea.title}
               layout
@@ -112,6 +119,16 @@ export function SpinIdeas({ ideas, hasCombos, busy, onAdd, onChange, onNotNow }:
           ))}
         </AnimatePresence>
       </ul>
+      {more > 0 && (
+        <Button
+          variant="outline"
+          fullWidth
+          rightIcon={<ChevronDown className="size-4" />}
+          onClick={() => setShown(shown + MORE)}
+        >
+          Show {more} more
+        </Button>
+      )}
       {ideas.length === 0 && (
         <p className="text-caption text-text-secondary">
           No more ideas for this day. Make your own prize above.

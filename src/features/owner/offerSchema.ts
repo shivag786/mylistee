@@ -20,8 +20,6 @@ export const offerSchema = z.object({
   type: z.enum(offerTypeValues),
   rewardValue: z.string().trim().max(255).optional().or(z.literal('')),
   description: z.string().trim().max(2000).optional().or(z.literal('')),
-  startsAt: z.string().min(1, 'Choose a start date'),
-  endsAt: z.string().min(1, 'Choose an end date'),
   totalQuantity: z
     .string()
     .trim()
@@ -31,12 +29,3 @@ export const offerSchema = z.object({
 })
 
 export type OfferSchema = z.infer<typeof offerSchema>
-
-/** Today and +2 days as yyyy-mm-dd, honoring the 3-day free-plan window. */
-export function defaultOfferDates(): { startsAt: string; endsAt: string } {
-  const today = new Date()
-  const end = new Date()
-  end.setDate(today.getDate() + 2)
-  const iso = (d: Date) => d.toISOString().slice(0, 10)
-  return { startsAt: iso(today), endsAt: iso(end) }
-}

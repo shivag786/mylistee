@@ -1,3 +1,4 @@
+import type { PlayTimes } from '@/features/owner/prizeTime'
 import type { PrizesLeft, WonReward } from '@/features/businesses/publicTypes'
 
 /** Food Tower games, in the order of their levels (config/games.php). */
@@ -23,8 +24,9 @@ export interface ShopGame {
   safe: SafePoint[]
   /** How many prizes a winner chooses from; 0 = only the layers on the way have one. */
   prizes: number
-  endsAt: string
-  /** No prize at this hour: when the next one comes. Absent on an older API, as the two below. */
+  /** When it stops for today; null = no closing time, or it waits for `nextAt`. */
+  endsAt: string | null
+  /** Shut, or no prize at this hour: when it opens. Absent on an older API, as the two below. */
   nextAt?: string | null
   left?: PrizesLeft | null
   /** The signed-in customer took today's prize; the next one comes tomorrow. */
@@ -89,7 +91,8 @@ export interface GameRun {
   show: number
   message: boolean
   startsAt: string
-  endsAt: string
+  /** null = every day until it is stopped. */
+  endsAt: string | null
   prizes: GameRunPrize[]
 }
 
@@ -104,7 +107,9 @@ export interface GameBox {
   /** On now; a run set for later is in `run`, but not running. */
   running: boolean
   run: GameRun | null
-  /** When it stops, the wheel too. Absent on an older API. */
+  /** The hours and the day off, the same for every game. */
+  times: PlayTimes
+  /** Its last moment, the wheel's too; null = every day until it is stopped. */
   endsAt?: string | null
   prizeCount: number
   /** Finished plays; for the wheel, customers who turned it. */
@@ -138,11 +143,9 @@ export interface GameWinner {
 
 export interface GamePage extends GameBox {
   choices: {
-    hours: number[]
     show: number[]
     maxPrizes: number
     comboItems: { min: number; max: number }
-    maxDays: number
     /** Layers on the way that can have a prize of their own, even after losing. */
     layers: number[]
     /** Till when a prize won right now works. */
@@ -164,10 +167,8 @@ export interface PrizeDraft extends PrizeTimes {
 }
 
 export interface GameSetup {
-  /** A ready length, or the shop's own start (null = now) and end. */
-  hours: number | null
-  startsAt: string | null
-  endsAt: string | null
+  /** Every day until the shop stops it. */
+  always: true
   show: number
   message: boolean
   prizes: PrizeDraft[]

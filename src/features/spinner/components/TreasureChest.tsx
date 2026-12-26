@@ -120,7 +120,11 @@ export function TreasureChest({
           initial={reduce ? false : { y: -60, opacity: 0 }}
           animate={{ y: 0, opacity: 1, scale: opening ? 1.15 : 1 }}
           key={shakes}
-          className="absolute inset-0 m-auto grid size-36 place-items-center rounded-3xl bg-stage-gold text-stage-ink"
+          className={cn(
+            'absolute inset-x-0 mx-auto grid size-36 place-items-center rounded-3xl bg-stage-gold text-stage-ink',
+            // Opened, it makes room for the ticket above it.
+            opening ? 'bottom-4' : 'inset-y-0 my-auto',
+          )}
         >
           {opening ? <Gift className="size-20" aria-hidden /> : <Lock className="size-16" aria-hidden />}
         </motion.span>

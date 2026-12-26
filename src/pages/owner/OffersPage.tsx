@@ -131,7 +131,7 @@ export function OffersPage() {
                       {offer.rewardValue ? ` · ${offer.rewardValue}` : ''}
                     </p>
                     <p className="mt-1 text-small text-text-muted">
-                      {offer.startsAt} → {offer.endsAt}
+                      {offer.endsAt ? `${offer.startsAt} → ${offer.endsAt}` : 'Every day'}
                       {offer.remainingQuantity != null ? ` · ${offer.remainingQuantity} left` : ''}
                     </p>
                   </div>

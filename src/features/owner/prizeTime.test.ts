@@ -1,32 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { whenText } from '@/utils/timeLeft'
-import type { Offer } from './types'
-import { CUSTOM, NO_LIMITS, customTimes, limitsLabel, limitsProblem, newWindow, windowOf, windowValues } from './prizeTime'
-import { dayFromToday } from './components/grow/growTime'
+import { NO_LIMITS, limitsLabel, limitsProblem, playDays } from './prizeTime'
 
 describe('when a prize can be won', () => {
-  it('runs whole days, or exactly from one time to another', () => {
-    expect(windowValues(newWindow('today'))).toEqual({
-      startsAt: dayFromToday(0), endsAt: dayFromToday(0), liveFrom: null, liveUntil: null,
-    })
-    expect(windowValues(newWindow('week'))?.endsAt).toBe(dayFromToday(6))
-    const now = new Date('2026-12-28T13:00')
-    const own = { length: CUSTOM, from: '2026-12-29T15:00', till: '2026-12-31T18:30' }
-    expect(windowValues(own, now)).toEqual({
-      startsAt: '2026-12-29', endsAt: '2026-12-31',
-      liveFrom: new Date('2026-12-29T15:00').toISOString(), liveUntil: new Date('2026-12-31T18:30').toISOString(),
-    })
-    // Begun already: from now on.
-    expect(customTimes({ ...own, from: '2026-12-28T09:00' }, now)?.from).toBeNull()
-    expect(windowValues({ ...own, till: '2026-12-29T14:00' }, now)).toBeNull()
-    expect(windowValues({ ...own, from: '', till: '' }, now)).toBeNull()
-    expect(windowValues({ ...own, from: '2026-12-01T10:00', till: '2026-12-28T12:00' }, now)).toBeNull()
-  })
-
-  it('opens a saved prize on its own times', () => {
-    const offer = { startsAt: '2026-12-28', endsAt: '2026-12-30' } as Offer
-    expect(windowOf(offer)).toEqual({ length: CUSTOM, from: '2026-12-28T00:00', till: '2026-12-30T23:59' })
-    expect(windowOf({ ...offer, liveUntil: new Date('2026-12-30T17:00').toISOString() }).till).toBe('2026-12-30T17:00')
+  it('says the days and hours it runs', () => {
+    const hours = { from: '09:00', to: '21:30' }
+    expect(playDays({ hours, offDay: null })).toBe('Every day, 9 AM to 9:30 PM')
+    expect(playDays({ hours, offDay: 1 })).toBe('Every day except Monday, 9 AM to 9:30 PM')
+    expect(playDays({ hours: null, offDay: 7 })).toBe('Every day except Sunday, all day')
   })
 
   it('has hours of the day and a daily count', () => {

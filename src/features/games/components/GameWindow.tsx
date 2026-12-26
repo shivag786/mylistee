@@ -9,7 +9,7 @@ import { useSpinPlay } from '@/features/spinner/useSpinPlay'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/utils/cn'
 import { whenText } from '@/utils/timeLeft'
-import { GAME_WORDS, prizeLine, spinLine } from '../gameLooks'
+import { GAME_WORDS, SPIN_LINE, hoursLine, prizeLine } from '../gameLooks'
 import type { AnyGame, ShopGame } from '../types'
 import { useGamePlay } from '../useGamePlay'
 import { GameCharacter } from './GameCharacter'
@@ -46,8 +46,8 @@ interface GameWindowProps {
 /**
  * The shop window: the wheel first, then the games running here, as characters.
  * One at a time on a phone, side by side from a tablet up. A game not open yet
- * sleeps until the one before it is won; one with no prize at this hour, or a
- * wheel whose shop is shut, sleeps till that comes. What is off is not shown at all.
+ * sleeps until the one before it is won; one whose shop is shut or that
+ * has no prize at this hour sleeps till it opens, with the clock to it. What is off is not shown at all.
  */
 export function GameWindow({ business, spin, games, festival, tableId }: GameWindowProps) {
   const reduce = useReducedMotion()
@@ -63,6 +63,8 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
   const [hops, setHops] = useState<{ key: AnyGame; n: number } | null>(null)
   const jump = useCallback((key: AnyGame) => setHops((h) => ({ key, n: (h?.n ?? 0) + 1 })), [])
 
+  const hours = hoursLine(business.openingTime, business.closingTime)
+
   /** Nothing to play now: it sleeps, with the clock to its opening. */
   const waiting = (s: Pick<Stand, 'key' | 'name' | 'line' | 'opensAt'>): Stand => ({
     ...s,
@@ -77,7 +79,7 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
 
   const stands: Stand[] = games.map((g, i) => {
     if (g.nextAt)
-      return waiting({ key: g.game, name: g.name, line: `Next prize ${whenText(g.nextAt)}`, opensAt: g.nextAt })
+      return waiting({ key: g.game, name: g.name, line: `Opens ${whenText(g.nextAt)}`, opensAt: g.nextAt })
     const asleep = !open.has(g.game)
     const won = g.won || done.includes(g.game)
     const before = games[i - 1]?.name
@@ -114,7 +116,7 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
       ? ['New free spin tomorrow', 'See wheel', 'Come back tomorrow!']
       : wheel.keptTill
         ? [`Your box is kept till ${wheel.keptTill}`, 'Open box', 'Your box is still locked!']
-        : [spinLine(business.openingTime, business.closingTime), 'Spin', festival?.say[0] ?? 'Give me a spin!']
+        : [SPIN_LINE, 'Spin', festival?.say[0] ?? 'Give me a spin!']
     stands.unshift({
       key: 'spin',
       name: 'Spin & Win',
@@ -269,6 +271,7 @@ export function GameWindow({ business, spin, games, festival, tableId }: GameWin
                   <StandCard
                     name={s.name}
                     line={s.line}
+                    hours={hours}
                     action={s.action}
                     endsAt={s.endsAt}
                     opensAt={s.opensAt}
