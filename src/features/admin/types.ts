@@ -6,6 +6,16 @@ import type { PaginationMeta } from '@/types/api'
 
 export type { Plan }
 
+/** The wheel and the games of all shops together, from the first day. */
+export interface PlayTotals {
+  shops: number
+  shopsOn: number
+  plays: number
+  playsToday: number
+  won: number
+  taken: number
+}
+
 export interface AdminDashboard {
   stats: {
     totalCustomers: number
@@ -23,6 +33,7 @@ export interface AdminDashboard {
     pendingApprovals: number
   }
   growth: { date: string; customers: number; businesses: number }[]
+  plays: PlayTotals
   health: { database: string; cache: string; queue: string }
 }
 

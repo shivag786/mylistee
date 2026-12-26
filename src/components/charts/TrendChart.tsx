@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 
 export interface TrendPoint {
@@ -17,8 +17,10 @@ interface TrendChartProps {
   height?: number
 }
 
-// viewBox geometry (scales to container width via preserveAspectRatio).
-const W = 640
+/** Drawn this wide until its own width is known, then at that width: words keep their size on a phone. */
+const START_WIDTH = 640
+/** Room one date needs under the chart. */
+const LABEL_ROOM = 72
 const ML = 6
 const MR = 10
 const MT = 10
@@ -36,7 +38,7 @@ function niceMax(max: number): number {
 /**
  * Single-series area + line chart with recessive gridlines and a crosshair
  * tooltip (dataviz skill §interaction — an SVG chart ships hover by default).
- * One series ⇒ no legend; the title/toggle names it. Responsive by viewBox.
+ * One series ⇒ no legend; the title/toggle names it. Drawn at the width it gets.
  */
 export function TrendChart({
   data,
@@ -49,6 +51,18 @@ export function TrendChart({
   const containerRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<number | null>(null)
   const reduce = useReducedMotion()
+  const [W, setW] = useState(START_WIDTH)
+
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const measure = () => el.clientWidth > 0 && setW(el.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
 
   const MB = 24
   const H = height
@@ -71,7 +85,7 @@ export function TrendChart({
   const areaPath = `${linePath} L${xFor(n - 1).toFixed(1)},${plotBottom} L${xFor(0).toFixed(1)},${plotBottom} Z`
 
   // Sparse x labels: first, last, and a few in between.
-  const labelEvery = Math.max(1, Math.ceil(n / 5))
+  const labelEvery = Math.max(1, Math.ceil(n / Math.min(5, Math.max(2, Math.floor(plotW / LABEL_ROOM)))))
 
   function handleMove(clientX: number) {
     const el = containerRef.current
@@ -145,7 +159,7 @@ export function TrendChart({
 
         {/* X labels */}
         {data.map((d, i) =>
-          i % labelEvery === 0 || i === n - 1 ? (
+          i === n - 1 || (i % labelEvery === 0 && xFor(n - 1) - xFor(i) > LABEL_ROOM) ? (
             <text
               key={i}
               x={xFor(i)}

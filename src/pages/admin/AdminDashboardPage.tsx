@@ -25,9 +25,11 @@ import { SegmentedControl } from '@/components/navigation/SegmentedControl'
 import { Reveal } from '@/components/motion/Reveal'
 import { ROUTES } from '@/constants/routes'
 import { useAdminDashboard } from '@/features/admin/hooks/useAdmin'
-import { formatPrice } from '@/features/owner/planDisplay'
+import { PlaysBox } from '@/features/admin/components/PlaysBox'
 import { RecentOnboarding } from '@/features/admin/components/RecentOnboarding'
 import type { DashboardOnboarding } from '@/features/admin/onboardingTypes'
+import { cn } from '@/utils/cn'
+import { formatCurrency } from '@/utils/format'
 
 interface StatDef {
   key: string
@@ -93,30 +95,14 @@ export function AdminDashboardPage() {
       </header>
 
       {/* Revenue highlight */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Reveal>
-          <Card elevation="soft" className="flex items-center justify-between" padding="md">
-            <div>
-              <p className="text-caption text-text-secondary">Revenue (all time)</p>
-              <p className="text-title font-bold text-foreground">{formatPrice(stats.revenueTotal)}</p>
-            </div>
-            <span className="grid size-11 place-items-center rounded-full bg-success-soft text-success">
-              <IndianRupee className="size-5" aria-hidden />
-            </span>
-          </Card>
-        </Reveal>
-        <Reveal>
-          <Card elevation="soft" className="flex items-center justify-between" padding="md">
-            <div>
-              <p className="text-caption text-text-secondary">Revenue this month</p>
-              <p className="text-title font-bold text-foreground">{formatPrice(stats.revenueThisMonth)}</p>
-            </div>
-            <span className="grid size-11 place-items-center rounded-full bg-primary-soft text-primary">
-              <CreditCard className="size-5" aria-hidden />
-            </span>
-          </Card>
-        </Reveal>
+      <div className="grid grid-cols-2 gap-3">
+        <Money label="Revenue (all time)" amount={stats.revenueTotal} icon={IndianRupee} tone="bg-success-soft text-success" />
+        <Money label="Revenue this month" amount={stats.revenueThisMonth} icon={CreditCard} tone="bg-primary-soft text-primary" />
       </div>
+
+      <Reveal>
+        <PlaysBox totals={data.plays} />
+      </Reveal>
 
       {/* Stat grid */}
       <section aria-label="Key stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -127,6 +113,7 @@ export function AdminDashboardPage() {
             value={s.value(stats as unknown as Record<string, number>)}
             icon={s.icon}
             hint={s.hint?.(stats as unknown as Record<string, number>)}
+            compact
           />
         ))}
       </section>
@@ -188,6 +175,22 @@ export function AdminDashboardPage() {
         </Link>
       </div>
     </div>
+  )
+}
+
+function Money({ label, amount, icon: Icon, tone }: { label: string; amount: number; icon: LucideIcon; tone: string }) {
+  return (
+    <Reveal className="min-w-0">
+      <Card elevation="soft" className="flex h-full items-center justify-between gap-2 max-sm:p-3.5" padding="md">
+        <div className="min-w-0">
+          <p className="text-caption leading-snug text-text-secondary">{label}</p>
+          <p className="break-words text-subtitle font-bold text-foreground sm:text-title">{formatCurrency(amount)}</p>
+        </div>
+        <span className={cn('grid size-11 shrink-0 place-items-center rounded-full max-sm:hidden', tone)}>
+          <Icon className="size-5" aria-hidden />
+        </span>
+      </Card>
+    </Reveal>
   )
 }
 

@@ -104,6 +104,7 @@ const AdminSettingsPage = lazyPage(() => import('@/pages/admin/AdminSettingsPage
 const AdminAiPage = lazyPage(() => import('@/pages/admin/AdminAiPage'), 'AdminAiPage')
 const AdminSubscriptionsPage = lazyPage(() => import('@/pages/admin/AdminSubscriptionsPage'), 'AdminSubscriptionsPage')
 const AdminVendorHealthPage = lazyPage(() => import('@/pages/admin/AdminVendorHealthPage'), 'AdminVendorHealthPage')
+const AdminPlaysPage = lazyPage(() => import('@/pages/admin/AdminPlaysPage'), 'AdminPlaysPage')
 const AdminQrScansPage = lazyPage(() => import('@/pages/admin/AdminQrScansPage'), 'AdminQrScansPage')
 const BookTablePage = lazyPage(() => import('@/pages/customer/BookTablePage'), 'BookTablePage')
 const MyBookingsPage = lazyPage(() => import('@/pages/customer/MyBookingsPage'), 'MyBookingsPage')
@@ -462,6 +463,7 @@ export function AppRouter() {
             <Route path={ROUTES.admin.subscriptions} element={<AdminSubscriptionsPage />} />
             <Route path={ROUTES.admin.vendorHealth} element={<AdminVendorHealthPage />} />
             <Route path={ROUTES.admin.qrScans} element={<AdminQrScansPage />} />
+            <Route path={ROUTES.admin.plays} element={<AdminPlaysPage />} />
             <Route path={ROUTES.admin.enquiries} element={<AdminEnquiriesPage />} />
           </Route>
         </Route>

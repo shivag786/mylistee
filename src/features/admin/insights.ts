@@ -1,6 +1,9 @@
 /** Owner-panel insight pages: subscriptions, vendor health, QR scans. */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { AnyGame } from '@/features/games/types'
+import type { CustomerOffer } from '@/features/owner/services/redemptionService'
 import { apiClient } from '@/services/apiClient'
+import type { PlayTotals } from './types'
 
 export interface PageInfo {
   page: number
@@ -62,6 +65,47 @@ export interface QrScansData {
   byCity: { city: string; scans: number }[]
 }
 
+/** A shop that has, or once had, the wheel or a game. */
+export interface PlayShop {
+  id: string
+  name: string
+  city: string | null
+  /** The wheel or a game runs now. */
+  on: boolean
+  plays: number
+  won: number
+}
+
+export interface ShopGame {
+  game: AnyGame
+  name: string
+  /** `later`: set for a later start. */
+  state: 'on' | 'later' | 'stopped' | 'never'
+  /** The shop's hours: it is on, but nobody can play while the shop is closed. */
+  openNow: boolean
+  startsAt: string | null
+  /** null = every day until it is stopped. */
+  endsAt: string | null
+  plays: number
+  lastPlayedAt: string | null
+  people: number
+  won: number
+  taken: number
+}
+
+/** A prize as the shop sees it, without the code that claims it. */
+export type PlayWinner = Omit<CustomerOffer, 'code' | 'canGiveLate'> & { demo: boolean }
+
+export type PlayResult = 'all' | 'waiting' | 'taken'
+
+export interface ShopPlays {
+  shop: { id: string; name: string; city: string | null }
+  games: ShopGame[]
+  counts: Record<PlayResult, number>
+  winners: PlayWinner[]
+  page: { current: number; last: number; total: number }
+}
+
 type Q = Record<string, string | number | undefined>
 const clean = (q: Q) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string | number>
 
@@ -84,6 +128,20 @@ export const useQrScans = (days: number) =>
     queryKey: ['admin', 'qr-scans', days] as const,
     queryFn: () => apiClient.get<QrScansData>('admin/qr-scans', { query: { days } }),
     placeholderData: keepPreviousData,
+  })
+
+export const useAdminPlays = () =>
+  useQuery({
+    queryKey: ['admin', 'plays'] as const,
+    queryFn: () => apiClient.get<{ totals: PlayTotals; shops: PlayShop[] }>('admin/plays'),
+  })
+
+/** One shop's games and winners. Another shop starts empty; another filter or page keeps the old one on screen. */
+export const useAdminShopPlays = (shop: string, q: { game?: AnyGame; result: PlayResult; page: number }) =>
+  useQuery({
+    queryKey: ['admin', 'plays', shop, q] as const,
+    queryFn: () => apiClient.get<ShopPlays>(`admin/plays/${shop}`, { query: clean(q) }),
+    placeholderData: (old, oldQuery) => (oldQuery?.queryKey[2] === shop ? old : undefined),
   })
 
 /** "9876543210" → a wa.me link with a ready message. */

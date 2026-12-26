@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { CheckCircle2, Clock } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Badge } from '@/components/ui/badge'
@@ -9,8 +10,17 @@ import type { CustomerOffer } from '../services/redemptionService'
 import { CustomerPhone } from './CustomerPhone'
 import { rupees, untilLabel } from './grow/growTime'
 
+interface CustomerOfferCardProps {
+  /** Without its code it is only to look at. */
+  offer: Omit<CustomerOffer, 'code' | 'canGiveLate'> &
+    Partial<Pick<CustomerOffer, 'code' | 'canGiveLate'>>
+  onTake?: () => void
+  /** Beside its state. */
+  badge?: ReactNode
+}
+
 /** One customer's offer: who, what, till when, and the button once it is given. */
-export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onTake: () => void }) {
+export function CustomerOfferCard({ offer, onTake, badge }: CustomerOfferCardProps) {
   const reduce = useReducedMotion()
   const expired = offer.status === 'expired'
   const name = offer.customerName ?? 'Customer'
@@ -23,7 +33,10 @@ export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onT
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <Card padding="sm" className={cn('flex h-full flex-col gap-3', expired && 'bg-surface-muted')}>
+      <Card
+        padding="sm"
+        className={cn('flex h-full flex-col gap-3', expired && 'bg-surface-muted')}
+      >
         <div className="flex items-center gap-3">
           <span
             aria-hidden
@@ -35,23 +48,32 @@ export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onT
             {name.charAt(0).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">{name}</p>
+            <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">
+              {name}
+            </p>
             <CustomerPhone offer={offer} />
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1 self-start">
-            <span
-              className={cn(
-                'rounded-lg border border-dashed px-2 py-0.5 font-mono text-body font-extrabold tracking-wider',
-                offer.status === 'active' ? 'border-primary text-foreground' : 'border-border-strong text-text-secondary',
-              )}
-            >
-              <span className="sr-only">Code </span>
-              {offer.code}
-            </span>
+            {offer.code && (
+              <span
+                className={cn(
+                  'rounded-lg border border-dashed px-2 py-0.5 font-mono text-body font-extrabold tracking-wider',
+                  offer.status === 'active'
+                    ? 'border-primary text-foreground'
+                    : 'border-border-strong text-text-secondary',
+                )}
+              >
+                <span className="sr-only">Code </span>
+                {offer.code}
+              </span>
+            )}
+            {badge}
             {offer.status === 'redeemed' ? (
               <Badge tone="success">Taken</Badge>
             ) : (
-              <Badge tone={expired ? 'neutral' : 'warning'}>{expired ? 'Expired' : 'Not taken'}</Badge>
+              <Badge tone={expired ? 'neutral' : 'warning'}>
+                {expired ? 'Expired' : 'Not taken'}
+              </Badge>
             )}
           </div>
         </div>
@@ -61,7 +83,9 @@ export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onT
           {offer.normalPrice != null && offer.payPrice != null && (
             <p className="text-caption text-text-secondary">
               <s>{rupees(offer.normalPrice)}</s>{' '}
-              <b className="text-foreground">{offer.payPrice > 0 ? rupees(offer.payPrice) : 'Free'}</b>
+              <b className="text-foreground">
+                {offer.payPrice > 0 ? rupees(offer.payPrice) : 'Free'}
+              </b>
             </p>
           )}
           <p className="mt-1 text-small text-text-secondary">
@@ -81,7 +105,7 @@ export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onT
               <Clock className="size-4 shrink-0" aria-hidden />
               Ended {offer.expiresAt && momentText(offer.expiresAt)}
             </p>
-            {offer.canGiveLate && (
+            {offer.canGiveLate && onTake && (
               <Button variant="outline" fullWidth onClick={onTake}>
                 Give anyway
               </Button>
@@ -94,9 +118,11 @@ export function CustomerOfferCard({ offer, onTake }: { offer: CustomerOffer; onT
                 <Clock className="size-4 shrink-0" aria-hidden /> {untilLabel(offer.expiresAt)}
               </p>
             )}
-            <Button fullWidth leftIcon={<CheckCircle2 className="size-4" />} onClick={onTake}>
-              Offer taken
-            </Button>
+            {onTake && (
+              <Button fullWidth leftIcon={<CheckCircle2 className="size-4" />} onClick={onTake}>
+                Offer taken
+              </Button>
+            )}
           </div>
         )}
       </Card>

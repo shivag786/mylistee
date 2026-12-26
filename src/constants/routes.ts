@@ -145,6 +145,8 @@ export const ROUTES = {
     categoryRequests: '/admin/category-requests',
     customers: '/admin/customers',
     offers: '/admin/offers',
+    /** The wheel and the games of every shop; `?shop=` opens one. */
+    plays: '/admin/plays',
     reviews: '/admin/reviews',
     plans: '/admin/plans',
     revenue: '/admin/revenue',
