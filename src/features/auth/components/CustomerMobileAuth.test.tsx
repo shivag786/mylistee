@@ -100,7 +100,7 @@ describe('CustomerMobileAuth', () => {
     expect(registerCustomer).not.toHaveBeenCalled()
   })
 
-  it('refuses an easy PIN when choosing one', async () => {
+  it('takes an easy PIN, the customer’s own choice', async () => {
     renderForm()
     await userEvent.click(screen.getByRole('tab', { name: 'New here?' }))
     await userEvent.type(screen.getByLabelText('Your name'), 'Asha')
@@ -109,11 +109,10 @@ describe('CustomerMobileAuth', () => {
     await userEvent.type(screen.getByLabelText('Confirm PIN'), '1234')
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
 
-    expect(await screen.findByText(/too easy to guess/)).toBeTruthy()
-    expect(registerCustomer).not.toHaveBeenCalled()
+    await waitFor(() => expect(registerCustomer).toHaveBeenCalledWith('Asha', '9876543210', '1234'))
   })
 
-  it('still signs in with an easy PIN chosen before the rule existed', async () => {
+  it('signs in with an easy PIN', async () => {
     // The rule is for choosing a PIN. Refusing to sign in with an old one would
     // lock out the very people it is meant to protect.
     renderForm()

@@ -1,13 +1,13 @@
 /**
- * Why a PIN is too easy to guess, or null when it is fine.
+ * Why an admin's PIN is too easy to guess, or null when it is fine. Customers,
+ * shops and staff choose any digits they like.
  *
  * A mirror of App\Rules\StrongPin on the server, which stays the authority and
- * refuses these regardless. It is here so the form can say so as the customer
+ * refuses these regardless. It is here so the form can say so as the admin
  * types rather than after a round trip -- keep the two in step.
  *
- * The reason matters more than usual: with no OTP, a PIN is the whole of an
- * account's protection, and one common PIN tried across many numbers is how
- * accounts get taken.
+ * An admin's PIN opens the whole site, and one common PIN tried across many
+ * numbers is how accounts get taken.
  */
 
 /** Common PINs that are neither a run nor a repeat, mirroring StrongPin::COMMON. */

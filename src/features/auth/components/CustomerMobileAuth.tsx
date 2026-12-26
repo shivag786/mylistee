@@ -24,7 +24,6 @@ import { authService } from '../services/authService'
 import { ApiError } from '@/types/api'
 import { cn } from '@/utils/cn'
 import type { AuthUser, OtpTicket } from '../types'
-import { weakPinReason } from '../strongPin'
 import { ForgotPinLink } from './ForgotPinDialog'
 import { PhoneField } from './PhoneField'
 import { DEFAULT_COUNTRY, cleanMobile, countryOf, formatMobile, isValidMobile } from '../countries'
@@ -184,8 +183,6 @@ function OtpPanel({ country, onCountryChange, mobile, onMobileChange, onDone }: 
     setError(null)
     if (ticket.isNew && name.trim().length < 2) return setError('Please enter your name.')
     if (!PIN.test(pin)) return setError('Your PIN is 4 to 8 digits.')
-    const weak = weakPinReason(pin)
-    if (weak) return setError(weak)
     if (pin !== confirmPin) return setError('The two PINs do not match.')
     setLoading(true)
     try {
@@ -349,9 +346,6 @@ function PinPanel({
     if (signup) {
       if (country !== DEFAULT_COUNTRY) return setError('Sign-up here is for Indian numbers only.')
       if (name.trim().length < 2) return setError('Please enter your name.')
-      // Only when choosing one: an existing PIN must still work to sign in.
-      const weak = weakPinReason(pin)
-      if (weak) return setError(weak)
       if (pin !== confirmPin) return setError('The two PINs do not match.')
     }
 

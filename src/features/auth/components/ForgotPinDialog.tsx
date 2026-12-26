@@ -11,7 +11,6 @@ import { apiClient } from '@/services/apiClient'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
-import { weakPinReason } from '@/features/auth/strongPin'
 
 interface ForgotPinDialogProps {
   open: boolean
@@ -63,8 +62,6 @@ export function ForgotPinDialog({ open, onOpenChange, initialMobile = '', initia
   async function reset() {
     if (!/^\d{6}$/.test(code)) return setError('Enter the 6-digit code from WhatsApp.')
     if (!/^\d{4,8}$/.test(pin)) return setError('Your new PIN is 4 to 8 digits.')
-    const weak = weakPinReason(pin)
-    if (weak) return setError(weak)
     setLoading(true)
     setError(null)
     try {
