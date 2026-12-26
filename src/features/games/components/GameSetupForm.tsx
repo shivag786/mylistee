@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { ROUTES } from '@/constants/routes'
-import { PlayTimesCard } from '@/features/owner/components/grow/PlayTimesCard'
+import { PlaySettings } from '@/features/owner/components/grow/PlaySettings'
 import { formatRupees } from '@/features/wallet/coinMoney'
 import { toast } from '@/utils/toast'
 import { prizeLine } from '../gameLooks'
@@ -59,154 +59,158 @@ export function GameSetupForm({ page }: { page: GamePage }) {
   }
 
   return (
-    <Card padding="md" className="space-y-6">
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-body-lg font-bold text-foreground">1. What can they win?</h2>
-          <p className="text-caption text-text-secondary">
-            Give a prize at one place or at each. A dish or a combo for less, so every prize still
-            brings you a bill.
-          </p>
-        </div>
-        {menu.length === 0 ? (
-          <p className="text-caption text-text-secondary">
-            Prizes come from your menu.{' '}
-            <Link to={ROUTES.owner.products} className="font-semibold text-primary hover:underline">
-              Add a dish first
-            </Link>
-          </p>
-        ) : (
-          places.map((at) => (
-            <PrizeBox
-              key={at ?? 'goal'}
-              layers={at ?? goal}
-              title={placeName(at)}
-              hint={
-                at === null ? 'The big prize' : 'The small prize, even if the tower falls later'
-              }
-              on={isOn(at)}
-              onSwitch={(on) => setOff(on ? off.filter((x) => x !== at) : [...off, at])}
-              prizes={all.filter((p) => p.at === at)}
-              max={choices.maxPrizes}
-              idea={at === null ? null : safeIdea(big, menu, at)}
-              menu={menu}
-              onNew={(kind) => setOpen({ kind, at, edit: null })}
-              onAdd={(p) => put(p)}
-              onEdit={(p) => setOpen({ kind: p.kind, at, edit: p })}
-              onRemove={(p) => setAll(all.filter((x) => x !== p))}
-            />
-          ))
-        )}
-      </section>
-
-      {big.length > 1 && (
+    <div className="space-y-4">
+      <Card padding="md" className="space-y-6">
         <section className="space-y-3">
           <div>
-            <h2 className="text-body-lg font-bold text-foreground">
-              2. How many prizes does a winner see?
-            </h2>
+            <h2 className="text-body-lg font-bold text-foreground">1. What can they win?</h2>
             <p className="text-caption text-text-secondary">
-              {shown === 1
-                ? 'The winner gets the one shown.'
-                : `The winner sees ${shown} and takes 1.`}
+              Give a prize at one place or at each. A dish or a combo for less, so every prize still
+              brings you a bill.
             </p>
           </div>
-          <SegmentedControl<string>
-            ariaLabel="Prizes a winner sees"
-            className="grid w-full grid-cols-3 sm:max-w-md"
-            options={choices.show.map((n) => ({ value: String(n), label: String(n) }))}
-            value={String(shown)}
-            onChange={(v) => {
-              if (Number(v) > big.length) toast.info(`Add ${v} prizes first`)
-              else setShow(Number(v))
+          {menu.length === 0 ? (
+            <p className="text-caption text-text-secondary">
+              Prizes come from your menu.{' '}
+              <Link
+                to={ROUTES.owner.products}
+                className="font-semibold text-primary hover:underline"
+              >
+                Add a dish first
+              </Link>
+            </p>
+          ) : (
+            places.map((at) => (
+              <PrizeBox
+                key={at ?? 'goal'}
+                layers={at ?? goal}
+                title={placeName(at)}
+                hint={
+                  at === null ? 'The big prize' : 'The small prize, even if the tower falls later'
+                }
+                on={isOn(at)}
+                onSwitch={(on) => setOff(on ? off.filter((x) => x !== at) : [...off, at])}
+                prizes={all.filter((p) => p.at === at)}
+                max={choices.maxPrizes}
+                idea={at === null ? null : safeIdea(big, menu, at)}
+                menu={menu}
+                onNew={(kind) => setOpen({ kind, at, edit: null })}
+                onAdd={(p) => put(p)}
+                onEdit={(p) => setOpen({ kind: p.kind, at, edit: p })}
+                onRemove={(p) => setAll(all.filter((x) => x !== p))}
+              />
+            ))
+          )}
+        </section>
+
+        {big.length > 1 && (
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-body-lg font-bold text-foreground">
+                2. How many prizes does a winner see?
+              </h2>
+              <p className="text-caption text-text-secondary">
+                {shown === 1
+                  ? 'The winner gets the one shown.'
+                  : `The winner sees ${shown} and takes 1.`}
+              </p>
+            </div>
+            <SegmentedControl<string>
+              ariaLabel="Prizes a winner sees"
+              className="grid w-full grid-cols-3 sm:max-w-md"
+              options={choices.show.map((n) => ({ value: String(n), label: String(n) }))}
+              value={String(shown)}
+              onChange={(v) => {
+                if (Number(v) > big.length) toast.info(`Add ${v} prizes first`)
+                else setShow(Number(v))
+              }}
+            />
+          </section>
+        )}
+
+        {prizes.length > 0 && (
+          <CustomerPreview
+            name={page.name}
+            line={prizeLine(big.length > 0 ? shown : 0, prizes.find((p) => p.at !== null)?.at)}
+            action="Play"
+            times={page.times}
+            prize={{
+              title: prizeName(prizes[0], menu),
+              normalPrice: normalPrice(prizes[0], menu),
+              payPrice: prizes[0].price,
+              expiresAt: choices.prizeUntil,
             }}
           />
-        </section>
-      )}
+        )}
 
-      <PlayTimesCard times={page.times} />
-
-      {prizes.length > 0 && (
-        <CustomerPreview
-          name={page.name}
-          line={prizeLine(big.length > 0 ? shown : 0, prizes.find((p) => p.at !== null)?.at)}
-          action="Play"
-          times={page.times}
-          prize={{
-            title: prizeName(prizes[0], menu),
-            normalPrice: normalPrice(prizes[0], menu),
-            payPrice: prizes[0].price,
-            expiresAt: choices.prizeUntil,
-          }}
-        />
-      )}
-
-      {message && (
-        <label className="flex items-start gap-3 rounded-2xl border border-border p-3">
-          <MessageCircle className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block text-body font-bold text-foreground">
-              Call winners back on WhatsApp
+        {message && (
+          <label className="flex items-start gap-3 rounded-2xl border border-border p-3">
+            <MessageCircle className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-body font-bold text-foreground">
+                Call winners back on WhatsApp
+              </span>
+              <span className="block text-caption text-text-secondary">
+                {!message.ready
+                  ? 'Coming soon. Listee will switch it on after WhatsApp approves the message.'
+                  : (message.blockedReason ??
+                    `“You won. Tap to play again.” The link opens your shop. Once per winner${message.price !== null ? `, ${formatRupees(message.price)} each from your WhatsApp balance` : ''}.`)}
+              </span>
             </span>
-            <span className="block text-caption text-text-secondary">
-              {!message.ready
-                ? 'Coming soon. Listee will switch it on after WhatsApp approves the message.'
-                : (message.blockedReason ??
-                  `“You won. Tap to play again.” The link opens your shop. Once per winner${message.price !== null ? `, ${formatRupees(message.price)} each from your WhatsApp balance` : ''}.`)}
-            </span>
-          </span>
-          <Switch
-            checked={whatsapp && message.ready}
-            onCheckedChange={setWhatsapp}
-            disabled={!message.ready || message.blockedReason !== null}
-            aria-label="Call winners back on WhatsApp"
+            <Switch
+              checked={whatsapp && message.ready}
+              onCheckedChange={setWhatsapp}
+              disabled={!message.ready || message.blockedReason !== null}
+              aria-label="Call winners back on WhatsApp"
+            />
+          </label>
+        )}
+
+        <div className="space-y-2">
+          <Button
+            fullWidth
+            size="hero"
+            disabled={problem !== null}
+            isLoading={start.isPending}
+            onClick={() =>
+              start.mutate(
+                {
+                  always: true,
+                  show: shown,
+                  message: whatsapp && Boolean(message?.ready),
+                  prizes,
+                },
+                {
+                  onSuccess: () =>
+                    toast.success(`${page.name} is on`, 'It runs every day until you stop it.'),
+                },
+              )
+            }
+          >
+            {problem ?? `Start ${page.name}`}
+          </Button>
+          <p className="text-center text-small text-text-secondary">
+            One prize a day for each customer from this game. They can play on for fun.
+            {safe.length > 0 &&
+              prizes.every((p) => p.at === null) &&
+              ` A player who loses after ${safe.map((s) => s.at).join(' or ')} layers keeps ${safe.map((s) => s.coins).join(' or ')} coins of your shop, once a day.`}
+          </p>
+        </div>
+
+        {open && (
+          <PrizeSheet
+            kind={open.kind}
+            at={open.at}
+            place={placeName(open.at)}
+            start={open.edit}
+            menu={menu}
+            comboItems={choices.comboItems}
+            onClose={() => setOpen(null)}
+            onAdd={(prize) => put(prize, open.edit)}
           />
-        </label>
-      )}
-
-      <div className="space-y-2">
-        <Button
-          fullWidth
-          size="hero"
-          disabled={problem !== null}
-          isLoading={start.isPending}
-          onClick={() =>
-            start.mutate(
-              {
-                always: true,
-                show: shown,
-                message: whatsapp && Boolean(message?.ready),
-                prizes,
-              },
-              {
-                onSuccess: () =>
-                  toast.success(`${page.name} is on`, 'It runs every day until you stop it.'),
-              },
-            )
-          }
-        >
-          {problem ?? `Start ${page.name}`}
-        </Button>
-        <p className="text-center text-small text-text-secondary">
-          One prize a day for each customer from this game. They can play on for fun.
-          {safe.length > 0 &&
-            prizes.every((p) => p.at === null) &&
-            ` A player who loses after ${safe.map((s) => s.at).join(' or ')} layers keeps ${safe.map((s) => s.coins).join(' or ')} coins of your shop, once a day.`}
-        </p>
-      </div>
-
-      {open && (
-        <PrizeSheet
-          kind={open.kind}
-          at={open.at}
-          place={placeName(open.at)}
-          start={open.edit}
-          menu={menu}
-          comboItems={choices.comboItems}
-          onClose={() => setOpen(null)}
-          onAdd={(prize) => put(prize, open.edit)}
-        />
-      )}
-    </Card>
+        )}
+      </Card>
+      <PlaySettings times={page.times} />
+    </div>
   )
 }

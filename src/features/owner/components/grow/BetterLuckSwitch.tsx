@@ -1,6 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { SegmentedControl } from '@/components/navigation/SegmentedControl'
-import { Card } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { useBetterLuck } from '@/features/owner/hooks/useGrow'
 import type { BetterLuck, GrowSummary } from '@/features/owner/services/growService'
@@ -8,14 +7,14 @@ import type { BetterLuck, GrowSummary } from '@/features/owner/services/growServ
 const LABEL: Record<BetterLuck, string> = { off: 'Off', rarely: 'Rarely', sometimes: 'Sometimes' }
 
 /** The shop's switch for "better luck next time" on the wheel; off, every spin gives something. */
-export function BetterLuckCard({ spin }: { spin: GrowSummary['spin'] }) {
+export function BetterLuckSwitch({ spin }: { spin: GrowSummary['spin'] }) {
   const save = useBetterLuck()
   if (!spin.betterLuck || !spin.betterLuckChoices) return null
   const levels = spin.betterLuckChoices.filter((l) => l !== 'off')
   const now = save.isPending ? save.variables : spin.betterLuck
   const on = now !== 'off'
   return (
-    <Card padding="sm" className="space-y-3 sm:p-5">
+    <div className="space-y-3 border-t border-border pt-4">
       <label className="flex items-start gap-3">
         <span className="min-w-0 flex-1">
           <span className="block text-body font-bold text-foreground">“Better luck next time”</span>
@@ -45,6 +44,6 @@ export function BetterLuckCard({ spin }: { spin: GrowSummary['spin'] }) {
           </motion.div>
         )}
       </AnimatePresence>
-    </Card>
+    </div>
   )
 }

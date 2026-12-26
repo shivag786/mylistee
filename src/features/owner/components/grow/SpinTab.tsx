@@ -3,16 +3,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, Package, Plus, RotateCcw, Utensils } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { SkeletonList } from '@/components/feedback/skeletons'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
@@ -27,7 +27,13 @@ import { growKeys, useSpinAgain } from '@/features/owner/hooks/useGrow'
 import { addNotNow, notNowTitles } from '@/features/owner/spinNotNow'
 import { offerService } from '@/features/owner/services/offerService'
 import type { GrowSummary } from '@/features/owner/services/growService'
-import { prizeParts, spinIdeas, spinTargets, type PrizeParts, type SpinDraft } from '@/features/owner/spinIdeas'
+import {
+  prizeParts,
+  spinIdeas,
+  spinTargets,
+  type PrizeParts,
+  type SpinDraft,
+} from '@/features/owner/spinIdeas'
 import type { Offer, OfferFormValues, OfferType } from '@/features/owner/types'
 import { OfferForm } from '../OfferForm'
 import { RunningList } from './RunningList'
@@ -35,9 +41,10 @@ import { SpinIdeas } from './SpinIdeas'
 import { SpinPrizeSheet, type SpinPrizeOn } from './SpinPrizeSheet'
 import { limitsLabel, limitsOf, limitsValues } from '@/features/owner/prizeTime'
 import { momentText } from '@/utils/timeLeft'
-import { BetterLuckCard } from './BetterLuckCard'
+import { BetterLuckSwitch } from './BetterLuckSwitch'
+import { FoldCard } from './FoldCard'
 import { KeepOnCard } from './KeepOnCard'
-import { PlayTimesCard } from './PlayTimesCard'
+import { PlaySettings } from './PlaySettings'
 import { rupees, tillLabel } from './growTime'
 
 const MAKE: { on: SpinPrizeOn; label: string; hint: string; icon: typeof Package }[] = [
@@ -79,10 +86,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   const need = Math.max(0, spin.minPrizes - dayPrizes.length)
 
   // What a prize can be on.
-  const targets = useMemo(
-    () => spinTargets(products ?? [], combos ?? []),
-    [products, combos],
-  )
+  const targets = useMemo(() => spinTargets(products ?? [], combos ?? []), [products, combos])
   const menuIdeas = useMemo(
     () =>
       spinIdeas(
@@ -142,7 +146,13 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   }, [products, dayPrizes])
 
   const add = useMutation({
-    mutationFn: ({ title, type, rewardValue, weight, when }: PrizeIdea & { when?: ReturnType<typeof limitsValues> }) =>
+    mutationFn: ({
+      title,
+      type,
+      rewardValue,
+      weight,
+      when,
+    }: PrizeIdea & { when?: ReturnType<typeof limitsValues> }) =>
       offerService.create({ title, type, rewardValue, weight, always: true, ...when }),
     onSuccess: (o) => {
       toast.success(o.isLive ? `“${o.title}” is on the wheel` : `“${o.title}” is set`)
@@ -165,8 +175,7 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden />
             <div>
               <p className="text-body font-bold text-foreground">
-                Spin is OFF · approve {need} more{' '}
-                {need === 1 ? 'prize' : 'prizes'} to switch it on
+                Spin is OFF · approve {need} more {need === 1 ? 'prize' : 'prizes'} to switch it on
               </p>
               <p className="text-caption text-text-secondary">
                 The wheel needs at least {spin.minPrizes} prizes.
@@ -194,14 +203,12 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
       </motion.div>
 
       {ends && <KeepOnCard game="spin" endsAt={ends} />}
-      <PlayTimesCard times={spin.times} />
-
-      {need === 0 && (
-        <CustomerPreview name="Spin & Win" line={SPIN_LINE} action="Spin" times={spin.times} />
-      )}
 
       {need > 0 && spin.again.length > 0 && (
-        <Card padding="sm" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <Card
+          padding="sm"
+          className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+        >
           <div className="min-w-0">
             <p className="text-body font-bold text-foreground">Run your last prizes again?</p>
             <p className="break-words text-caption text-text-secondary">{spin.again.join(' · ')}</p>
@@ -265,45 +272,29 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
         />
       </section>
 
-      <Card padding="sm" className="py-0 sm:px-5">
-        <Accordion type="single" collapsible defaultValue="ideas">
-          <AccordionItem value="ideas">
-            <AccordionTrigger className="min-h-12 items-center hover:no-underline">
-              <span className="min-w-0">
-                <span className="block text-body-lg font-bold text-foreground">
-                  Prize ideas from your menu
-                </span>
-                <span className="block text-caption font-normal text-text-secondary">
-                  Approve one and it is on every day.
-                </span>
-              </span>
-            </AccordionTrigger>
-            <AccordionContent>
-              {loadingDishes || loadingCombos ? (
-                <SkeletonList rows={2} />
-              ) : targets.length === 0 ? (
-                <p className="text-caption text-text-secondary">
-                  Ideas come from your dishes.{' '}
-                  <Link to={ROUTES.owner.products} className="font-semibold text-primary hover:underline">
-                    Add a dish first
-                  </Link>
-                </p>
-              ) : (
-                <SpinIdeas
-                  ideas={menuIdeas}
-                  hasCombos={targets.some((t) => t.kind === 'combo')}
-                  busy={add.isPending}
-                  onAdd={(p) => add.mutate(p)}
-                  onNotNow={(p) => setHidden(addNotNow(p.title))}
-                  onChange={(p) => {
-                    setMaking({ on: p.target.kind, start: p.draft })
-                  }}
-                />
-              )}
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
-      </Card>
+      <FoldCard title="Prize ideas from your menu" hint="Approve one and it is on every day.">
+        {loadingDishes || loadingCombos ? (
+          <SkeletonList rows={2} />
+        ) : targets.length === 0 ? (
+          <p className="text-caption text-text-secondary">
+            Ideas come from your dishes.{' '}
+            <Link to={ROUTES.owner.products} className="font-semibold text-primary hover:underline">
+              Add a dish first
+            </Link>
+          </p>
+        ) : (
+          <SpinIdeas
+            ideas={menuIdeas}
+            hasCombos={targets.some((t) => t.kind === 'combo')}
+            busy={add.isPending}
+            onAdd={(p) => add.mutate(p)}
+            onNotNow={(p) => setHidden(addNotNow(p.title))}
+            onChange={(p) => {
+              setMaking({ on: p.target.kind, start: p.draft })
+            }}
+          />
+        )}
+      </FoldCard>
 
       {making && (
         <SpinPrizeSheet
@@ -371,64 +362,67 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
         </SheetContent>
       </Sheet>
 
-      <BetterLuckCard spin={spin} />
-
-      <section className="space-y-3">
-        <h2 className="text-body-lg font-bold text-foreground">Quick prizes</h2>
-        <Card padding="sm" className="space-y-3 sm:p-5">
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            {ideas.map((i) => (
-              <Button
-                key={i.title}
-                variant="outline"
-                size="sm"
-                className="h-auto min-h-9 min-w-0 justify-start whitespace-normal px-3 py-1.5 text-left leading-tight sm:max-w-full sm:px-4"
-                leftIcon={<Plus className="size-4" />}
-                disabled={add.isPending}
-                onClick={() => add.mutate(i)}
-              >
-                {i.title}
-              </Button>
-            ))}
-          </div>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const t = custom.trim()
-              if (!t) return
-              add.mutate(
-                { title: t, type: 'free_item', rewardValue: t, weight: 2 },
-                { onSuccess: () => setCustom('') },
-              )
-            }}
-          >
-            <Input
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
-              maxLength={80}
-              className="min-w-0 flex-1"
-              placeholder="Your own prize"
-              aria-label="Your own prize"
-            />
-            <Button type="submit" className="shrink-0" disabled={!custom.trim() || add.isPending}>
-              Add
+      <FoldCard title="Quick prizes">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          {ideas.map((i) => (
+            <Button
+              key={i.title}
+              variant="outline"
+              size="sm"
+              className="h-auto min-h-9 min-w-0 justify-start whitespace-normal px-3 py-1.5 text-left leading-tight sm:max-w-full sm:px-4"
+              leftIcon={<Plus className="size-4" />}
+              disabled={add.isPending}
+              onClick={() => add.mutate(i)}
+            >
+              {i.title}
             </Button>
-          </form>
-          {(products?.length ?? 0) > 0 && (
-            <p className="text-small text-text-muted">
-              Cheapest items first, so prizes cost you little (from{' '}
-              {rupees(Math.min(...(products ?? []).map((p) => p.sellingPrice || Infinity)))}).
-            </p>
-          )}
-        </Card>
+          ))}
+        </div>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const t = custom.trim()
+            if (!t) return
+            add.mutate(
+              { title: t, type: 'free_item', rewardValue: t, weight: 2 },
+              { onSuccess: () => setCustom('') },
+            )
+          }}
+        >
+          <Input
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            maxLength={80}
+            className="min-w-0 flex-1"
+            placeholder="Your own prize"
+            aria-label="Your own prize"
+          />
+          <Button type="submit" className="shrink-0" disabled={!custom.trim() || add.isPending}>
+            Add
+          </Button>
+        </form>
+        {(products?.length ?? 0) > 0 && (
+          <p className="text-small text-text-muted">
+            Cheapest items first, so prizes cost you little (from{' '}
+            {rupees(Math.min(...(products ?? []).map((p) => p.sellingPrice || Infinity)))}).
+          </p>
+        )}
         <Link
           to={ROUTES.owner.offers}
           className="inline-block text-caption font-semibold text-primary hover:underline"
         >
-          All spin prizes and settings
+          All spin prizes
         </Link>
-      </section>
+      </FoldCard>
+
+      {need === 0 && (
+        <CustomerPreview name="Spin & Win" line={SPIN_LINE} action="Spin" times={spin.times} />
+      )}
+
+      <PlaySettings times={spin.times}>
+        <BetterLuckSwitch spin={spin} />
+      </PlaySettings>
     </div>
   )
 }

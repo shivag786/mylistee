@@ -15,7 +15,7 @@ import type { GameKey, GamePage } from '@/features/games/types'
 import { useOwnerGameActions } from '@/features/games/useOwnerGames'
 import { limitsLabel } from '@/features/owner/prizeTime'
 import { KeepOnCard } from '@/features/owner/components/grow/KeepOnCard'
-import { PlayTimesCard } from '@/features/owner/components/grow/PlayTimesCard'
+import { PlaySettings } from '@/features/owner/components/grow/PlaySettings'
 import { SpinTab } from '@/features/owner/components/grow/SpinTab'
 import { useGrow } from '@/features/owner/hooks/useGrow'
 import { formatRupees } from '@/features/wallet/coinMoney'
@@ -51,7 +51,6 @@ function Running({ page }: { page: GamePage }) {
   return (
     <div className="space-y-4">
       {run.endsAt && <KeepOnCard game={page.game} endsAt={run.endsAt} />}
-      <PlayTimesCard times={page.times} />
       <Card padding="md" className="space-y-4">
         <div>
           <h2 className="text-body-lg font-bold text-foreground">
@@ -126,6 +125,7 @@ function Running({ page }: { page: GamePage }) {
           onConfirm={() => stop.mutate(undefined, { onSettled: () => setAsking(false) })}
         />
       </Card>
+      <PlaySettings times={page.times} />
     </div>
   )
 }
