@@ -44,6 +44,8 @@ export function wrapWords(text: string, fits: (s: string) => boolean): string[] 
 export interface DrawOptions {
   /** Dots across the paper. */
   dots: number
+  /** Dots left empty at each side. */
+  edge?: number
   bold?: boolean
   center?: boolean
   /** Larger, for what must stand out. */
@@ -53,7 +55,7 @@ export interface DrawOptions {
 }
 
 /** The printer command for this text, or null where nothing can be drawn. */
-export function drawText(text: string, { dots, bold, center, large, right }: DrawOptions): number[] | null {
+export function drawText(text: string, { dots, edge = 0, bold, center, large, right }: DrawOptions): number[] | null {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
@@ -61,7 +63,7 @@ export function drawText(text: string, { dots, bold, center, large, right }: Dra
   const font = `${bold ? 700 : 500} ${size}px "Nirmala UI", "Noto Sans Devanagari", Mangal, system-ui, sans-serif`
   ctx.font = font
   const rightWidth = right ? ctx.measureText(right).width + 12 : 0
-  const lines = wrapWords(text, (s) => ctx.measureText(s).width <= dots - rightWidth)
+  const lines = wrapWords(text, (s) => ctx.measureText(s).width <= dots - 2 * edge - rightWidth)
   const lineHeight = Math.ceil(size * 1.4)
   canvas.width = dots
   canvas.height = lineHeight * lines.length
@@ -73,8 +75,8 @@ export function drawText(text: string, { dots, bold, center, large, right }: Dra
   ctx.textBaseline = 'middle'
   lines.forEach((line, i) => {
     const y = lineHeight * (i + 0.5)
-    ctx.fillText(line, center ? (dots - ctx.measureText(line).width) / 2 : 0, y)
-    if (right && i === lines.length - 1) ctx.fillText(right, dots - rightWidth + 12, y)
+    ctx.fillText(line, center ? (dots - ctx.measureText(line).width) / 2 : edge, y)
+    if (right && i === lines.length - 1) ctx.fillText(right, dots - edge - rightWidth + 12, y)
   })
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const widthBytes = dots / 8

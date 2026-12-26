@@ -5,7 +5,7 @@ import { kotWanted, PAY_MESSAGE_KEY, usePayMessage, type PayMessageSettings } fr
 import { apiClient } from '@/services/apiClient'
 import { loadPrinter, orderPages, printPages, type PrintWhat } from '@/features/pos/printing'
 import { getBillingSettings, upiPayee } from '@/features/pos/upi'
-import { usePrinterSettings } from './printerStore'
+import { offerStraightPrint, usePrinterSettings } from './printerStore'
 import { toast } from '@/utils/toast'
 
 /**
@@ -40,6 +40,7 @@ export function usePrintOrder() {
       const name = business?.name ?? 'Bill'
       const upi = billing?.upiQrOnBill ? upiPayee(billing, name) : null
       await printPages(orderPages(order, { name, address: business?.address, phone: business?.phone, upi }, settings, what), settings)
+      if (settings.mode === 'browser') offerStraightPrint()
       return true
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not print.')

@@ -18,6 +18,7 @@ import { useAccess } from '@/features/owner/staffAccess'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 import { SuspenseOutlet } from '@/app/PageLoader'
+import { StraightPrintSetup } from '@/features/pos/StraightPrintSetup'
 import { LegalFooter } from '@/components/navigation/LegalFooter'
 import { cn } from '@/utils/cn'
 
@@ -155,6 +156,7 @@ export function OwnerLayout() {
           </PageTransition>
         </AnimatePresence>
       </main>
+      <StraightPrintSetup />
 
       {/* The bill screens end at their own buttons: nothing below to scroll to. */}
       {!isBilling && <LegalFooter />}

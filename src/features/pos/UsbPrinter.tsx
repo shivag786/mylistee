@@ -12,7 +12,7 @@ const FOUND_EVERY_MS = 15_000
 const LOOK_EVERY_MS = 3_000
 
 const STEPS = [
-  'Download Listee Print and open the file. No password is needed.',
+  'Download the small Listee Print file and open it. No password is needed.',
   'If Windows says “Windows protected your PC”, tap More info, then Run anyway. It says this for new programs.',
   'If Chrome asks to reach apps on this device, tap Allow. Your printer then shows here by itself.',
 ]
@@ -86,7 +86,7 @@ export function UsbPrinter({
           </p>
         ) : (
           <>
-            <p className="text-caption font-bold text-foreground">Install Listee Print once on this computer</p>
+            <p className="text-caption font-bold text-foreground">Add your printer to Listee, once on this computer</p>
             <ol className="space-y-2">
               {STEPS.map((step, i) => (
                 <li key={step} className="flex gap-2 text-small text-text-secondary">

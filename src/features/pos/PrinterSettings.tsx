@@ -181,8 +181,8 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
       <div className={cn('grid gap-2', usb ? 'sm:grid-cols-3' : 'grid-cols-2')}>
         {(
           [
-            ...(usb ? [['usb', 'USB printer', 'Prints straight away, no print window'] as const] : []),
-            ['browser', 'Browser print', 'USB, Wi-Fi or a printer added to this computer'],
+            ...(usb ? [['usb', 'USB printer', 'Best: prints straight away, no print window'] as const] : []),
+            ['browser', 'Browser print', 'Opens the print window for every bill'],
             ['bluetooth', 'Bluetooth', 'Thermal printer, connected straight from Chrome'],
           ] as const
         ).map(([m, title, hint]) => (

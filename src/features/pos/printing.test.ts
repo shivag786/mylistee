@@ -121,7 +121,12 @@ describe('receipts', () => {
       const cols = paper === 80 ? 48 : 32
       const text = new TextDecoder().decode(escPos([billLines(order, { name: 'Tibet Momos' }, 'Thanks')], paper))
       const printable = text.replace(/\x1b@|\x1b[Ead][\s\S]|\x1d![\s\S]|\x1dV[\s\S][\s\S]/g, "").split("\n")
-      for (const line of printable) expect(line.length).toBeLessThanOrEqual(cols)
+      // A little empty paper at both sides.
+      for (const line of printable) {
+        expect(line.length).toBeLessThan(cols)
+        if (line.startsWith(' ')) expect(line.trimEnd().length).toBeLessThan(cols)
+      }
+      expect(printable.find((l) => l.includes('TOTAL'))).toMatch(/^ +TOTAL/)
     }
   })
 })

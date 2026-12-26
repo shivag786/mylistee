@@ -474,13 +474,20 @@ export function printSlips(html: string, paper: PaperWidth): void {
  * ESC/POS bytes for the lines. The printer's own letters are plain English
  * only: lines in Hindi and other scripts go as pictures.
  */
+/** Letters left empty at each side, so nothing touches the paper's edge or falls off a roll that sits a little crooked. */
+const EDGE: Record<PaperWidth, number> = { 58: 1, 80: 2 }
+/** Dots of one letter. */
+const LETTER = 12
+
 export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
-  const cols = paper === 80 ? 48 : 32
+  const edge = EDGE[paper]
+  const cols = dotsOf(paper) / LETTER - 2 * edge
   const out: number[] = []
   const ascii = (s: string) =>
     s.replace(/₹/g, 'Rs').replace(/[–—·]/g, '-').replace(/×/g, 'x').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7e]/g, '')
-  const write = (s: string) => {
-    for (const ch of ascii(s)) out.push(ch.charCodeAt(0))
+  // The printer centres a centred line itself: only the others start with the gap.
+  const write = (s: string, start = ' '.repeat(edge)) => {
+    for (const ch of start + ascii(s)) out.push(ch.charCodeAt(0))
     out.push(0x0a)
   }
   const cmd = (...b: number[]) => {
@@ -489,7 +496,7 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
   const wrap = (s: string, width: number) => wrapWords(ascii(s).trimEnd(), (t) => t.length <= width)
   /** Draws a line the printer has no letters for. False: print it as text. */
   const drawn = (text: string, opts: { bold?: boolean; center?: boolean; large?: boolean; right?: string } = {}) => {
-    const picture = needsDrawing(text) ? drawText(text, { dots: dotsOf(paper), ...opts }) : null
+    const picture = needsDrawing(text) ? drawText(text, { dots: dotsOf(paper), edge: edge * LETTER, ...opts }) : null
     if (picture) cmd(...picture)
     return picture !== null
   }
@@ -504,7 +511,7 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           cmd(0x1b, 0x61, 1)
           // big: double width + height; mid: double height only (full width).
           cmd(0x1d, 0x21, l.big ? 0x11 : l.mid ? 0x01 : 0x00)
-          for (const part of wrap(l.text, l.big ? cols / 2 : cols)) write(part)
+          for (const part of wrap(l.text, l.big ? cols / 2 : cols)) write(part, '')
           cmd(0x1d, 0x21, 0x00)
           cmd(0x1b, 0x61, 0)
           break
@@ -555,7 +562,7 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           for (const part of wrap(`  ${l.text}`, cols)) write(part)
           break
         case 'gap':
-          write('')
+          write('', '')
           break
         case 'qr':
           cmd(...rasterQr(l.data, paper))
