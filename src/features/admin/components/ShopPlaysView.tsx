@@ -15,7 +15,7 @@ import { CustomerOfferCard } from '@/features/owner/components/CustomerOfferCard
 import { untilLabel } from '@/features/owner/components/grow/growTime'
 import { cn } from '@/utils/cn'
 import { momentText, whenText } from '@/utils/timeLeft'
-import { useAdminShopPlays, type PlayResult, type ShopGame } from '../insights'
+import { useAdminShopPlays, type PlayPeriod, type PlayResult, type ShopGame } from '../insights'
 
 const STATE: Record<ShopGame['state'], { label: string; tone: BadgeProps['tone'] }> = {
   on: { label: 'On now', tone: 'success' },
@@ -30,12 +30,21 @@ const RESULTS: { value: PlayResult; label: string }[] = [
   { value: 'taken', label: 'Taken' },
 ]
 
+interface ShopPlaysViewProps {
+  shop: string
+  period: PlayPeriod
+  onChange: () => void
+}
+
 /** One shop: is each game on, how often it was played, and which customer won what. */
-export function ShopPlaysView({ shop, onChange }: { shop: string; onChange: () => void }) {
+export function ShopPlaysView({ shop, period, onChange }: ShopPlaysViewProps) {
   const [game, setGame] = useState<AnyGame | undefined>()
   const [result, setResult] = useState<PlayResult>('all')
-  const [page, setPage] = useState(1)
-  const { data, isError, isPlaceholderData, refetch } = useAdminShopPlays(shop, { game, result, page })
+  // A page number belongs to its period: other days start at the first page.
+  const [paged, setPaged] = useState({ period, page: 1 })
+  const page = paged.period === period ? paged.page : 1
+  const setPage = (next: number) => setPaged({ period, page: next })
+  const { data, isError, isPlaceholderData, refetch } = useAdminShopPlays(shop, { period, game, result, page })
 
   if (isError && !data) return <ErrorState onRetry={() => void refetch()} />
   if (!data)
@@ -61,7 +70,7 @@ export function ShopPlaysView({ shop, onChange }: { shop: string; onChange: () =
         </Button>
       </Card>
 
-      <Stagger className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stagger className={cn('grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-4', isPlaceholderData && 'opacity-60')}>
         {data.games.map((g) => (
           <StaggerItem key={g.game} className="min-w-0">
             <GameTile
@@ -111,7 +120,11 @@ export function ShopPlaysView({ shop, onChange }: { shop: string; onChange: () =
           }))}
         />
         {data.winners.length === 0 ? (
-          <EmptyState icon={<TicketCheck className="size-7" aria-hidden />} title="Nobody here yet" description="Customers who win a prize come here." />
+          <EmptyState
+            icon={<TicketCheck className="size-7" aria-hidden />}
+            title={period === 'all' ? 'Nobody here yet' : 'Nobody in these days'}
+            description={period === 'all' ? 'Customers who win a prize come here.' : 'Choose other days above to see more.'}
+          />
         ) : (
           <ul className={cn('grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2 2xl:grid-cols-3', isPlaceholderData && 'opacity-60')}>
             {data.winners.map((w) => (

@@ -69,7 +69,7 @@ export function PlayShopPicker({ shops, current, onApply }: PlayShopPickerProps)
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">{s.name}</span>
                   <span className="block text-small text-text-secondary">
-                    {[s.city, `${s.plays} played`, `${s.won} won`].filter(Boolean).join(' · ')}
+                    {[s.city, `${s.plays} played`, `${s.won} won`, `${s.taken} taken`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <Badge tone={s.on ? 'success' : 'neutral'}>{s.on ? 'On now' : 'Stopped'}</Badge>

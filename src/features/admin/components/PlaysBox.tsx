@@ -26,7 +26,7 @@ export function PlaysBox({ totals }: { totals: PlayTotals }) {
             Who won <ArrowRight className="size-4" aria-hidden />
           </span>
         </div>
-        <PlayNumbers totals={totals} />
+        <PlayNumbers totals={totals} showToday />
       </Card>
     </Link>
   )

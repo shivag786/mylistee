@@ -6,7 +6,7 @@ import type { PaginationMeta } from '@/types/api'
 
 export type { Plan }
 
-/** The wheel and the games of all shops together, from the first day. */
+/** The wheel and the games of all shops together, in the period asked for (from the first day on the dashboard). */
 export interface PlayTotals {
   shops: number
   shopsOn: number

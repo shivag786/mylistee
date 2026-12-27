@@ -74,7 +74,18 @@ export interface PlayShop {
   on: boolean
   plays: number
   won: number
+  taken: number
 }
+
+/** The days the numbers are for; the first one is where the page starts. */
+export const PLAY_PERIODS = [
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: '7d', label: '7 days' },
+  { value: 'all', label: 'All time' },
+] as const
+
+export type PlayPeriod = (typeof PLAY_PERIODS)[number]['value']
 
 export interface ShopGame {
   game: AnyGame
@@ -130,18 +141,19 @@ export const useQrScans = (days: number) =>
     placeholderData: keepPreviousData,
   })
 
-export const useAdminPlays = () =>
+export const useAdminPlays = (period: PlayPeriod) =>
   useQuery({
-    queryKey: ['admin', 'plays'] as const,
-    queryFn: () => apiClient.get<{ totals: PlayTotals; shops: PlayShop[] }>('admin/plays'),
+    queryKey: ['admin', 'plays', 'shops', period] as const,
+    queryFn: () => apiClient.get<{ totals: PlayTotals; shops: PlayShop[] }>('admin/plays', { query: { period } }),
+    placeholderData: keepPreviousData,
   })
 
 /** One shop's games and winners. Another shop starts empty; another filter or page keeps the old one on screen. */
-export const useAdminShopPlays = (shop: string, q: { game?: AnyGame; result: PlayResult; page: number }) =>
+export const useAdminShopPlays = (shop: string, q: { period: PlayPeriod; game?: AnyGame; result: PlayResult; page: number }) =>
   useQuery({
-    queryKey: ['admin', 'plays', shop, q] as const,
+    queryKey: ['admin', 'plays', 'shop', shop, q] as const,
     queryFn: () => apiClient.get<ShopPlays>(`admin/plays/${shop}`, { query: clean(q) }),
-    placeholderData: (old, oldQuery) => (oldQuery?.queryKey[2] === shop ? old : undefined),
+    placeholderData: (old, oldQuery) => (oldQuery?.queryKey[3] === shop ? old : undefined),
   })
 
 /** "9876543210" → a wa.me link with a ready message. */

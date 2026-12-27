@@ -5,8 +5,10 @@ import { Spinner } from '@/components/feedback/Spinner'
 import { PlayNumbers } from '@/features/admin/components/PlayNumbers'
 import { PlayShopPicker } from '@/features/admin/components/PlayShopPicker'
 import { ShopPlaysView } from '@/features/admin/components/ShopPlaysView'
-import { useAdminPlays } from '@/features/admin/insights'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { PLAY_PERIODS, useAdminPlays, type PlayPeriod } from '@/features/admin/insights'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { cn } from '@/utils/cn'
 
 /** The wheel and the games of every shop: choose one, and see if they run and who won what. */
 export function AdminPlaysPage() {
@@ -14,15 +16,42 @@ export function AdminPlaysPage() {
   const [params, setParams] = useSearchParams()
   const shop = params.get('shop')
   const [picking, setPicking] = useState(false)
-  const { data, isError, refetch } = useAdminPlays()
+  const period = (PLAY_PERIODS.find((p) => p.value === params.get('period')) ?? PLAY_PERIODS[0]).value
+  const { data, isError, isPlaceholderData, refetch } = useAdminPlays(period)
+
+  /** Shop and days live in the address, so a reload or "back" keeps them. */
+  function setParam(name: 'shop' | 'period', value: string, replace = false) {
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old)
+        next.set(name, value)
+        return next
+      },
+      { replace },
+    )
+  }
 
   return (
     <div className="space-y-5">
-      <header>
-        <h1 className="text-title font-bold text-foreground">Spins & games</h1>
-        <p className="text-caption text-text-secondary">
-          {data ? `On in ${data.totals.shopsOn} of ${data.totals.shops} shops` : 'Who played, and who won what'}
-        </p>
+      <header className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-title font-bold text-foreground">Spins & games</h1>
+          <p className="text-caption text-text-secondary">
+            {data ? `On in ${data.totals.shopsOn} of ${data.totals.shops} shops` : 'Who played, and who won what'}
+          </p>
+        </div>
+        <Select value={period} onValueChange={(v) => setParam('period', v as PlayPeriod, true)}>
+          <SelectTrigger className="w-32 shrink-0 bg-surface font-semibold data-[size=default]:h-11" aria-label="Days to show">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="end">
+            {PLAY_PERIODS.map((p) => (
+              <SelectItem key={p.value} value={p.value} className="min-h-11">
+                {p.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </header>
 
       {isError && !data ? (
@@ -33,7 +62,7 @@ export function AdminPlaysPage() {
         </div>
       ) : (
         <>
-          <div>
+          <div className={cn('transition-opacity', isPlaceholderData && 'opacity-60')}>
             <h2 className="mb-1.5 text-caption font-semibold text-text-secondary">All shops together</h2>
             <PlayNumbers totals={data.totals} />
           </div>
@@ -43,11 +72,11 @@ export function AdminPlaysPage() {
               current={shop}
               onApply={(next) => {
                 setPicking(false)
-                setParams({ shop: next })
+                setParam('shop', next)
               }}
             />
           ) : (
-            <ShopPlaysView key={shop} shop={shop} onChange={() => setPicking(true)} />
+            <ShopPlaysView key={shop} shop={shop} period={period} onChange={() => setPicking(true)} />
           )}
         </>
       )}
