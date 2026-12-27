@@ -89,7 +89,7 @@ export function GameCharacter({
         className={cn('absolute inset-0 block origin-bottom', asleep && 'front-breathe')}
       >
         {game === 'spin' ? (
-          <Wheel wear={wear} />
+          <Wheel asleep={asleep} wear={wear} />
         ) : (
           <Tower game={game} asleep={asleep} wear={wear} delay={delay} />
         )}
@@ -98,14 +98,14 @@ export function GameCharacter({
   )
 }
 
-function Wheel({ wear }: { wear?: Wear }) {
+function Wheel({ asleep, wear }: { asleep: boolean; wear?: Wear }) {
   const slices = useMemo(boxSlices, [])
   return (
     <span className="absolute inset-x-0 -bottom-2 mx-auto block w-41">
       <SpinnerWheel slices={slices} label="gifts and extra spins" />
       {/* The face covers the hub. */}
       <span className="absolute left-1/2 top-[53.2%] grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-front-gold">
-        <GameFace className="w-11" />
+        <GameFace asleep={asleep} className="w-11" />
       </span>
       {/* The pointer is on its head: no hat for the wheel. */}
       {wear && wear.at !== 'top' && (
@@ -236,7 +236,8 @@ function Layer({
     const el = canvas.current
     const g = el?.getContext('2d')
     if (!el || !g) return
-    const sharp = scale * 2
+    // Sharp on a phone too, where the stage draws it larger.
+    const sharp = scale * 3
     el.width = Math.ceil(width * sharp)
     el.height = Math.ceil(height * sharp)
     g.scale(sharp, sharp)

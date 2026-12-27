@@ -23,15 +23,16 @@ export function CustomerPreview({
       <div className="grid gap-3 rounded-card bg-stage p-3 sm:grid-cols-2 sm:items-center sm:p-4">
         <div className="space-y-1.5">
           <p className="text-small font-semibold text-front-cream">On your shop page</p>
-          <StandCard
-            name={name}
-            line={line}
-            hours={hoursLine(times.hours?.from, times.hours?.to)}
-            action={times.openNow ? action : ''}
-            endsAt={times.closesAt}
-            opensAt={times.opensAt}
-            asleep={!times.openNow}
-          />
+          <div className="front-window rounded-2xl p-4">
+            <StandCard
+              name={name}
+              line={line}
+              hours={hoursLine(times.hours?.from, times.hours?.to)}
+              action={times.openNow ? action : ''}
+              endsAt={times.closesAt}
+              opensAt={times.opensAt}
+            />
+          </div>
         </div>
         {prize && (
           <div className="space-y-1.5">

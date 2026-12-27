@@ -17,10 +17,9 @@ export const GAME_PICTURE: Record<GameKey, string> = { burger, icecream, cake }
 
 export const GAME_WORDS: Record<
   GameKey,
-  { say: string; tip: string; dangers: { icon: LucideIcon; text: string }[] }
+  { tip: string; dangers: { icon: LucideIcon; text: string }[] }
 > = {
   burger: {
-    say: 'Can you build me?',
     tip: 'Tap once when the layer is in the middle.',
     dangers: [
       { icon: Droplets, text: 'Buttery layers are slippery' },
@@ -28,7 +27,6 @@ export const GAME_WORDS: Record<
     ],
   },
   icecream: {
-    say: 'Hurry, I’m melting!',
     tip: 'It’s hot! Drop the scoop before it melts, but not on the crow.',
     dangers: [
       { icon: ThermometerSun, text: 'The scoop melts' },
@@ -37,7 +35,6 @@ export const GAME_WORDS: Record<
     ],
   },
   cake: {
-    say: 'Shall we party?',
     tip: 'The party is about to start. Build the cake in time, then light the candles.',
     dangers: [
       { icon: Timer, text: '28 second timer, +1 for a Perfect' },

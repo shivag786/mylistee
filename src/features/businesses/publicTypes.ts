@@ -217,6 +217,8 @@ export interface WonReward {
   payPrice?: number | null
   /** Where it was won. */
   source?: 'spin' | 'game' | 'other'
+  /** Which game it was won in; only in the wallet's list, absent on an older API. */
+  game?: string | null
   type: string | null
   status: 'active' | 'redeemed' | 'expired'
   wonAt: string | null

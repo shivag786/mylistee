@@ -10,8 +10,13 @@ export function useWalletSummary() {
   return useQuery({ queryKey: walletKeys.summary, queryFn: () => walletService.getSummary() })
 }
 
-export function useWalletRewards(status: WalletRewardStatus, refetchInterval: number | false = false) {
+export function useWalletRewards(
+  status: WalletRewardStatus,
+  refetchInterval: number | false = false,
+  enabled = true,
+) {
   return useQuery({
+    enabled,
     queryKey: walletKeys.rewards(status),
     queryFn: () => walletService.getRewards(status),
     refetchInterval,

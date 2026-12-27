@@ -9,8 +9,8 @@
   --front-sky-from: var(--gold);
   --front-sky-to: color-mix(in srgb, var(--gold) 55%, white);
   --front-wall-from: color-mix(in srgb, var(--primary) 62%, black);
-  --front-wall-mid: var(--primary);
-  --front-wall-to: color-mix(in srgb, var(--primary) 62%, white);
+  --front-wall-mid: color-mix(in srgb, var(--primary) 78%, black);
+  --front-wall-to: var(--primary);
   --front-cloth: var(--front-main);
   --front-cloth-2: #ffffff;
   --front-board-from: color-mix(in srgb, var(--primary) 66%, black);

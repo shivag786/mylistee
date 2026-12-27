@@ -162,10 +162,12 @@ export function BusinessProfilePage() {
     else if (!opts?.quiet) toast.success(`${item.name} added`)
   }
 
-  function showReviews() {
-    setTab('reviews')
+  function show(part: 'menu' | 'reviews') {
+    setTab(part)
     document.getElementById('shop-tabs')?.scrollIntoView({ behavior: 'smooth' })
   }
+  const showReviews = () => show('reviews')
+  const showMenu = () => show('menu')
 
   // A laptop shows the cart beside the menu; without ordering the page is one narrow column.
   return (
@@ -190,6 +192,7 @@ export function BusinessProfilePage() {
             games={data.games ?? []}
             festival={festival}
             tableId={tableParam}
+            onMenu={showMenu}
           />
         </ShopFront>
       )}

@@ -7,8 +7,13 @@ export const LAST_HOUR = HOUR
 
 const two = (n: number) => String(n).padStart(2, '0')
 
-/** "2d 05h" while days are left, then "05h 42m 14s", in the last hour "42m 14s". */
-export function clockText(ms: number): string {
+export interface ClockPart {
+  value: string
+  unit: 'd' | 'h' | 'm' | 's'
+}
+
+/** What a clock shows: days and hours while days are left, then h m s, in the last hour m s. */
+export function clockParts(ms: number): ClockPart[] {
   const s = Math.max(0, Math.floor(ms / 1000))
   const [d, h, m, sec] = [
     Math.floor(s / 86_400),
@@ -16,9 +21,23 @@ export function clockText(ms: number): string {
     Math.floor(s / 60) % 60,
     s % 60,
   ]
-  if (ms >= DAY) return `${d}d ${two(h)}h`
-  return `${h > 0 ? `${two(h)}h ` : ''}${two(m)}m ${two(sec)}s`
+  if (ms >= DAY)
+    return [
+      { value: String(d), unit: 'd' },
+      { value: two(h), unit: 'h' },
+    ]
+  return [
+    ...(h > 0 ? [{ value: two(h), unit: 'h' as const }] : []),
+    { value: two(m), unit: 'm' },
+    { value: two(sec), unit: 's' },
+  ]
 }
+
+/** "2d 05h" while days are left, then "05h 42m 14s", in the last hour "42m 14s". */
+export const clockText = (ms: number): string =>
+  clockParts(ms)
+    .map((p) => p.value + p.unit)
+    .join(' ')
 
 /** How often a clock with this much left has to move. */
 export const tickEvery = (ms: number) => (ms > DAY + HOUR ? 60_000 : 1000)

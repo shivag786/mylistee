@@ -23,7 +23,7 @@ interface SpinnerWheelProps {
 }
 
 /**
- * The festive wheel: gold rim with blinking bulbs, a red pointer that kicks as
+ * The festive wheel: gold rim with blinking bulbs, a pointer that kicks as
  * the slices pass. Fills the width it is given. The server picks the prize;
  * this only turns to it.
  */
@@ -90,8 +90,8 @@ export function SpinnerWheel({ slices, label, resultIndex = null, onRest, onTick
             <path d={s.path} fill={s.fill} stroke="#FFF3D1" strokeWidth="2" />
             {s.gift ? (
               <g transform={`rotate(${s.middle} ${CENTRE} ${CENTRE}) translate(${CENTRE} 62)`}>
-                <rect x="-17" y="-6" width="34" height="24" rx="3" fill="#FFFFFF" />
-                <rect x="-20" y="-13" width="40" height="10" rx="3" fill="#FFE9B8" />
+                <rect x="-17" y="-6" width="34" height="24" rx="3" fill={s.box} />
+                <rect x="-20" y="-13" width="40" height="10" rx="3" fill={s.box} />
                 <rect x="-4" y="-13" width="8" height="31" fill="#E8A21C" />
                 <path d="M0-13c-4-12-18-10-14-2 2 3 9 2 14 2 5 0 12 1 14-2 4-8-10-10-14 2" fill="none" stroke="#E8A21C" strokeWidth="4" />
               </g>

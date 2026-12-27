@@ -40,6 +40,8 @@ export interface Slice {
   ink: string
   /** A gift is drawn instead of words: the box says what it is. */
   gift?: boolean
+  /** Colour of that gift, to stand out on its slice. */
+  box?: string
 }
 
 function point(angle: number): string {
@@ -62,8 +64,14 @@ type BoxSlice = 'gift' | 'again' | 'luck'
 export const BOX_WHEEL: readonly BoxSlice[] = ['gift', 'again', 'gift', 'gift', 'gift', 'gift', 'gift', 'gift']
 /** Where a shop has "better luck next time" on its wheel. */
 const LUCK_SLICE = 5
-/** Neighbours never share a colour. */
-const BOX_COLOURS = [1, 4, 2, 3, 0, 5, 7, 6]
+/** The shop front's own colours, in turn; only "1 more spin" is gold. */
+const BOX_COLOURS = [
+  { fill: 'var(--front-main)', ink: '#FFFFFF', box: '#FFFFFF' },
+  { fill: 'var(--front-cream)', ink: 'var(--front-deep)', box: 'var(--front-main)' },
+  { fill: 'var(--front-deep)', ink: '#FFFFFF', box: '#FFFFFF' },
+  { fill: 'var(--front-cream)', ink: 'var(--front-deep)', box: 'var(--front-main)' },
+]
+const AGAIN_COLOUR = { fill: 'var(--front-gold)', ink: 'var(--gold-foreground)' }
 
 const boxKinds = (luck: boolean) => BOX_WHEEL.map((kind, i) => (luck && i === LUCK_SLICE ? 'luck' : kind))
 const WORDS: Record<BoxSlice, [string, string]> = { gift: ['', ''], again: ['+1', 'SPIN'], luck: ['OOPS', 'BETTER LUCK'] }
@@ -84,7 +92,7 @@ export function boxSlices(luck = false): Slice[] {
     middle: i * step + step / 2,
     path: slicePath(i, step),
     gift: kind === 'gift',
-    ...COLOURS[BOX_COLOURS[i]],
+    ...(kind === 'again' ? AGAIN_COLOUR : BOX_COLOURS[i % BOX_COLOURS.length]),
   }))
 }
 
