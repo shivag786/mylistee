@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowDownLeft, ArrowUpRight, Ban, CalendarDays, Download, Eye, EyeOff, FileSpreadsheet, FileText, NotebookPen, ReceiptText, TicketCheck, Wallet } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { Card } from '@/components/ui/card'
@@ -200,6 +200,8 @@ export function ReportsPage({ hidden = false }: { hidden?: boolean } = {}) {
     return range(preset, today)
   }, [preset, custom, today])
 
+  // ?ready=1 (GST report on the More page) opens the ready reports straight away.
+  const ready = useSearchParams()[0].get('ready') === '1'
   const params = { from, to, kind, method: method || undefined, staff: staff || undefined, hidden: hidden ? '1' : undefined }
   const history = useQuery({
     queryKey: ['owner', 'reports', 'history', params, page],
@@ -458,7 +460,7 @@ export function ReportsPage({ hidden = false }: { hidden?: boolean } = {}) {
 
       </>)}
 
-      {h.full && !hidden && <ReadyReports from={h.from} to={h.to} />}
+      {h.full && !hidden && <ReadyReports from={h.from} to={h.to} startOpen={ready} />}
 
       {view === 'transactions' || hidden ? (
         <Transactions

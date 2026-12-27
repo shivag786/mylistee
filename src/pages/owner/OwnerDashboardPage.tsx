@@ -7,8 +7,10 @@ import {
   Gift,
   BadgeCheck,
   ChevronDown,
+  ChevronRight,
   ClipboardList,
   NotebookPen,
+  Plus,
   Printer,
   UserCog,
   type LucideIcon,
@@ -29,6 +31,7 @@ import { PersonalLinkCard } from '@/features/owner/components/PersonalLinkCard'
 import { OrderAlertsBanner } from '@/features/owner/components/OrderAlertsBanner'
 import { DailyIdeaSection } from '@/features/owner/dashboard/DailyIdeaSection'
 import { StaffCodeCard } from '@/features/owner/dashboard/StaffCodeCard'
+import { useOwnerMenu } from '@/features/owner/hooks/useOwnerMenu'
 import { useAccess } from '@/features/owner/staffAccess'
 import { TodayBoard } from '@/features/owner/dashboard/TodayBoard'
 import { TodaySummary } from '@/features/owner/dashboard/TodaySummary'
@@ -67,6 +70,7 @@ export function OwnerDashboardPage() {
   const { user } = useAuth()
   const { isStaff, can, canOpen } = useAccess()
   const { data, isLoading, isError, refetch } = useDashboard()
+  const cakes = useOwnerMenu().daily.find((i) => i.to === ROUTES.owner.cakes)
 
   if (isLoading) {
     return (
@@ -96,13 +100,22 @@ export function OwnerDashboardPage() {
           <p className="text-caption text-text-secondary">Welcome back,</p>
           <h1 className="text-title font-bold text-foreground">{firstName} 👋</h1>
         </div>
-        {canOpen(ROUTES.owner.quickOrder) && (
-          <Button asChild size="md">
-            <Link to={ROUTES.owner.quickOrder}>
-              <Printer aria-hidden className="size-4" /> New bill
-            </Link>
-          </Button>
-        )}
+        <div className="flex w-full gap-3 sm:w-auto">
+          {canOpen(ROUTES.owner.quickOrder) && (
+            <Button asChild size="md" className="flex-1">
+              <Link to={ROUTES.owner.quickOrder}>
+                <Printer aria-hidden className="size-4" /> New bill
+              </Link>
+            </Button>
+          )}
+          {canOpen(ROUTES.owner.products) && (
+            <Button asChild size="md" variant="gold" className="flex-1">
+              <Link to={`${ROUTES.owner.products}?add=1`}>
+                <Plus aria-hidden className="size-4" /> Add item
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       {!isStaff && (
@@ -112,7 +125,20 @@ export function OwnerDashboardPage() {
         </>
       )}
 
-      {data.games && <GameBoxes games={data.games} />}
+      {/* A cake order must not be missed; the sidebar has it on a computer. */}
+      {cakes && (
+        <Link to={cakes.to} className="block rounded-card outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden">
+          <Card interactive padding="none" className="flex min-h-16 items-center gap-3 px-4">
+            <span className="grid size-10 place-items-center rounded-xl bg-primary-soft text-primary">
+              <cakes.icon className="size-5" aria-hidden />
+            </span>
+            <span className="flex-1 font-bold text-foreground">{cakes.label}</span>
+            <ChevronRight className="size-5 text-text-muted" aria-hidden />
+          </Card>
+        </Link>
+      )}
+
+      {data.games && <GameBoxes games={data.games} growLink={canOpen(ROUTES.owner.growSales)} />}
 
       <TodaySummary />
 

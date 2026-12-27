@@ -62,7 +62,7 @@ export function pricing(
 /** Name, price and discount checks; empty object = valid. */
 export function validateEssentials(value: ProductEssentialsValue): ProductEssentialsErrors {
   const errors: ProductEssentialsErrors = {}
-  if (!value.name.trim()) errors.name = 'Give your product a name.'
+  if (!value.name.trim()) errors.name = 'Give the item a name.'
   const price = Number(value.price)
   if (!value.price || Number.isNaN(price) || price < 0) errors.price = 'Enter the price.'
   const d = value.discount

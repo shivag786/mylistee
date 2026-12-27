@@ -62,6 +62,7 @@ import {
   useUpdateServiceSettings,
 } from '@/features/owner/hooks/useServiceSettings'
 import { SERVICE_META, SERVICE_TYPES } from '@/features/orders/serviceTypes'
+import { useOwnerMenu } from '@/features/owner/hooks/useOwnerMenu'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 import { isOwnerModuleEnabled, type OwnerModuleId } from '@/features/owner/ownerNav'
 import {
@@ -92,6 +93,11 @@ interface Box {
   tone?: 'warning' | 'danger'
 }
 
+const INSIDE_SUMMARY: Record<string, string> = {
+  [ROUTES.owner.staff]: 'Who works here and what each may do',
+  [ROUTES.owner.subscription]: 'Your plan, invoices and changes',
+}
+
 /**
  * Settings home: one box per group with what is on right now. A box opens its
  * own page (with ‹ Settings to come back), so the vendor sees only a few
@@ -107,6 +113,7 @@ export function OwnerSettingsPage() {
   const printer = usePrinterSettings()
   const live = useConnectedPrinter()
   const sound = useOrderSound()
+  const { inside } = useOwnerMenu()
 
   if (isLoading) {
     return (
@@ -163,6 +170,14 @@ export function OwnerSettingsPage() {
       tone: closedUntil ? 'danger' : business.ordersPaused && business.tableOrdersPaused ? 'warning' : undefined,
     },
     { to: ROUTES.owner.settingsAlerts, icon: <Bell className="size-5" />, title: 'Notifications', summary: `Order alerts · sound ${onOff(sound)}` },
+    // The rest of what the admin keeps inside Settings (staff, plan).
+    ...(inside[ROUTES.owner.settings] ?? []).map(({ to, icon: Icon, label, module }) => ({
+      to,
+      icon: <Icon className="size-5" />,
+      title: label,
+      summary: INSIDE_SUMMARY[to] ?? '',
+      module,
+    })),
   ]
   const shown = boxes.filter((b) => !b.module || !config || isOwnerModuleEnabled(config.ownerModules, b.module))
 

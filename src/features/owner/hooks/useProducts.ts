@@ -71,6 +71,26 @@ export function useProductActions() {
   }
 }
 
+/** Add, rename, order and delete the menu's categories. */
+export function useProductCategoryActions() {
+  const qc = useQueryClient()
+  // An item shows its category's name, so both lists are read again.
+  const done = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: productKeys.categories }),
+      qc.invalidateQueries({ queryKey: productKeys.products }),
+    ])
+  return {
+    create: useMutation({ mutationFn: (name: string) => productService.createCategory(name), onSuccess: done }),
+    rename: useMutation({
+      mutationFn: (v: { id: string; name: string }) => productService.updateCategory(v.id, v.name),
+      onSuccess: done,
+    }),
+    remove: useMutation({ mutationFn: (id: string) => productService.removeCategory(id), onSuccess: done }),
+    reorder: useMutation({ mutationFn: (order: string[]) => productService.reorderCategories(order), onSuccess: done }),
+  }
+}
+
 /** Star or unstar a dish for the counter (POS favourites), right away on screen. */
 export function usePosFavourite() {
   const qc = useQueryClient()

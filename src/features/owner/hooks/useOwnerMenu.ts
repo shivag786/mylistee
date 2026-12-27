@@ -2,7 +2,7 @@ import { useLocation } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes'
 import { shortMenu, type ShortMenu } from '@/features/owner/dailyMenu'
 import { useMenuStars } from '@/features/owner/menuStars'
-import { arrangeOwnerNav, layoutForCategory, ownerMenuStateFor, type OwnerMenuState } from '@/features/owner/ownerMenuLayout'
+import { arrangeOwnerNav, defaultOwnerMenu, keepPagesInUse, layoutForCategory, ownerMenuStateFor, type OwnerMenuState } from '@/features/owner/ownerMenuLayout'
 import { OWNER_NAV, visibleOwnerNav } from '@/features/owner/ownerNav'
 import { useAccess } from '@/features/owner/staffAccess'
 import { useAppConfig } from '@/hooks/useAppConfig'
@@ -21,6 +21,8 @@ export function useOwnerMenu(): ShortMenu & { pageState: OwnerMenuState } {
     (item) => canOpen(item.to) && (item.to !== ROUTES.owner.cakes || business?.customCakes?.available !== false),
   )
   // Menu position (admin): the menu made for this shop's category, else the one for every shop.
-  const { layout } = layoutForCategory(config?.ownerMenu, business?.category?.slug)
+  // Pages this shop already works with stay in it.
+  const { layout: saved } = layoutForCategory(config?.ownerMenu, business?.category?.slug)
+  const layout = keepPagesInUse(saved?.groups.length ? saved : defaultOwnerMenu(), business?.menuInUse)
   return { ...shortMenu(arrangeOwnerNav(nav, layout), stars), pageState: canOpen(pathname) ? ownerMenuStateFor(pathname, layout) : 'hide' }
 }

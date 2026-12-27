@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CreditCard, ChevronRight, Settings } from 'lucide-react'
+import { CreditCard, ChevronRight, ReceiptText, Settings } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ROUTES } from '@/constants/routes'
@@ -80,7 +80,8 @@ function ProfileForm({ business }: { business: OwnerBusiness }) {
     mode: 'onTouched',
   })
 
-  async function onSubmit(values: BusinessSchema) {
+  // The GST number has its own page: saved from here, an old one could come back.
+  async function onSubmit({ gst: _gst, ...values }: BusinessSchema) {
     try {
       await update.mutateAsync({
         ...values,
@@ -97,7 +98,7 @@ function ProfileForm({ business }: { business: OwnerBusiness }) {
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 pb-4">
-      <h1 className="text-title font-bold text-foreground">Business profile</h1>
+      <h1 className="text-title font-bold text-foreground">Shop profile</h1>
 
       <Link
         to={ROUTES.owner.settings}
@@ -134,6 +135,22 @@ function ProfileForm({ business }: { business: OwnerBusiness }) {
             <span className="block text-caption text-text-secondary">
               Manage your subscription and invoices
             </span>
+          </span>
+          <ChevronRight className="size-5 text-text-muted" aria-hidden />
+        </Card>
+      </Link>
+
+      <Link
+        to={ROUTES.owner.gst}
+        className="block rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+      >
+        <Card interactive className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-primary-soft text-primary">
+            <ReceiptText className="size-5" aria-hidden />
+          </span>
+          <span className="flex-1">
+            <span className="block text-body font-medium text-foreground">GST</span>
+            <span className="block text-caption text-text-secondary">{business.gst || 'GST number and how it shows on bills'}</span>
           </span>
           <ChevronRight className="size-5 text-text-muted" aria-hidden />
         </Card>

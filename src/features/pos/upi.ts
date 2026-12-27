@@ -16,8 +16,20 @@ export interface UpiPayee {
   withAmount: boolean
 }
 
-/** The part of `GET /business/billing` the POS uses. */
+/** The part of `GET /business/billing` the web panel uses. */
 export interface BillingSettings {
+  /** GST billing is in the shop's plan. */
+  available: boolean
+  gstEnabled: boolean
+  /** The owner has said whether the shop has a GST number. */
+  gstAnswered: boolean
+  gstin: string | null
+  legalName: string | null
+  fssai: string | null
+  /** Menu prices already hold the GST. */
+  pricesIncludeTax: boolean
+  defaultTaxRate: number
+  invoicePrefix: string | null
   upiId: string | null
   upiName: string | null
   upiQrOnBill: boolean
@@ -35,7 +47,7 @@ export function usePosBilling() {
   return useQuery({ queryKey: ['pos-billing'], queryFn: () => getBillingSettings().catch(() => null), staleTime: 60_000 })
 }
 
-export function saveUpiSettings(values: Partial<BillingSettings>): Promise<BillingSettings> {
+export function saveBillingSettings(values: Partial<BillingSettings>): Promise<BillingSettings> {
   return apiClient.put<BillingSettings>('business/billing', values)
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Lock, Plus, RotateCcw, Store, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, EyeOff, FolderClosed, GripVertical, Lock, Plus, RotateCcw, Store, Trash2 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/feedback/Spinner'
@@ -16,7 +16,7 @@ import {
   type OwnerMenuSet,
   type OwnerMenuState,
 } from '@/features/owner/ownerMenuLayout'
-import { presetLayoutGroups } from '@/features/owner/menuPresets'
+import { MENU_TEMPLATES, menuTemplate } from '@/features/owner/menuTemplates'
 import { useCategories } from '@/features/owner/hooks/useOwner'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
@@ -24,17 +24,6 @@ import { cn } from '@/utils/cn'
 const KEY = ['admin', 'owner-menu-layout'] as const
 /** The menu for every shop (no category menu). */
 const ALL = 'all'
-
-const TEMPLATES = [
-  { id: 'default', label: 'Default menu' },
-  { id: 'restaurant', label: 'Restaurant' },
-  { id: 'cafe', label: 'Cafe / fast food' },
-  { id: 'bakery', label: 'Bakery / sweets' },
-] as const
-
-function templateGroups(id: (typeof TEMPLATES)[number]['id']): OwnerMenuLayoutGroup[] {
-  return id === 'default' ? defaultOwnerMenu().groups : presetLayoutGroups(id)
-}
 
 /** The saved layout with every menu completed (all pages placed). */
 function completeDoc(layout: OwnerMenuLayout | null | undefined): Required<OwnerMenuLayout> {
@@ -47,6 +36,7 @@ const PAGES = new Map(OWNER_NAV.map((i) => [i.to, i]))
 
 const STATES: { value: OwnerMenuState; label: string; icon: typeof Eye; on: string }[] = [
   { value: 'show', label: 'Show', icon: Eye, on: 'bg-success text-success-foreground' },
+  { value: 'more', label: 'More tools', icon: FolderClosed, on: 'bg-primary text-primary-foreground' },
   { value: 'lock', label: 'Lock', icon: Lock, on: 'bg-warning text-warning-foreground' },
   { value: 'hide', label: 'Hide', icon: EyeOff, on: 'bg-destructive text-destructive-foreground' },
 ]
@@ -63,7 +53,8 @@ function move<T>(list: T[], from: number, to: number): T[] {
 /**
  * Menu position — the vendor web sidebar exactly as vendors see it. Drag pages
  * and headings up and down, drop a page under another heading, and set each
- * page to Show, Lock (shown with a lock, does not open) or Hide.
+ * page to Show, More tools (one folded line at the end), Lock (shown with a
+ * lock, does not open) or Hide.
  */
 export function AdminMenuPositionPage() {
   const qc = useQueryClient()
@@ -183,7 +174,7 @@ export function AdminMenuPositionPage() {
       .catch((e) => toast.error(e instanceof Error ? e.message : 'Could not save the menu.'))
   }
 
-  const counts = { show: 0, lock: 0, hide: 0 }
+  const counts: Record<OwnerMenuState, number> = { show: 0, more: 0, lock: 0, hide: 0 }
   groups.forEach((g) => g.items.forEach((i) => counts[i.state]++))
 
   return (
@@ -192,12 +183,18 @@ export function AdminMenuPositionPage() {
         <h1 className="text-title font-bold text-foreground">Menu position</h1>
         <p className="text-caption text-text-secondary">
           The business sidebar on the vendor website, as vendors see it. Drag a page up or down, or onto another
-          heading to put it there. <b>Show</b> = normal, <b>Lock</b> = shown with a lock and does not open,{' '}
+          heading to put it there. <b>Show</b> = normal, <b>More tools</b> = in the folded “More tools” line at the end,{' '}
+          <b>Lock</b> = shown with a lock and does not open,{' '}
           <b>Hide</b> = not in the menu and the page is closed. Vendor web only; the app is not changed. Pages turned
           off in Owner menu stay off.
         </p>
+        <p className="text-caption text-text-secondary">
+          A page next to Dashboard (the top block) is a daily page: it stands in the sidebar and first in More. Home, New
+          bill, Orders, Menu, Shop profile and Settings always stay. A page a shop already works with, like a khata with
+          dues, stays in that shop’s menu too.
+        </p>
         <p className="text-small text-text-muted">
-          {counts.show} shown · {counts.lock} locked · {counts.hide} hidden
+          {counts.show} shown · {counts.more} in More tools · {counts.lock} locked · {counts.hide} hidden
         </p>
       </header>
 
@@ -272,8 +269,8 @@ export function AdminMenuPositionPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-small text-text-secondary">Start from:</span>
-              {TEMPLATES.map((t) => (
-                <Button key={t.id} variant="outline" size="sm" onClick={() => update(templateGroups(t.id))}>
+              {MENU_TEMPLATES.map((t) => (
+                <Button key={t.id} variant="outline" size="sm" onClick={() => update(menuTemplate(t.id))}>
                   {t.label}
                 </Button>
               ))}
@@ -356,7 +353,7 @@ export function AdminMenuPositionPage() {
                   const page = PAGES.get(item.to)
                   if (!page) return null
                   const Icon = page.icon
-                  const fixed = item.to === ALWAYS_SHOWN
+                  const fixed = ALWAYS_SHOWN.includes(item.to)
                   return (
                     <li
                       key={item.to}
@@ -426,7 +423,7 @@ export function AdminMenuPositionPage() {
                               role="radio"
                               aria-checked={item.state === value}
                               disabled={fixed && value !== 'show'}
-                              title={fixed && value !== 'show' ? 'Dashboard is always shown' : label}
+                              title={fixed && value !== 'show' ? 'Every shop needs this page' : label}
                               onClick={() => setState(item.to, value)}
                               className={cn(
                                 'flex h-8 items-center gap-1 px-2 text-small font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
@@ -456,7 +453,7 @@ export function AdminMenuPositionPage() {
           <Card elevation="soft" padding="md" className="sticky top-20 space-y-1">
             <p className="pb-1 text-small font-bold uppercase tracking-wider text-text-muted">Vendor sees</p>
             {groups.map((group) => {
-              const shown = group.items.filter((i) => i.state !== 'hide' && PAGES.has(i.to))
+              const shown = group.items.filter((i) => (i.state === 'show' || i.state === 'lock') && PAGES.has(i.to))
               if (!shown.length) return null
               return (
                 <div key={group.id} className="pb-1">
@@ -477,6 +474,11 @@ export function AdminMenuPositionPage() {
                 </div>
               )
             })}
+            {counts.more > 0 && (
+              <p className="flex items-center gap-2 border-t border-border pt-3 text-small font-semibold text-foreground">
+                <FolderClosed className="size-4 shrink-0" aria-hidden /> More tools ({counts.more})
+              </p>
+            )}
           </Card>
         </aside>
       </div>

@@ -39,6 +39,8 @@ const StaffPage = lazyPage(() => import('@/pages/owner/StaffPage'), 'StaffPage')
 const KhataPage = lazyPage(() => import('@/pages/owner/KhataPage'), 'KhataPage')
 const CashDrawerPage = lazyPage(() => import('@/pages/owner/CashDrawerPage'), 'CashDrawerPage')
 const ReportsPage = lazyPage(() => import('@/pages/owner/ReportsPage'), 'ReportsPage')
+const GstPage = lazyPage(() => import('@/pages/owner/GstPage'), 'GstPage')
+const OwnerGamesPage = lazyPage(() => import('@/pages/owner/OwnerGamesPage'), 'OwnerGamesPage')
 const OwnerMorePage = lazyPage(() => import('@/pages/owner/OwnerMorePage'), 'OwnerMorePage')
 const AlertsPage = lazyPage(() => import('@/pages/owner/AlertsPage'), 'AlertsPage')
 const CombosPage = lazyPage(() => import('@/pages/owner/CombosPage'), 'CombosPage')
@@ -386,6 +388,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.cakes} element={<OwnerModuleGuard module="custom_cakes"><OwnerCakesPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.combos} element={<OwnerModuleGuard module="combos"><CombosPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.growSales} element={<OwnerModuleGuard module="grow_sales"><GrowSalesPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.games} element={<OwnerModuleGuard module="spin_rewards"><OwnerGamesPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.game(':game')} element={<OwnerModuleGuard module="spin_rewards"><OwnerGamePage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.gameReport(':game')} element={<OwnerModuleGuard module="spin_rewards"><OwnerGameReportPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.aiAdvisor} element={<AiAdvisorPage />} />
@@ -398,6 +401,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.reels} element={<OwnerModuleGuard module="reels"><OwnerReelsPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.notify} element={<OwnerModuleGuard module="notifications"><OwnerNotifyPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.whatsapp} element={<OwnerModuleGuard module="whatsapp" planLock={false}><OwnerWhatsAppPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.gst} element={<GstPage />} />
             <Route path={ROUTES.owner.subscription} element={<SubscriptionPage />} />
             <Route path={ROUTES.owner.personalLink} element={<PersonalLinkPage />} />
             <Route path={ROUTES.owner.payouts} element={<OwnerPayoutsPage />} />

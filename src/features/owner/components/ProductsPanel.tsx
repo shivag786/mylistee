@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { LayoutGrid, List, Plus, Package, ScanLine, Search } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { LayoutGrid, List, Package, Search } from 'lucide-react'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -17,7 +16,7 @@ import { QuickOfferSheet } from './QuickOfferSheet'
 import { MenuScanSheet } from './MenuScanSheet'
 import { useBackSteps } from '@/hooks/useBackSteps'
 import { useProgressiveReveal } from '@/hooks/useProgressiveReveal'
-import { useProducts, useProductActions } from '../hooks/useProducts'
+import { useProductCategories, useProducts, useProductActions } from '../hooks/useProducts'
 import { usePromotions } from '../hooks/usePromotions'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
@@ -40,13 +39,16 @@ type FilterId = (typeof FILTERS)[number]['id']
 
 function loadView(): View {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'boxes'
+    return localStorage.getItem(VIEW_KEY) === 'boxes' ? 'boxes' : 'list'
   } catch {
-    return 'boxes'
+    return 'list'
   }
 }
 
-/** Products tab on the Products page (Phase 7.2a). */
+/** The chip for items without a category. */
+const NO_CATEGORY = 'none'
+
+/** Items tab of the menu (Phase 7.2a). */
 export function ProductsPanel() {
   const { data, isLoading, isError, refetch } = useProducts()
   const { toggle } = useProductActions()
@@ -58,24 +60,30 @@ export function ProductsPanel() {
   // "Add offer" opens the 3-tap sheet; its Advanced link opens the full form.
   const [quickFor, setQuickFor] = useState<Product | null>(null)
   const [editingPromo, setEditingPromo] = useState<Promotion | null>(null)
-  // Back closes what is open over the list, the same as Cancel.
+  const [scanOpen, setScanOpen] = useState(false)
+  // ?add=1 and ?scan=1 (the Add button, Home, the AI sales manager) open the form or the scan.
+  const [params, setParams] = useSearchParams()
+  const add = params.has('add')
+  const scan = params.has('scan')
+  useEffect(() => {
+    if (!add && !scan) return
+    if (add) {
+      setEditing(null)
+      setFormOpen(true)
+    } else setScanOpen(true)
+    // A copy: changing `params` itself would look done before the link has moved.
+    const next = new URLSearchParams(params)
+    next.delete('add')
+    next.delete('scan')
+    setParams(next, { replace: true })
+  }, [add, scan, params, setParams])
+  // Back closes what is open over the list, the same as Cancel; the link is read first.
   useBackSteps(Number(formOpen || offerFor !== null || quickFor !== null || editingPromo !== null), () => {
     setFormOpen(false)
     setOfferFor(null)
     setQuickFor(null)
     setEditingPromo(null)
-  })
-  // ?scan=1 (from the AI sales manager) opens the menu scan straight away.
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [scanOpen, setScanOpenState] = useState(() => searchParams.get('scan') === '1')
-  const setScanOpen = (open: boolean) => {
-    setScanOpenState(open)
-    if (!open && searchParams.has('scan')) {
-      searchParams.delete('scan')
-      setSearchParams(searchParams, { replace: true })
-    }
-  }
-
+  }, add || scan)
   const [view, setViewState] = useState<View>(loadView)
   const setView = (v: View) => {
     setViewState(v)
@@ -87,19 +95,34 @@ export function ProductsPanel() {
   }
   const [filter, setFilter] = useState<FilterId>('all')
   const [query, setQuery] = useState('')
+  // null = every category.
+  const [category, setCategory] = useState<string | null>(null)
+  const { data: categories } = useProductCategories()
 
   const allProducts = useMemo(() => data ?? [], [data])
   const counts = useMemo(
     () => Object.fromEntries(FILTERS.map((f) => [f.id, allProducts.filter(f.test).length])) as Record<FilterId, number>,
     [allProducts],
   )
+  // Only categories with items get a chip, in the order of the menu.
+  const chips = useMemo(() => {
+    const inCategory = (id: string | null) => allProducts.filter((p) => (p.categoryId ?? null) === id).length
+    const list = (categories ?? []).map((c) => ({ id: c.id, name: c.name, count: inCategory(c.id) }))
+    const loose = inCategory(null)
+    return [...list, ...(loose ? [{ id: NO_CATEGORY, name: 'No category', count: loose }] : [])].filter((c) => c.count > 0)
+  }, [allProducts, categories])
+  // A chip that is gone (renamed, emptied) must not leave the list blank.
+  const picked = chips.some((c) => c.id === category) ? category : null
   const products = useMemo(() => {
     const test = FILTERS.find((f) => f.id === filter)?.test ?? (() => true)
     const q = query.trim().toLowerCase()
     return allProducts.filter(
-      (p) => test(p) && (!q || p.name.toLowerCase().includes(q) || (p.categoryName ?? '').toLowerCase().includes(q)),
+      (p) =>
+        test(p) &&
+        (picked === null || (p.categoryId ?? NO_CATEGORY) === picked) &&
+        (!q || p.name.toLowerCase().includes(q) || (p.categoryName ?? '').toLowerCase().includes(q)),
     )
-  }, [allProducts, filter, query])
+  }, [allProducts, filter, query, picked])
   const { visible, hasMore, sentinelRef } = useProgressiveReveal(products, 12)
 
   // One promotion per product for the card badge — prefer the one running now.
@@ -118,10 +141,6 @@ export function ProductsPanel() {
   const promoProduct =
     offerFor ?? products.find((p) => p.id === editingPromo?.productId) ?? null
 
-  function openCreate() {
-    setEditing(null)
-    setFormOpen(true)
-  }
   function openEdit(product: Product) {
     setEditing(product)
     setFormOpen(true)
@@ -153,7 +172,7 @@ export function ProductsPanel() {
   if (isLoading) {
     return (
       <div className="flex min-h-[40dvh] items-center justify-center">
-        <Spinner size={32} label="Loading products" />
+        <Spinner size={32} label="Loading your menu" />
       </div>
     )
   }
@@ -161,16 +180,6 @@ export function ProductsPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <ProductSheetTools />
-        <Button variant="outline" leftIcon={<ScanLine className="size-5" />} onClick={() => setScanOpen(true)}>
-          Scan menu with AI
-        </Button>
-        <Button leftIcon={<Plus className="size-5" />} onClick={openCreate}>
-          Add product
-        </Button>
-      </div>
-
       {allProducts.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[12rem] flex-1">
@@ -178,9 +187,9 @@ export function ProductsPanel() {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search products"
+              placeholder="Search your menu"
               className="pl-9"
-              aria-label="Search products"
+              aria-label="Search your menu"
             />
           </div>
           <div className="flex rounded-xl border border-border p-0.5" role="group" aria-label="View">
@@ -205,6 +214,26 @@ export function ProductsPanel() {
               </button>
             ))}
           </div>
+          {chips.length > 1 && (
+            <div role="group" aria-label="Category" className="-mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] sm:mx-0 sm:w-full sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+              {[{ id: null, name: 'All', count: allProducts.length }, ...chips].map((c) => (
+                <button
+                  key={c.id ?? 'all'}
+                  type="button"
+                  onClick={() => setCategory(c.id)}
+                  aria-pressed={picked === c.id}
+                  className={cn(
+                    'inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-caption font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary',
+                    picked === c.id
+                      ? 'border-primary bg-primary-soft text-primary'
+                      : 'border-border-strong bg-surface text-foreground hover:border-primary',
+                  )}
+                >
+                  {c.name} <span className="font-normal text-text-secondary">{c.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex w-full flex-wrap gap-1.5">
             {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0).map((f) => (
               <button
@@ -228,13 +257,13 @@ export function ProductsPanel() {
 
       {allProducts.length > 0 && products.length === 0 ? (
         <p className="rounded-2xl bg-surface-muted p-6 text-center text-sm text-text-secondary">
-          No products match. <button type="button" className="font-semibold text-primary" onClick={() => { setFilter('all'); setQuery('') }}>Show all</button>
+          Nothing matches. <button type="button" className="font-semibold text-primary" onClick={() => { setFilter('all'); setQuery(''); setCategory(null) }}>Show all</button>
         </p>
       ) : products.length === 0 ? (
         <EmptyState
           icon={<Package className="size-7" />}
-          title="No products yet"
-          description="Snap a photo of your printed menu and the AI fills it in for you — or add products one by one."
+          title="Your menu is empty"
+          description="Take a photo of your printed menu and the AI fills it in for you, or add items one by one."
           actionLabel="Scan menu with AI"
           onAction={() => setScanOpen(true)}
         />
@@ -266,11 +295,16 @@ export function ProductsPanel() {
           </Stagger>
           {hasMore && (
             <div ref={sentinelRef} className="flex justify-center py-6">
-              <Spinner size={22} label="Loading more products" />
+              <Spinner size={22} label="Loading more items" />
             </div>
           )}
         </>
       )}
+
+      {/* The menu as a file: to change many prices at once, or to print. */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+        <ProductSheetTools />
+      </div>
 
       <ProductForm open={formOpen} onOpenChange={setFormOpen} product={editing} />
 

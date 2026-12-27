@@ -16,6 +16,8 @@ interface ProductCategorySelectProps {
   value: MenuSectionValue
   onChange: (value: MenuSectionValue) => void
   disabled?: boolean
+  /** In the short Add item form: "Category", without the "optional". */
+  short?: boolean
 }
 
 /**
@@ -23,14 +25,14 @@ interface ProductCategorySelectProps {
  * "+ New section" to type one — the new name is sent with the product and the
  * backend find-or-creates it. Optional: a product can sit outside any section.
  */
-export function ProductCategorySelect({ value, onChange, disabled }: ProductCategorySelectProps) {
+export function ProductCategorySelect({ value, onChange, disabled, short }: ProductCategorySelectProps) {
   const { data: categories, isLoading } = useProductCategories()
   const creating = value.name !== null
 
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="menu-section">
-        Menu section <span className="font-normal text-text-muted">(optional)</span>
+        Category {!short && <span className="font-normal text-text-muted">(optional)</span>}
       </Label>
       <ChoiceChips
         id="menu-section"
@@ -40,7 +42,7 @@ export function ProductCategorySelect({ value, onChange, disabled }: ProductCate
         onChange={(id) => onChange({ id: id === value.id ? null : id, name: null })}
         loading={isLoading}
         disabled={disabled}
-        searchPlaceholder="Search sections"
+        searchPlaceholder="Search categories"
         trailing={
           <button
             type="button"
@@ -54,7 +56,7 @@ export function ProductCategorySelect({ value, onChange, disabled }: ProductCate
             )}
           >
             <Plus className="size-3.5" aria-hidden />
-            New section
+            New
           </button>
         }
       />
@@ -65,7 +67,7 @@ export function ProductCategorySelect({ value, onChange, disabled }: ProductCate
           value={value.name ?? ''}
           onChange={(e) => onChange({ id: null, name: e.target.value })}
           placeholder="e.g. Burgers, Shakes, Thali"
-          aria-label="New section name"
+          aria-label="New category name"
         />
       )}
     </div>

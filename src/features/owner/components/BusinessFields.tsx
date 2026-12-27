@@ -179,14 +179,13 @@ export function ShopLocationField({
   )
 }
 
-/** Step 4 — social links & GST. */
+/** Step 4 — social links. */
 export function SocialsFields({ register, errors }: { register: Register; errors: Errors }) {
   return (
     <div className="space-y-4">
       <TextField label="Facebook" placeholder="facebook.com/yourpage or @handle" error={errors.facebook?.message} {...register('facebook')} />
       <TextField label="Instagram" placeholder="instagram.com/yourpage or @handle" error={errors.instagram?.message} {...register('instagram')} />
       <TextField label="WhatsApp" inputMode="tel" placeholder="WhatsApp number" error={errors.whatsapp?.message} {...register('whatsapp')} />
-      <TextField label="GST number (optional)" placeholder="GSTIN" error={errors.gst?.message} {...register('gst')} />
     </div>
   )
 }

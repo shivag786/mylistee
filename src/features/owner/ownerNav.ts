@@ -35,6 +35,8 @@ import {
   Zap,
   EyeOff,
   BadgeIndianRupee,
+  Gamepad2,
+  ReceiptText,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -42,7 +44,7 @@ import { ROUTES } from '@/constants/routes'
 /**
  * Toggleable owner-menu modules — mirrors backend config/owner_modules.php. An
  * admin can hide any of these from every owner; items WITHOUT a module (Dashboard,
- * Plan & billing, Business profile) are core and always shown.
+ * Plan & billing, Shop profile) are core and always shown.
  */
 export type OwnerModuleId =
   | 'orders'
@@ -108,6 +110,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.aiAdvisor, label: 'AI growth advisor', shortLabel: 'AI ideas', icon: Sparkles, group: 'Grow' },
   { to: ROUTES.owner.rewards, label: 'Rewards & coupons', shortLabel: 'Rewards', icon: Gift, module: 'rewards', group: 'Grow' },
   { to: ROUTES.owner.loyalty, label: 'Loyalty coins', shortLabel: 'Coins', icon: Coins, module: 'loyalty', group: 'Grow' },
+  { to: ROUTES.owner.games, label: 'Games', shortLabel: 'Games', icon: Gamepad2, module: 'spin_rewards', group: 'Grow' },
   { to: ROUTES.owner.offers, label: 'Spin rewards', shortLabel: 'Spin', icon: Tag, module: 'spin_rewards', group: 'Grow' },
   { to: ROUTES.owner.growSales, label: 'Grow', shortLabel: 'Grow', icon: Megaphone, module: 'grow_sales', group: 'Grow' },
   { to: ROUTES.owner.customerOffers, label: 'Customer offers', shortLabel: 'Offers', icon: TicketCheck, module: 'spin_rewards', group: 'Grow' },
@@ -126,7 +129,8 @@ export const OWNER_NAV: OwnerNavItem[] = [
 
   { to: ROUTES.owner.analytics, label: 'Analytics', shortLabel: 'Stats', icon: BarChart3, module: 'analytics', group: 'Insights' },
 
-  { to: ROUTES.owner.profile, label: 'Business profile', shortLabel: 'Profile', icon: Store, group: 'Account' },
+  { to: ROUTES.owner.profile, label: 'Shop profile', shortLabel: 'Profile', icon: Store, group: 'Account' },
+  { to: ROUTES.owner.gst, label: 'GST', shortLabel: 'GST', icon: ReceiptText, group: 'Account' },
   { to: ROUTES.owner.staff, label: 'Staff', shortLabel: 'Staff', icon: UserCog, group: 'Account' },
   { to: ROUTES.owner.settings, label: 'Settings', shortLabel: 'Settings', icon: Settings, group: 'Account' },
   { to: ROUTES.owner.subscription, label: 'Plan & billing', shortLabel: 'Plan', icon: CreditCard, group: 'Account' },

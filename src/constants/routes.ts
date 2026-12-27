@@ -77,6 +77,8 @@ export const ROUTES = {
     /** Receipt printer settings (Bluetooth name, connect, paper). */
     printer: '/business/printer',
     products: '/business/products',
+    /** One tab of the menu page: categories or offers. */
+    menuTab: (tab: string) => `/business/products?tab=${tab}`,
     rawStock: '/business/raw-stock',
     /** Staff and what each may do. */
     staff: '/business/staff',
@@ -98,6 +100,8 @@ export const ROUTES = {
     cakes: '/business/cakes',
     combos: '/business/combos',
     growSales: '/business/grow-sales',
+    /** GST number, rate and how it shows on bills. */
+    gst: '/business/gst',
     /** One game: the wheel (`spin`) or a Food Tower game. */
     games: '/business/games',
     game: (game: string) => `/business/games/${game}`,

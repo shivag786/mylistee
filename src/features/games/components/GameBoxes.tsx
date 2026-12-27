@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
+import { ChevronRight } from 'lucide-react'
 import { Countdown } from '@/components/feedback/Countdown'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -14,14 +15,31 @@ import { GamePicture } from './GamePicture'
 const ACTION =
   'grid min-h-11 min-w-0 flex-1 place-items-center rounded-button px-1 text-center text-caption font-bold outline-none focus-visible:ring-2 focus-visible:ring-primary'
 
+interface GameBoxesProps {
+  games: GameBox[]
+  heading?: 'h1' | 'h2'
+  /** Shows the way to Grow beside the heading. */
+  growLink?: boolean
+}
+
 /** The four games, first on the dashboard: which are on, who won, and a tap to start one. */
-export function GameBoxes({ games }: { games: GameBox[] }) {
+export function GameBoxes({ games, heading: Heading = 'h2', growLink }: GameBoxesProps) {
   const reduce = useReducedMotion()
   const on = games.filter((g) => g.running).length
   return (
     <section aria-label="Games for your customers" className="space-y-3">
       <div>
-        <h2 className="text-body-lg font-bold text-foreground">Games for your customers</h2>
+        <div className="flex items-center justify-between gap-3">
+          <Heading className={cn('font-bold text-foreground', Heading === 'h1' ? 'text-title' : 'text-body-lg')}>Games for your customers</Heading>
+          {growLink && (
+            <Link
+              to={ROUTES.owner.growSales}
+              className="-my-2 inline-flex min-h-11 shrink-0 items-center gap-1 rounded-button px-2 font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Grow <ChevronRight className="size-5" aria-hidden />
+            </Link>
+          )}
+        </div>
         <p className="text-caption text-text-secondary">
           {on > 0
             ? `${on} of ${games.length} on. Customers play on your shop page and win your prizes.`

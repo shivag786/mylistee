@@ -33,10 +33,41 @@ const OPTIONS: { value: FoodType; label: string; emoji: string; mark: string; ac
 export function FoodTypePicker({
   value,
   onChange,
+  short,
 }: {
   value: FoodType | null
   onChange: (value: FoodType | null) => void
+  /** One row of small chips instead of the picture cards. */
+  short?: boolean
 }) {
+  if (short) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <Label>Food type</Label>
+        <div role="radiogroup" aria-label="Food type" className="flex flex-wrap gap-2">
+          {OPTIONS.map((o) => {
+            const active = value === o.value
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onChange(active ? null : o.value)}
+                className={cn(
+                  'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-caption font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary',
+                  active ? 'border-primary bg-primary-soft text-primary' : 'border-border-strong bg-surface text-foreground hover:border-primary',
+                )}
+              >
+                <FoodMark className={o.mark} triangle={o.value === 'non_veg'} />
+                {o.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-1.5">
       <Label>

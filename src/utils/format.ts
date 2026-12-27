@@ -14,6 +14,12 @@ export function formatCurrency(amount: number): string {
   return inr.format(amount)
 }
 
+/** ₹1,250 or ₹110.25: paise only where there are some. */
+export function formatAmount(amount: number): string {
+  const digits = Number.isInteger(amount) ? 0 : 2
+  return amount.toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
 /** "2.4 km" / "800 m" */
 export function formatDistance(meters: number): string {
   if (meters < 1000) return `${Math.round(meters)} m`

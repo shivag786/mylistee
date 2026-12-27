@@ -7,6 +7,9 @@ import { Coins, Gift, PanelLeft, Ticket } from 'lucide-react'
 import { toast } from '@/utils/toast'
 import { useFeatureFlags, useSetFeatureFlag } from '@/features/admin/hooks/useAdmin'
 
+/** Billing and the menu: without them a shop's panel cannot work. */
+const ALWAYS_ON = ['owner_orders', 'owner_products']
+
 /** Admin-facing name is seeded as "Owner menu: <module>" — show just the module. */
 function moduleName(name: string): string {
   return name.replace(/^Owner menu:\s*/i, '')
@@ -102,11 +105,16 @@ export function AdminOwnerMenuPage() {
               <li key={flag.key} className="flex items-center justify-between gap-4 px-4 py-3.5">
                 <div className="min-w-0">
                   <p className="font-medium text-foreground">{moduleName(flag.name)}</p>
-                  <p className="text-caption text-text-secondary">{flag.description}</p>
+                  <p className="text-caption text-text-secondary">
+                    {flag.description}
+                    {ALWAYS_ON.includes(flag.key) && '. Always on: every shop needs it.'}
+                  </p>
                 </div>
                 <Switch
                   checked={flag.enabled}
                   onCheckedChange={(v) => toggle(flag.key, v)}
+                  // Every shop needs these; one that is off can still be turned on.
+                  disabled={flag.enabled && ALWAYS_ON.includes(flag.key)}
                   aria-label={`Toggle ${moduleName(flag.name)}`}
                 />
               </li>

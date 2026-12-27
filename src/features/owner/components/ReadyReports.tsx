@@ -33,8 +33,8 @@ const READY_REPORTS = [
 type Format = 'xlsx' | 'pdf'
 
 /** Ready reports for the dates picked above, as Excel or PDF. */
-export function ReadyReports({ from, to }: { from: string; to: string }) {
-  const [open, setOpen] = useState(false)
+export function ReadyReports({ from, to, startOpen = false }: { from: string; to: string; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen)
   const make = useMutation({
     mutationFn: (v: { report: string; format: Format }) =>
       apiClient.post<{ url: string; filename: string }>('business/reports/pack', {

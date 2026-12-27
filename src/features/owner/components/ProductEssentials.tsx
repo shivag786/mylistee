@@ -108,7 +108,7 @@ export function ProductEssentials({
  * "+ Add discount" — opens to a % / ₹ switch and an amount, with what the
  * customer will pay. Removing it clears the discount.
  */
-function DiscountField({
+export function DiscountField({
   price,
   value,
   onChange,

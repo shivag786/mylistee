@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Pencil, Star } from 'lucide-react'
+import { ChevronDown, Pencil, Star, Utensils } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { formatCurrency } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { usePosFavourite } from '../hooks/useProducts'
+import { usePosFavourite, useProductCategories } from '../hooks/useProducts'
 import type { Product } from '../productTypes'
 
 const DOT: Record<string, string> = { veg: 'bg-success', non_veg: 'bg-danger', egg: 'bg-warning' }
@@ -19,16 +19,20 @@ interface Props {
 /** The menu as rows, grouped by category (tap a category to fold it). */
 export function ProductListView({ products, onEdit, onToggleVisible, onToggleStock, busy }: Props) {
   const favourite = usePosFavourite()
+  const { data: categories } = useProductCategories()
   const [closed, setClosed] = useState<Set<string>>(() => new Set())
 
   const groups = useMemo(() => {
     const map = new Map<string, Product[]>()
     for (const p of products) {
-      const key = p.categoryName ?? 'Other'
+      const key = p.categoryName ?? 'No category'
       map.set(key, [...(map.get(key) ?? []), p])
     }
-    return [...map.entries()]
-  }, [products])
+    // In the order set on the Categories tab; items without one come last.
+    const order = (categories ?? []).map((c) => c.name)
+    const at = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length)
+    return [...map.entries()].sort(([a], [b]) => at(a) - at(b))
+  }, [products, categories])
 
   function fold(name: string) {
     setClosed((s) => {
@@ -85,6 +89,13 @@ export function ProductListView({ products, onEdit, onToggleVisible, onToggleSto
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-2">
+                        <span className="mr-1 grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-muted text-text-muted">
+                          {p.imageUrl ? (
+                            <img src={p.imageUrl} alt="" loading="lazy" className="size-full object-cover" />
+                          ) : (
+                            <Utensils className="size-5" aria-hidden />
+                          )}
+                        </span>
                         {p.foodType && (
                           <span
                             className={cn('size-2.5 shrink-0 rounded-full', DOT[p.foodType])}
@@ -92,9 +103,6 @@ export function ProductListView({ products, onEdit, onToggleVisible, onToggleSto
                           />
                         )}
                         <span className="truncate font-medium">{p.name}</span>
-                        {!p.imageUrl && (
-                          <span className="shrink-0 text-[10px] text-text-muted">no photo</span>
-                        )}
                       </span>
                       <span className="text-right font-semibold tabular-nums">
                         {formatCurrency(p.sellingPrice)}

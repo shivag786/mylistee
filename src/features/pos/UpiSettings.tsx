@@ -8,7 +8,7 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
-import { saveUpiSettings, UPI_ID_PATTERN, type BillingSettings } from './upi'
+import { saveBillingSettings, UPI_ID_PATTERN, type BillingSettings } from './upi'
 
 /**
  * The shop's UPI ID and the pay-by-UPI QR switch — saved on the server, for
@@ -53,7 +53,7 @@ export function UpiSettings({
   async function save() {
     setSaving(true)
     try {
-      const saved = await saveUpiSettings({
+      const saved = await saveBillingSettings({
         upiId: id || null,
         upiName: upiName.trim() || null,
         upiQrOnBill: onBill,

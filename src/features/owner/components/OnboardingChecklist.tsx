@@ -1,17 +1,32 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Check, ChevronDown, Circle } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/utils/cn'
+import { useShopSetup } from '../hooks/useShopSetup'
 import type { OnboardingItem } from '../types'
+
+/** Steps this panel knows about and the server's list does not. */
+const EXTRA = ['gst', 'printer']
 
 /**
  * First-login onboarding checklist that celebrates progress
  * (document/phase/07 §First Login Experience). One line until opened; hidden
  * once every step is done.
  */
-export function OnboardingChecklist({ items }: { items: OnboardingItem[] }) {
+export function OnboardingChecklist({ items: listed }: { items: OnboardingItem[] }) {
+  const extra = (useShopSetup()?.steps ?? []).filter((s) => EXTRA.includes(s.key))
+  const items: (OnboardingItem & { to?: string })[] = [
+    ...listed,
+    ...extra.map(({ key, hint, label, done, to }) => ({
+      key,
+      label: key === 'gst' ? hint : `Connect your ${label.toLowerCase()}`,
+      done,
+      to,
+    })),
+  ]
   const [open, setOpen] = useState(false)
   const reduce = useReducedMotion()
   const done = items.filter((i) => i.done).length
@@ -72,7 +87,16 @@ export function OnboardingChecklist({ items }: { items: OnboardingItem[] }) {
                     item.done ? 'text-text-muted line-through' : 'text-foreground',
                   )}
                 >
-                  {item.label}
+                  {item.to && !item.done ? (
+                    <Link
+                      to={item.to}
+                      className="inline-flex min-h-11 items-center font-semibold text-primary"
+                    >
+                      {item.label}
+                    </Link>
+                  ) : (
+                    item.label
+                  )}
                 </span>
               </li>
             ))}

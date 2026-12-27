@@ -58,6 +58,8 @@ export interface OwnerBusiness {
   onlinePayAvailable?: boolean
   /** Custom cakes: allowed for this shop's category; owner has cake orders on. */
   customCakes?: { available: boolean; enabled: boolean }
+  /** Menu pages this shop already works with (paths); they stay in its menu. */
+  menuInUse?: string[]
   phone: string | null
   email: string | null
   website: string | null
@@ -96,6 +98,8 @@ export interface OnboardingItem {
   done: boolean
 }
 
+export type ShopSetupStep = 'gst' | 'menu' | 'timings' | 'qr'
+
 export interface DashboardPlan {
   key: string
   name: string
@@ -121,6 +125,8 @@ export interface DashboardData {
   business: OwnerBusiness
   metrics: DashboardMetrics
   onboarding: OnboardingItem[]
+  /** What the shop has set up; the printer is this device's own. */
+  setup?: Record<ShopSetupStep, boolean>
   plan: DashboardPlan
   /** Missing for staff without sales access, and on an older API. */
   dailyIdea?: DailyIdea

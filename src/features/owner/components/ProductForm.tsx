@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Layers, ListPlus, NotebookText, Tags } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { BadgePercent, Camera, ChevronDown, CircleCheck, Layers, ListPlus, NotebookText, Tags } from 'lucide-react'
+import { ImageCropField } from '@/components/forms/ImageCropField'
 import {
   Sheet,
   SheetContent,
@@ -13,11 +15,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
-import { Stepper } from '@/components/navigation/Stepper'
-import { ProductEssentials } from './ProductEssentials'
+import { useIsMobile } from '@/hooks/useIsMobile'
+import { FeeBreakdown } from './FeeBreakdown'
+import { FoodTypePicker } from './FoodTypePicker'
+import { ProductCategorySelect } from './ProductCategorySelect'
+import { DiscountField } from './ProductEssentials'
 import { OptionRowsEditor } from './OptionRowsEditor'
 import {
   applyDiscount,
+  PRODUCT_PHOTO_OUTPUT,
   filledOptions,
   newOptionRow,
   pricing,
@@ -32,8 +38,6 @@ import { cn } from '@/utils/cn'
 import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import type { Product, ProductFormValues } from '../productTypes'
-
-const STEPS = ['Product', 'More (optional)']
 
 interface ProductFormProps {
   open: boolean
@@ -56,7 +60,7 @@ interface MoreState {
   isVisible: boolean
 }
 
-type Panel = 'sizes' | 'addons' | 'details' | 'tags'
+type Panel = 'discount' | 'sizes' | 'addons' | 'details' | 'tags'
 
 function initialEssentials(product: Product | null): ProductEssentialsValue {
   // An older product's MRP shows as a ₹-off discount, so nothing is lost on edit.
@@ -101,16 +105,22 @@ const sizeLabel = (s: { name: string; type?: string | null; qty?: string | null 
   [s.type, s.name, s.qty].filter(Boolean).join(' · ')
 
 /**
- * Create / edit a product (07B rule 9). Step one is all a product needs —
- * photo, name, price (with an optional % / ₹ discount) — and saves right
- * there. Step two folds sizes, add-ons, details and tags into small cards
- * that stay closed until wanted, so the form never looks long.
+ * Add or edit an item (07B rule 9): name, price, category and food type, and
+ * the photo if there is one. Everything else waits under "More options", in
+ * small cards that stay closed until wanted. "Save & add another" keeps the
+ * category, so a whole section goes in quickly.
  */
 export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
   const { create, update } = useProductActions()
   const isEdit = product !== null
 
-  const [step, setStep] = useState(0)
+  const isMobile = useIsMobile()
+  const reduce = useReducedMotion()
+  const nameInput = useRef<HTMLInputElement>(null)
+  const [photoOpen, setPhotoOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  /** The item just saved with "Save & add another". */
+  const [added, setAdded] = useState<string | null>(null)
   const [essentials, setEssentials] = useState(() => initialEssentials(product))
   const [more, setMore] = useState(() => initialMore(product))
   const [sizes, setSizes] = useState<OptionRow[]>(() => toRows(product?.variants))
@@ -118,16 +128,20 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
   const [openPanel, setOpenPanel] = useState<Panel | null>(null)
   const [errors, setErrors] = useState<ProductEssentialsErrors>({})
 
+  function start(from: Product | null) {
+    setEssentials(initialEssentials(from))
+    setMore(initialMore(from))
+    setSizes(toRows(from?.variants))
+    setAddons(toRows(from?.addons))
+    setOpenPanel(null)
+    setPhotoOpen(Boolean(from?.imageUrl))
+    setMoreOpen(false)
+    setAdded(null)
+    setErrors({})
+  }
+
   useEffect(() => {
-    if (open) {
-      setEssentials(initialEssentials(product))
-      setMore(initialMore(product))
-      setSizes(toRows(product?.variants))
-      setAddons(toRows(product?.addons))
-      setOpenPanel(null)
-      setStep(0)
-      setErrors({})
-    }
+    if (open) start(product)
   }, [open, product])
 
   const pending = create.isPending || update.isPending
@@ -136,21 +150,30 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
   // With sizes, the cheapest one is the price the menu shows "from".
   const sizesFrom = filledSizes.length > 0 ? Math.min(...filledSizes.map((s) => s.price)) : null
 
+  const listPrice = sizesFrom ?? (Number(essentials.price) || 0)
+  const hasDiscount = Boolean(essentials.discount && essentials.discount.value > 0)
+
+  function setE(patch: Partial<ProductEssentialsValue>) {
+    setEssentials((e) => ({ ...e, ...patch }))
+  }
+
   function setM<K extends keyof MoreState>(key: K, value: MoreState[K]) {
     setMore((m) => ({ ...m, [key]: value }))
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(another = false) {
     const found = validateEssentials(
       sizesFrom != null ? { ...essentials, price: String(sizesFrom) } : essentials,
     )
     setErrors(found)
     if (Object.keys(found).length > 0) {
-      setStep(0)
+      if (found.discount) {
+        setMoreOpen(true)
+        setOpenPanel('discount')
+      }
       return
     }
 
-    const listPrice = sizesFrom ?? Number(essentials.price)
     const discount = essentials.discount && essentials.discount.value > 0 ? essentials.discount : null
     const { mrp, sellingPrice } = pricing(listPrice, discount)
 
@@ -181,10 +204,18 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
     try {
       if (isEdit) {
         await update.mutateAsync({ id: product.id, values })
-        toast.success('Product updated')
+        toast.success('Item saved')
       } else {
-        await create.mutateAsync(values)
-        toast.success('Product added to your menu')
+        const saved = await create.mutateAsync(values)
+        if (another) {
+          start(null)
+          // A category made with this item is a real one now.
+          setEssentials({ ...initialEssentials(null), section: { id: saved.categoryId ?? null, name: null } })
+          setAdded(saved.name)
+          nameInput.current?.focus()
+          return
+        }
+        toast.success(`${saved.name} is on your menu`)
       }
       onOpenChange(false)
     } catch (err) {
@@ -198,48 +229,145 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
-        side="right"
-        className="flex w-full max-w-md flex-col gap-0 p-0"
-        // A stray tap beside the form must not throw away what was typed — the
-        // ✕ above and Cancel below close it.
+        side={isMobile ? 'bottom' : 'right'}
+        className={cn('flex flex-col gap-0 p-0', isMobile ? 'h-[94dvh] rounded-t-card' : 'w-full max-w-md sm:max-w-md')}
+        // A stray tap beside the form must not throw away what was typed; the
+        // ✕ above closes it.
         onInteractOutside={(e) => e.preventDefault()}
+        onOpenAutoFocus={(e) => {
+          // Straight to the name for a new item; an old one opens to be read.
+          e.preventDefault()
+          if (!isEdit) nameInput.current?.focus()
+        }}
       >
         <SheetHeader className="border-b border-border px-5 py-4">
-          <SheetTitle>{isEdit ? 'Edit product' : 'Add product'}</SheetTitle>
-          <SheetDescription>Photo, name and price — that's all you need.</SheetDescription>
-          <div className="pt-3">
-            <Stepper steps={STEPS} current={step} />
-          </div>
+          <SheetTitle>{isEdit ? 'Edit item' : 'Add item'}</SheetTitle>
+          <SheetDescription className="sr-only">Name, price and category are enough.</SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
-          {step === 0 && (
-            <>
-              <ProductEssentials
-                value={essentials}
-                onChange={(patch) => setEssentials((e) => ({ ...e, ...patch }))}
-                errors={errors}
-                existingImageUrl={product?.imageUrl}
-                sizesFrom={sizesFrom}
-              />
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="flex w-full items-center justify-between rounded-xl border border-border bg-surface-muted px-4 py-3 text-left text-caption font-semibold text-foreground transition-colors hover:border-border-strong"
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+          <AnimatePresence initial={false}>
+            {added && (
+              <motion.p
+                key={added}
+                role="status"
+                initial={reduce ? false : { opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="flex items-start gap-2.5 rounded-2xl bg-success-soft px-4 py-3 text-caption font-medium text-foreground"
               >
-                <span>
-                  Sizes, add-ons & more
-                  <span className="block text-small font-normal text-text-muted">
-                    Small / Large, extra cheese, description, bestseller tag…
-                  </span>
-                </span>
-                <ChevronRight className="size-4 text-text-muted" aria-hidden />
-              </button>
-            </>
+                <CircleCheck className="size-5 shrink-0 text-success" aria-hidden />
+                {added} is on your menu. Add the next one.
+              </motion.p>
+            )}
+          </AnimatePresence>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="p-name">Item name</Label>
+            <Input
+              ref={nameInput}
+              id="p-name"
+              value={essentials.name}
+              onChange={(e) => setE({ name: e.target.value })}
+              placeholder="e.g. Paneer tikka"
+              aria-invalid={Boolean(errors.name)}
+              maxLength={120}
+            />
+            {errors.name && <p className="text-caption text-destructive">{errors.name}</p>}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="p-price">Price</Label>
+            {sizesFrom != null ? (
+              <p className="rounded-xl border border-border bg-surface-muted px-4 py-3 text-caption text-text-secondary">
+                <span className="font-semibold text-foreground">From ₹{sizesFrom}</span> · set by the sizes below
+              </p>
+            ) : (
+              <div className="relative">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-body font-semibold text-text-secondary">₹</span>
+                <Input
+                  id="p-price"
+                  inputMode="decimal"
+                  value={essentials.price}
+                  onChange={(e) => setE({ price: e.target.value.replace(/[^\d.]/g, '') })}
+                  placeholder="0"
+                  className="pl-9 text-body-lg font-semibold"
+                  aria-invalid={Boolean(errors.price)}
+                />
+              </div>
+            )}
+            {errors.price && sizesFrom == null && <p className="text-caption text-destructive">{errors.price}</p>}
+          </div>
+
+          <ProductCategorySelect short value={essentials.section} onChange={(section) => setE({ section })} />
+
+          <FoodTypePicker short value={essentials.foodType} onChange={(foodType) => setE({ foodType })} />
+
+          {photoOpen ? (
+            <ImageCropField
+              label="Photo"
+              variant="hero"
+              shape="rect"
+              aspect={4 / 3}
+              value={essentials.image}
+              previewUrl={product?.imageUrl}
+              onChange={(image) => setE({ image })}
+              output={PRODUCT_PHOTO_OUTPUT}
+              hint="A bright, close-up photo sells best"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPhotoOpen(true)}
+              className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-border-strong bg-surface px-4 text-left font-semibold text-foreground outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Camera className="size-5.5 text-primary" aria-hidden />
+              <span>
+                Add a photo <span className="font-normal text-text-secondary">(optional)</span>
+              </span>
+            </button>
           )}
 
-          {step === 1 && (
-            <div className="space-y-3">
+          <div>
+            <button
+              type="button"
+              onClick={() => setMoreOpen(!moreOpen)}
+              aria-expanded={moreOpen}
+              className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-surface px-4 text-left outline-none hover:border-border-strong focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-foreground">More options</span>
+                <span className="block text-caption text-text-secondary">Discount, sizes, add-ons, stock, description</span>
+              </span>
+              <ChevronDown className={cn('size-5 transition-transform', moreOpen && 'rotate-180')} aria-hidden />
+            </button>
+          </div>
+
+          {moreOpen && (
+            <motion.div initial={reduce ? false : { opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="space-y-3">
+              <MorePanel
+                icon={<BadgePercent className="size-4" />}
+                title="Discount"
+                summary={hasDiscount ? `Customers pay ₹${applyDiscount(listPrice, essentials.discount)}` : 'A % or ₹ off this item'}
+                open={openPanel === 'discount'}
+                onToggle={() => {
+                  toggle('discount')
+                  if (openPanel !== 'discount' && !essentials.discount) setE({ discount: { type: 'percent', value: 0 } })
+                }}
+              >
+                <DiscountField
+                  price={listPrice}
+                  value={essentials.discount}
+                  onChange={(discount) => setE({ discount })}
+                  error={errors.discount}
+                  perSize={sizesFrom != null}
+                />
+                <FeeBreakdown
+                  price={applyDiscount(listPrice, essentials.discount)}
+                  note={sizesFrom != null ? 'For the cheapest size; every size works the same way.' : 'Same price for the customer in cash or online.'}
+                />
+              </MorePanel>
+
               <MorePanel
                 icon={<Layers className="size-4" />}
                 title="Sizes & types"
@@ -382,21 +510,18 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
                   <FlagRow label="Recommended" checked={more.isRecommended} onChange={(v) => setM('isRecommended', v)} />
                 </div>
               </MorePanel>
-            </div>
+            </motion.div>
           )}
         </div>
 
-        <SheetFooter className="flex-row justify-between gap-3 border-t border-border px-5 py-4">
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
-            Cancel
-          </Button>
-          {step > 0 && (
-            <Button variant="outline" onClick={() => setStep(0)} disabled={pending}>
-              Back
+        <SheetFooter className="flex-row gap-3 border-t border-border px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4">
+          {!isEdit && (
+            <Button variant="outline" className="flex-1 whitespace-nowrap px-3" onClick={() => void handleSubmit(true)} disabled={pending}>
+              Save & add another
             </Button>
           )}
           <Button className="flex-1" onClick={() => void handleSubmit()} isLoading={pending}>
-            {isEdit ? 'Save product' : 'Add product'}
+            Save
           </Button>
         </SheetFooter>
       </SheetContent>

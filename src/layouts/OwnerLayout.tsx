@@ -11,6 +11,7 @@ import { ROUTES } from '@/constants/routes'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { OwnerNav } from '@/features/owner/components/OwnerNav'
+import { InsideLinks } from '@/features/owner/components/InsideLinks'
 import { OrderAlertsWatcher, OrdersPill } from '@/features/owner/components/OrdersPill'
 import type { ShortMenu } from '@/features/owner/dailyMenu'
 import { useOwnerMenu } from '@/features/owner/hooks/useOwnerMenu'
@@ -146,10 +147,13 @@ export function OwnerLayout() {
       <main id="main-content" className={cn('app-container flex-1 py-5 pb-24', isBilling ? 'max-lg:pt-3 lg:min-h-0 lg:max-w-none! lg:overflow-y-auto lg:px-4! lg:pb-3 lg:pt-0' : 'lg:pb-8', isPos ? 'max-w-none' : 'max-w-5xl')}>
         <AnimatePresence mode="wait">
           <PageTransition key={location.pathname}>
-            {pageState === 'show' ? (
-              <SuspenseOutlet>
-                <FrozenOutlet />
-              </SuspenseOutlet>
+            {pageState === 'show' || pageState === 'more' ? (
+              <>
+                <InsideLinks menu={menu} />
+                <SuspenseOutlet>
+                  <FrozenOutlet />
+                </SuspenseOutlet>
+              </>
             ) : (
               <PageClosed locked={pageState === 'lock'} staff={isStaff} />
             )}
@@ -209,8 +213,9 @@ function OwnerSidebar({
   const { isLocked } = usePlanAccess()
   const items = [...menu.daily, ...menu.starred]
   const at = (to: string) => location.pathname === to || location.pathname.startsWith(`${to}/`)
-  // A page without a row of its own lights More.
-  const inMore = at(ROUTES.owner.more) || (!items.some((i) => at(i.to)) && menu.more.some((g) => g.items.some((i) => at(i.to))))
+  // A page inside another lights that one; a page without a row of its own lights More.
+  const on = (to: string) => at(to) || Boolean(menu.inside[to]?.some((i) => at(i.to)))
+  const inMore = at(ROUTES.owner.more) || (!items.some((i) => on(i.to)) && menu.more.some((g) => g.items.some((i) => on(i.to))))
   const row = (active: boolean) =>
     cn(
       'flex min-h-12 items-center gap-3.5 rounded-xl px-3.5 text-body font-semibold transition-colors',
@@ -239,7 +244,7 @@ function OwnerSidebar({
 
       <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Business">
         {items.map(({ to, label, icon: Icon, module }) => (
-          <NavLink key={to} to={to} className={row(at(to))}>
+          <NavLink key={to} to={to} className={row(on(to))}>
             <Icon className="size-5.5 shrink-0" aria-hidden />
             <span className="flex-1">{label}</span>
             {isLocked(module) && module !== 'whatsapp' && <Lock className="size-3.5 shrink-0 opacity-70" aria-label="Not in your plan" />}
