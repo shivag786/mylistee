@@ -10,7 +10,9 @@ import '@fontsource/metropolis/800.css'
 
 import './index.css'
 import App from './App.tsx'
+import { apiConfig } from './config/api.config'
 import { bootTheme } from './features/brandTheme/brandTheme'
+import { keepPrerendered } from './utils/prerendered'
 
 // Paint in the admin's last-known theme from the first frame, not after /config.
 bootTheme()
@@ -88,10 +90,22 @@ if ('caches' in window) {
  * Pre-rendered marketing pages (scripts/prerender.tsx) arrive with their full
  * HTML inside #root. Rendering would swap that for a loading spinner until the
  * app is ready, so the static copy is moved aside and kept on screen; the page
- * removes it once it has mounted (MarketingShell → revealApp), or after 10 s.
+ * removes it once it has mounted (showApp), or after 10 s. Someone signed in gets
+ * their own page at `/`, so the home page's copy is not for them.
  */
+function signedInAtHome(): boolean {
+  try {
+    return window.location.pathname === '/' && localStorage.getItem(apiConfig.tokenStorageKey) !== null
+  } catch {
+    return false
+  }
+}
+
 const rootEl = document.getElementById('root')!
-if (rootEl.dataset.prerendered) {
+if (rootEl.dataset.prerendered && signedInAtHome()) {
+  rootEl.innerHTML = ''
+  delete rootEl.dataset.prerendered
+} else if (rootEl.dataset.prerendered) {
   const snapshot = document.createElement('div')
   snapshot.id = 'prerender-snapshot'
   snapshot.innerHTML = rootEl.innerHTML
@@ -103,7 +117,7 @@ if (rootEl.dataset.prerendered) {
     snapshot.remove()
     rootEl.style.display = ''
   }
-  ;(window as Window & { __listeeRevealApp?: () => void }).__listeeRevealApp = reveal
+  keepPrerendered(reveal)
   window.setTimeout(reveal, 10_000)
 }
 

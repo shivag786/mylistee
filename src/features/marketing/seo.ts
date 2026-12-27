@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { setHeadTag as setTag, setMetaTag as meta } from '@/features/seo/headTags'
 import { abs, COMPANY, PLAY_FALLBACK, SITE_NAME, SITE_URL, SUPPORT_EMAIL } from './site'
 
 export interface PageMeta {
@@ -54,26 +55,6 @@ export function fullTitle(title: string) {
 export function jsonLdFor(meta: PageMeta) {
   return { '@context': 'https://schema.org', '@graph': [...baseJsonLd(), ...(meta.jsonLd ?? [])] }
 }
-
-function setTag(selector: string, create: () => HTMLElement, apply: (el: HTMLElement) => void) {
-  let el = document.head.querySelector<HTMLElement>(selector)
-  if (!el) {
-    el = create()
-    document.head.appendChild(el)
-  }
-  apply(el)
-}
-
-const meta = (attr: 'name' | 'property', key: string, content: string) =>
-  setTag(
-    `meta[${attr}="${key}"]`,
-    () => {
-      const m = document.createElement('meta')
-      m.setAttribute(attr, key)
-      return m
-    },
-    (el) => el.setAttribute('content', content),
-  )
 
 /** Title, description, canonical, social tags and structured data for a marketing page. */
 export function usePageSeo(m: PageMeta) {

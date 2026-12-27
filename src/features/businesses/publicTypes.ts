@@ -194,6 +194,17 @@ export interface SpinState {
   opened?: { people: number; period: 'today' | 'week' } | null
 }
 
+/** The page as search engines and link previews are told about it. */
+export interface ShopSeo {
+  title: string
+  description: string
+  image: string | null
+  url: string
+  jsonLd: Record<string, unknown>
+  /** Other shops of the city to link; empty where the shop keeps to itself. */
+  moreShops: { name: string; slug: string }[]
+}
+
 export interface PublicBusinessResponse {
   business: PublicBusiness
   spin: SpinState
@@ -205,6 +216,8 @@ export interface PublicBusinessResponse {
   festival?: string | null
   /** Bill discount, come-back, loyalty progress and coupons. Absent on an older API. */
   perks?: ShopPerks
+  /** Absent on an older API. */
+  seo?: ShopSeo
 }
 
 export interface WonReward {

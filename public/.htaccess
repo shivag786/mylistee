@@ -62,10 +62,17 @@ FileETag None
 # Folders of pre-rendered pages must not 301 to a trailing slash.
 DirectorySlash Off
 
+# `/` is the pre-rendered home page; index.html stays the plain page for every
+# address that has no page of its own.
+DirectoryIndex home.html index.html
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
   RewriteRule ^index\.html$ - [L]
+  # A shop's page and the list of shops, written by site.php (scripts/site.php).
+  RewriteCond %{DOCUMENT_ROOT}/site.php -f
+  RewriteRule ^(sitemap\.xml|b/[^/]+/?)$ /site.php [L]
   # Pre-rendered marketing pages (/join, /guide/…, /pos-software/…): serve
   # their own index.html for the clean URL, without a trailing-slash redirect.
   RewriteCond %{REQUEST_URI} !\.[a-zA-Z0-9]+$

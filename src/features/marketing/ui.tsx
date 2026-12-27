@@ -50,11 +50,12 @@ function Eyebrow({ children }: { children: ReactNode }) {
   return <p className="text-small font-semibold uppercase tracking-[0.18em] text-primary">{children}</p>
 }
 
-export function SectionHead({ eyebrow, title, sub, center = true }: { eyebrow?: string; title: ReactNode; sub?: ReactNode; center?: boolean }) {
+/** `as="h1"` where it is the page's own title. */
+export function SectionHead({ eyebrow, title, sub, center = true, as: Heading = 'h2' }: { eyebrow?: string; title: ReactNode; sub?: ReactNode; center?: boolean; as?: 'h1' | 'h2' }) {
   return (
     <Reveal className={center ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-      <h2 className="mt-2 font-heading text-[clamp(1.75rem,4vw,2.75rem)] font-extrabold leading-[1.1] tracking-tight text-foreground">{title}</h2>
+      <Heading className="mt-2 font-heading text-[clamp(1.75rem,4vw,2.75rem)] font-extrabold leading-[1.1] tracking-tight text-foreground">{title}</Heading>
       {sub && <p className="mt-3 text-body text-text-secondary md:text-lg">{sub}</p>}
     </Reveal>
   )

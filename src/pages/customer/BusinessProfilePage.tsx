@@ -12,6 +12,7 @@ import type { ServiceType } from '@/features/orders/serviceTypes'
 import { cart, useCart, type CartItem } from '@/features/orders/cartStore'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { usePublicBusiness } from '@/features/businesses/hooks/usePublicBusiness'
+import { MoreShops } from '@/features/businesses/components/MoreShops'
 import { CakeInvite } from '@/features/businesses/components/CakeInvite'
 import { ShopCartPanel } from '@/features/orders/ShopCartPanel'
 import { MenuList } from '@/features/businesses/components/MenuList'
@@ -23,6 +24,7 @@ import { ShopContact } from '@/features/businesses/components/ShopContact'
 import { ShopFront } from '@/features/businesses/components/ShopFront'
 import { ShopHero } from '@/features/businesses/components/ShopHero'
 import { GameWindow } from '@/features/games/components/GameWindow'
+import { useShopSeo } from '@/features/seo/useShopSeo'
 import { SpinSection } from '@/features/spinner/components/SpinSection'
 import { LoyaltyRewardsSection } from '@/features/wallet/components/LoyaltyRewardsSection'
 import { MESSAGES } from '@/constants/messages'
@@ -45,6 +47,7 @@ export function BusinessProfilePage() {
   const { data, isLoading, isError, refetch } = usePublicBusiness(slug)
 
   usePageTitle(data?.business?.name)
+  useShopSeo(data?.seo)
 
   const [tab, setTab] = useState('menu')
   const [conflictItem, setConflictItem] = useState<Omit<CartItem, 'quantity'> | null>(null)
@@ -374,6 +377,11 @@ export function BusinessProfilePage() {
             <section aria-label="Reach the shop" className="space-y-3">
               <ShopContact business={business} />
             </section>
+          )}
+
+          {/* Not for someone at a table here, nor in the owner's preview. */}
+          {data.seo && !boundTable && !shopPreview && (
+            <MoreShops city={business.city} shops={data.seo.moreShops} />
           )}
 
           <ConfirmationDialog

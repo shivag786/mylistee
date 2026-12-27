@@ -5,14 +5,16 @@
  * tags, Google Analytics, and Organization + WebSite structured data.
  *
  * Google renders JavaScript, so it reads all of this. Crawlers that don't
- * (WhatsApp and Facebook link previews) see only index.html's static tags.
+ * (WhatsApp and Facebook link previews) see what is in the page as sent: the
+ * written-out pages (scripts/prerender.tsx), shops (scripts/site.php), or
+ * index.html's own tags.
  */
 import { useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
+import { matchPath, useLocation } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { resolveTitle, seoTitleState } from '@/hooks/usePageTitle'
-import { useShowsLanding } from '@/features/landing/homeEntry'
+import { useHomeChoice, useShowsLanding } from '@/features/landing/homeEntry'
 import type { SeoPageId, SeoSettings } from './seoTypes'
 import { isMarketingPath } from '@/features/marketing/site'
 
@@ -27,6 +29,10 @@ const PATH_PAGES: Record<string, SeoPageId> = {
 }
 
 const NO_SEO: SeoSettings = {}
+
+/** What index.html says, for pages without words of their own. */
+const DEFAULT_DESCRIPTION = 'Listee — scan, spin and win rewards at local businesses near you.'
+const DEFAULT_IMAGE = '/pwa-512x512.png'
 
 const filled = (v: string | null | undefined): v is string => typeof v === 'string' && v.trim() !== ''
 
@@ -93,13 +99,16 @@ export function SeoManager() {
   const location = useLocation()
   const { data: config } = useAppConfig()
   const showsLanding = useShowsLanding()
+  const homeChoice = useHomeChoice()
   const seo = config?.seo ?? NO_SEO
 
   const pageId: SeoPageId | null =
     location.pathname === ROUTES.home ? (showsLanding ? 'landing' : 'explore') : (PATH_PAGES[location.pathname] ?? null)
   const page = pageId ? seo.pages?.[pageId] : undefined
 
-  const marketing = isMarketingPath(location.pathname) || (location.pathname === ROUTES.home && config?.homePage === 'join' && showsLanding === true)
+  const marketing = isMarketingPath(location.pathname) || (location.pathname === ROUTES.home && homeChoice === 'join' && showsLanding === true)
+  // A shop's page has its own title, description and photo (useShopSeo).
+  const shop = matchPath(ROUTES.businessProfile(), location.pathname) !== null
 
   useEffect(() => {
     // Marketing pages set their own title, description, canonical and schema.
@@ -115,27 +124,28 @@ export function SeoManager() {
     // override for pages already mounted (the override wins either way).
     if (seoTitleState.pageTitle || pageId === 'landing') document.title = resolveTitle()
 
-    const description = filled(page?.description) ? page.description : seo.description
+    const description = filled(page?.description) ? page.description : filled(seo.description) ? seo.description : DEFAULT_DESCRIPTION
     const url = `${window.location.origin}${location.pathname}`
     const shareTitle = seoTitleState.pageTitle ?? siteTitle ?? document.title
 
-    setMeta('name', 'description', description)
     setMeta('name', 'keywords', seo.keywords)
     setMeta('name', 'robots', seo.noindex ? 'noindex, nofollow' : 'index, follow')
-    setMeta('property', 'og:title', shareTitle)
-    setMeta('property', 'og:description', description)
     setMeta('property', 'og:url', url)
-    setMeta('name', 'twitter:title', shareTitle)
-    setMeta('name', 'twitter:description', description)
-    if (filled(seo.ogImageUrl)) {
-      setMeta('property', 'og:image', seo.ogImageUrl)
-      setMeta('name', 'twitter:image', seo.ogImageUrl)
+    if (!shop) {
+      const image = filled(seo.ogImageUrl) ? seo.ogImageUrl : DEFAULT_IMAGE
+      setMeta('name', 'description', description)
+      setMeta('property', 'og:title', shareTitle)
+      setMeta('property', 'og:description', description)
+      setMeta('property', 'og:image', image)
+      setMeta('name', 'twitter:title', shareTitle)
+      setMeta('name', 'twitter:description', description)
+      setMeta('name', 'twitter:image', image)
     }
     setMeta('name', 'google-site-verification', seo.googleVerification)
     setMeta('name', 'msvalidate.01', seo.bingVerification)
     // Query strings (?q=…) would make every search its own page in the index.
     setCanonical(url)
-  }, [location.pathname, pageId, page?.title, page?.description, seo, marketing])
+  }, [location.pathname, pageId, page?.title, page?.description, seo, marketing, shop])
 
   // Structured data: who runs the site, and that it has a search box.
   useEffect(() => {

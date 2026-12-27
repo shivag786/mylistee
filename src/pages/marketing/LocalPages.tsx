@@ -46,7 +46,7 @@ export function cityMeta(c: City): PageMeta {
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR', description: 'Free to start' },
       },
       faqJsonLd(cityFaqs(c)),
-      breadcrumbJsonLd([['Listee', abs(MKT.join)], ['POS software by city', abs(MKT.cities)], [place, abs(MKT.city(c.slug))]]),
+      breadcrumbJsonLd([['Listee', abs(MKT.home)], ['POS software by city', abs(MKT.cities)], [place, abs(MKT.city(c.slug))]]),
     ],
   }
 }
@@ -55,7 +55,7 @@ export const citiesMeta: PageMeta = {
   title: 'POS & billing software near you — Listee in every city, town and village',
   description: 'Listee POS and billing app for shops in Jhansi, Gwalior, Lucknow, Delhi, Pune, Bangalore, Mumbai, Hyderabad and small towns and villages across India. Free to start, no commission.',
   path: MKT.cities,
-  jsonLd: [breadcrumbJsonLd([['Listee', abs(MKT.join)], ['POS software by city', abs(MKT.cities)]])],
+  jsonLd: [breadcrumbJsonLd([['Listee', abs(MKT.home)], ['POS software by city', abs(MKT.cities)]])],
 }
 
 export function CityHubPage() {
@@ -67,7 +67,7 @@ export function CityHubPage() {
   return (
     <MarketingShell>
       <section className="mx-auto max-w-6xl px-4 py-16">
-        <SectionHead eyebrow="Near you" title="POS & billing software in your city" sub="Listee works in every city, town and village in India. Pick your place to see how local shops use it." />
+        <SectionHead as="h1" eyebrow="Near you" title="POS & billing software in your city" sub="Listee works in every city, town and village in India. Pick your place to see how local shops use it." />
         <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
           {Object.entries(byState).map(([state, list]) => (
             <Reveal key={state}>
@@ -110,7 +110,7 @@ export function CityContent({ city: c }: { city: City }) {
       <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 lg:grid-cols-[1.2fr_auto]">
         <div>
           <nav aria-label="Breadcrumb" className="text-small text-text-muted">
-            <Link to={MKT.join} className="hover:text-foreground">Listee</Link> / <Link to={MKT.cities} className="hover:text-foreground">Cities</Link> / <span className="text-foreground">{place}</span>
+            <Link to={MKT.home} className="hover:text-foreground">Listee</Link> / <Link to={MKT.cities} className="hover:text-foreground">Cities</Link> / <span className="text-foreground">{place}</span>
           </nav>
           <Reveal>
             <p className="mt-6 inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-small font-semibold">
@@ -215,7 +215,7 @@ export function typeMeta(t: BusinessType): PageMeta {
     path: MKT.type(t.slug),
     jsonLd: [
       faqJsonLd([...t.faqs, ...GENERAL_FAQS.slice(1, 3)]),
-      breadcrumbJsonLd([['Listee', abs(MKT.join)], ['Billing software', abs(MKT.types)], [t.name, abs(MKT.type(t.slug))]]),
+      breadcrumbJsonLd([['Listee', abs(MKT.home)], ['Billing software', abs(MKT.types)], [t.name, abs(MKT.type(t.slug))]]),
     ],
   }
 }
@@ -224,7 +224,7 @@ export const typesMeta: PageMeta = {
   title: 'Billing software for every kind of shop — restaurant, bakery, café, kirana & more',
   description: 'Listee POS and billing app for restaurants, bakeries, cafés, sweet shops, kirana stores, cloud kitchens, juice shops, salons, medical stores and clothing stores.',
   path: MKT.types,
-  jsonLd: [breadcrumbJsonLd([['Listee', abs(MKT.join)], ['Billing software', abs(MKT.types)]])],
+  jsonLd: [breadcrumbJsonLd([['Listee', abs(MKT.home)], ['Billing software', abs(MKT.types)]])],
 }
 
 export function TypeHubPage() {
@@ -232,7 +232,7 @@ export function TypeHubPage() {
   return (
     <MarketingShell>
       <section className="mx-auto max-w-6xl px-4 py-16">
-        <SectionHead eyebrow="Software for" title="Billing software for your kind of shop" />
+        <SectionHead as="h1" eyebrow="Software for" title="Billing software for your kind of shop" />
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {BUSINESS_TYPES.map((t, i) => (
             <Reveal key={t.slug} delay={(i % 3) * 0.05}>
@@ -267,7 +267,7 @@ export function TypeContent({ type: t }: { type: BusinessType }) {
       <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 lg:grid-cols-[1.2fr_auto]">
         <div>
           <nav aria-label="Breadcrumb" className="text-small text-text-muted">
-            <Link to={MKT.join} className="hover:text-foreground">Listee</Link> / <Link to={MKT.types} className="hover:text-foreground">Billing software</Link> / <span className="text-foreground">{t.name}</span>
+            <Link to={MKT.home} className="hover:text-foreground">Listee</Link> / <Link to={MKT.types} className="hover:text-foreground">Billing software</Link> / <span className="text-foreground">{t.name}</span>
           </nav>
           <Reveal>
             <span className="mt-6 grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-rose-500 to-orange-400 text-white shadow-lg"><IconByName name={t.icon} className="size-7" /></span>
@@ -340,7 +340,7 @@ export function ContactPage() {
     <MarketingShell>
       <section className="relative overflow-hidden"><Blobs /><div className="relative mx-auto grid max-w-6xl gap-12 px-4 py-16 lg:grid-cols-2">
         <div>
-          <SectionHead center={false} eyebrow="Contact" title="Talk to the Listee team" sub="Free demo, help with setup, partner programme or any question — leave your number and we call you back within one working day." />
+          <SectionHead as="h1" center={false} eyebrow="Contact" title="Talk to the Listee team" sub="Free demo, help with setup, partner programme or any question — leave your number and we call you back within one working day." />
           <ul className="mt-8 space-y-4">
             {[
               ['Shop owners', 'Free demo and setup over a call — in Hindi or English.'],

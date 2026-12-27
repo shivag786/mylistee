@@ -14,6 +14,8 @@ export const PLAY_FALLBACK = {
 }
 
 export const MKT = {
+  home: '/',
+  /** The home page again, also for people who are signed in. Search engines are told it is `home`. */
   join: '/join',
   guides: '/guide',
   guide: (slug: string) => `/guide/${slug}`,
@@ -31,4 +33,4 @@ export function isMarketingPath(path: string): boolean {
   return MARKETING_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))
 }
 
-export const abs = (path: string) => `${SITE_URL}${path === '/' ? '' : path}`
+export const abs = (path: string) => `${SITE_URL}${path}`

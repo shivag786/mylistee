@@ -6,8 +6,10 @@
  * which includes most AI crawlers (ChatGPT, Perplexity, Claude…) and link
  * previews. Each page below is written to dist/<path>/index.html with its own
  * title, description, canonical URL, schema.org JSON-LD and the full page
- * text; the app then takes over in the browser as usual. Also writes
- * dist/sitemap-pages.xml and dist/llms.txt.
+ * text; the app then takes over in the browser as usual. The home page goes to
+ * dist/home.html, because dist/index.html stays the plain page for all other
+ * addresses. Also writes dist/sitemap-pages.xml, dist/llms.txt and dist/site.php
+ * (shop pages and the list of shops, see scripts/site.php).
  *
  * Run: vite-node scripts/prerender.tsx (part of `npm run build`). It never
  * fails the build — a page that can't render is skipped with a warning.
@@ -20,6 +22,8 @@ import { StaticRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadEnv } from 'vite'
 import { FONT_LINK_ID, googleFontsUrl, resolveTheme, STYLE_ID, themeCss } from '@/features/brandTheme/brandTheme'
+import type { Business } from '@/features/businesses/types'
+import type { LandingStats } from '@/features/landing/useLandingStats'
 import type { AppConfig } from '@/services/configService'
 import { PrerenderContext } from '@/features/marketing/ui'
 import { fullTitle, jsonLdFor, type PageMeta } from '@/features/marketing/seo'
@@ -44,16 +48,24 @@ import {
 
 const DIST = resolve(process.cwd(), 'dist')
 
-/** The live site's settings: its colours and fonts, and how to reach the team. Null when the API can't be reached. */
-async function liveConfig(): Promise<AppConfig | null> {
+const API = loadEnv('production', process.cwd()).VITE_API_BASE_URL
+
+/** Public data of the live site; null when the API can't be reached. */
+async function live<T>(path: string): Promise<T | null> {
   try {
-    const base = loadEnv('production', process.cwd()).VITE_API_BASE_URL
-    const res = await fetch(`${base}/config`, { signal: AbortSignal.timeout(15_000) })
-    return ((await res.json()) as { data: AppConfig }).data
+    const res = await fetch(`${API}/${path}`, { signal: AbortSignal.timeout(15_000) })
+    if (!res.ok) throw new Error(String(res.status))
+    return ((await res.json()) as { data: T }).data
   } catch (e) {
-    console.warn('[prerender] no live settings, using the built-in look:', (e as Error).message)
+    console.warn(`[prerender] no live ${path}, going on without:`, (e as Error).message)
     return null
   }
+}
+
+/** Its colours, fonts and contact details, and the cities with their shops. */
+interface LiveSite {
+  config: AppConfig | null
+  stats: LandingStats | null
 }
 
 /** The admin's theme in the head, so a first visit never shows the built-in colours. applyTheme() takes these tags over. */
@@ -68,10 +80,14 @@ interface PageDef {
   meta: PageMeta
   element: ReactElement
   priority: string
+  /** Where it is written, when not at its own path. */
+  files?: string[]
+  /** More HTML for readers that do not run JavaScript. */
+  extra?: string
 }
 
 const pages: PageDef[] = [
-  { meta: joinMeta, element: <JoinPage />, priority: '1.0' },
+  { meta: joinMeta, element: <JoinPage />, priority: '1.0', files: ['home.html', 'join/index.html'] },
   { meta: guidesMeta, element: <GuideHubPage />, priority: '0.8' },
   ...GUIDES.map((g) => ({ meta: guideMeta(g), element: <GuideContent guide={g} />, priority: '0.7' })),
   { meta: citiesMeta, element: <CityHubPage />, priority: '0.8' },
@@ -109,12 +125,13 @@ function inject(template: string, m: PageMeta, body: string): string {
     .replace(/<meta\s+name="twitter:(title|description)"[^>]*>/gi, '')
     .replace(/<link\s+rel="canonical"[^>]*>/gi, '')
   html = html.replace('</head>', `    ${headFor(m)}\n  </head>`)
-  return html.replace(/<div id="root"><\/div>/, `<div id="root" data-prerendered="1">${body}</div>`)
+  return html.replace(/<div id="root"><\/div>/, () => `<div id="root" data-prerendered="1">${body}</div>`)
 }
 
-function render(el: ReactElement, path: string, config: AppConfig | null): string {
+function render(el: ReactElement, path: string, { config, stats }: LiveSite): string {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })
   if (config) qc.setQueryData(['app', 'config'], config)
+  if (stats) qc.setQueryData(['landing', 'stats'], stats)
   return renderToString(
     <PrerenderContext.Provider value>
       <QueryClientProvider client={qc}>
@@ -124,13 +141,22 @@ function render(el: ReactElement, path: string, config: AppConfig | null): strin
   )
 }
 
+/** Links to the shops, which the home page itself loads later. */
+function shopLinks(shops: Business[] | null): string {
+  if (!shops?.length) return ''
+  const items = shops.map((s) => `<li><a href="/b/${encodeURIComponent(s.slug)}">${esc(s.name)}${s.city ? `, ${esc(s.city)}` : ''}</a></li>`)
+  return `<noscript><h2>Shops on Listee</h2><ul>${items.join('')}</ul></noscript>`
+}
+
 async function main() {
   const templatePath = join(DIST, 'index.html')
   if (!existsSync(templatePath)) {
     console.warn('[prerender] dist/index.html not found — run vite build first. Skipping.')
     return
   }
-  const config = await liveConfig()
+  const [config, stats, shops] = await Promise.all([live<AppConfig>('config'), live<LandingStats>('landing/stats'), live<Business[]>('businesses?perPage=50')])
+  pages[0].extra = shopLinks(shops)
+  if (API) writeFileSync(join(DIST, 'site.php'), readFileSync(resolve(process.cwd(), 'scripts/site.php'), 'utf8').replace('%API_BASE_URL%', API))
   const template = readFileSync(templatePath, 'utf8')
     // A second run starts clean.
     .replace(/<(style|link) id="brand-theme[\s\S]*?(<\/style>|\/>)/g, '')
@@ -141,10 +167,12 @@ async function main() {
 
   for (const p of pages) {
     try {
-      const html = inject(template, p.meta, render(p.element, p.meta.path, config))
-      const out = join(DIST, p.meta.path.replace(/^\//, ''), 'index.html')
-      mkdirSync(dirname(out), { recursive: true })
-      writeFileSync(out, html)
+      const html = inject(template, p.meta, render(p.element, p.meta.path, { config, stats }) + (p.extra ?? ''))
+      for (const file of p.files ?? [join(p.meta.path.replace(/^\//, ''), 'index.html')]) {
+        const out = join(DIST, file)
+        mkdirSync(dirname(out), { recursive: true })
+        writeFileSync(out, html)
+      }
       done.push(p)
       ok++
     } catch (e) {
@@ -176,7 +204,7 @@ async function main() {
     '- Works on any Android phone, in Hindi and English, in cities, small towns and villages across India',
     '',
     '## Key pages',
-    `- [Join Listee](${abs(MKT.join)}): features, apps, pricing, demo`,
+    `- [Listee home](${abs(MKT.home)}): local shops by city, features, apps, pricing, demo`,
     `- [Guides](${abs(MKT.guides)}): step-by-step help for the Listee Business app`,
     ...GUIDES.map((g) => `- [${g.title}](${abs(MKT.guide(g.slug))}): ${g.summary}`),
     `- [POS software by city](${abs(MKT.cities)}): ${CITIES.map((c) => c.name).join(', ')}`,

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Menu } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { Logo } from '@/components/icons/Logo'
+import { showApp } from '@/utils/prerendered'
 import { BUSINESS_TYPES } from './businessTypes'
 import { CITIES } from './cities'
 import { GUIDES } from './guides'
@@ -27,9 +28,7 @@ export function MarketingShell({ children, header, footerLead }: { children: Rea
 
   // The live page is up: drop the pre-rendered copy shown while it loaded (see main.tsx).
   useEffect(() => {
-    const w = window as Window & { __listeeRevealApp?: () => void }
-    w.__listeeRevealApp?.()
-    w.__listeeRevealApp = undefined
+    showApp()
   }, [])
 
   return (
@@ -46,6 +45,8 @@ export function MarketingShell({ children, header, footerLead }: { children: Rea
             <Link to={ROUTES.ownerSignup} className={LINK}>Register your shop</Link>
             <Link to={ROUTES.ownerLogin} className={LINK}>Shop login</Link>
             <Link to={`${MKT.join}#pricing`} className={LINK}>Pricing</Link>
+            <Link to={MKT.types} className={LINK}>Billing software by shop</Link>
+            <Link to={MKT.cities} className={LINK}>POS software by city</Link>
             <Link to={MKT.guides} className={LINK}>Guides</Link>
             <a href={play.vendor} target="_blank" rel="noopener" className={LINK}>Listee Business on Google Play</a>
           </nav>

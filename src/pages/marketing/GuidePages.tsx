@@ -13,7 +13,7 @@ export const guidesMeta: PageMeta = {
   title: 'Listee guides — how to use Listee Business for billing, orders and offers',
   description: 'Step-by-step guides with screens: register your shop, add products with AI menu scan, create combos, manage orders, POS billing with GST and printer, notify customers, QR poster and day close.',
   path: MKT.guides,
-  jsonLd: [breadcrumbJsonLd([['Listee', abs(MKT.join)], ['Guides', abs(MKT.guides)]])],
+  jsonLd: [breadcrumbJsonLd([['Listee', abs(MKT.home)], ['Guides', abs(MKT.guides)]])],
 }
 
 export function guideMeta(g: Guide): PageMeta {
@@ -31,7 +31,7 @@ export function guideMeta(g: Guide): PageMeta {
         step: g.steps.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, name: s.title, text: s.text, url: `${abs(MKT.guide(g.slug))}#step-${i + 1}` })),
       },
       faqJsonLd(g.faqs),
-      breadcrumbJsonLd([['Listee', abs(MKT.join)], ['Guides', abs(MKT.guides)], [g.title, abs(MKT.guide(g.slug))]]),
+      breadcrumbJsonLd([['Listee', abs(MKT.home)], ['Guides', abs(MKT.guides)], [g.title, abs(MKT.guide(g.slug))]]),
     ],
   }
 }
@@ -43,6 +43,7 @@ export function GuideHubPage() {
     <MarketingShell>
       <section className="relative overflow-hidden"><Blobs /><div className="relative mx-auto max-w-6xl px-4 py-16">
         <SectionHead
+          as="h1"
           eyebrow="Listee guides"
           title="Learn Listee in minutes"
           sub="Every important step in the Listee Business app, shown on an example shop — Perfect Bakery. Follow along on your phone."
@@ -90,7 +91,7 @@ export function GuideContent({ guide }: { guide: Guide }) {
       <div className="relative overflow-hidden"><Blobs className="opacity-70" />
       <article className="relative mx-auto max-w-5xl px-4 py-12">
         <nav aria-label="Breadcrumb" className="text-small text-text-muted">
-          <Link to={MKT.join} className="hover:text-foreground">Listee</Link> / <Link to={MKT.guides} className="hover:text-foreground">Guides</Link> / <span className="text-foreground">{guide.title}</span>
+          <Link to={MKT.home} className="hover:text-foreground">Listee</Link> / <Link to={MKT.guides} className="hover:text-foreground">Guides</Link> / <span className="text-foreground">{guide.title}</span>
         </nav>
         <Reveal>
           <h1 className="mt-4 font-heading text-[clamp(2rem,5vw,3.2rem)] font-extrabold leading-[1.05] tracking-tight">{guide.title}</h1>

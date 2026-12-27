@@ -11,6 +11,7 @@ import { HomeHeader, HomeHero } from '@/features/marketing/home/HomeHero'
 import { useCityShops, useCravings } from '@/features/marketing/home/homeData'
 import { CustomerApp, OfferStory, OwnerBenefits, OwnerHero, StartSteps, WhyAndPlan } from '@/features/marketing/home/OwnerSections'
 import { H2_SMALL, Wrap } from '@/features/marketing/home/parts'
+import { SitePages } from '@/features/marketing/home/SitePages'
 import { ShopExplorer } from '@/features/marketing/home/ShopExplorer'
 import { useHomeCity } from '@/features/marketing/home/useHomeCity'
 
@@ -18,7 +19,7 @@ export const joinMeta: PageMeta = {
   title: 'Listee — local shops near you, and the free billing & orders app for shops',
   description:
     'Find local shops in your city: who is open, how far, and today’s coupons and combos at the shop’s own price. For shop owners: GST billing, table QR and online orders without commission, spin & win and offers. Free to start.',
-  path: MKT.join,
+  path: MKT.home,
   jsonLd: [faqJsonLd(HOME_FAQS)],
 }
 
@@ -94,6 +95,7 @@ export function JoinPage() {
       <OfferStory />
       <WhyAndPlan />
       <StartSteps />
+      <SitePages />
       <ContactSection />
 
       <section aria-label="Cities" className="px-[18px] pb-14 pt-[clamp(40px,5vw,60px)]">
