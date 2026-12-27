@@ -1,14 +1,16 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Mail, Menu, MessageCircle, Store } from 'lucide-react'
+import { Menu } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { Logo } from '@/components/icons/Logo'
-import { useAppConfig } from '@/hooks/useAppConfig'
 import { BUSINESS_TYPES } from './businessTypes'
 import { CITIES } from './cities'
 import { GUIDES } from './guides'
-import { MKT, SUPPORT_EMAIL } from './site'
-import { PlayBadge, usePlayLinks } from './ui'
+import { WhatsAppIcon } from './home/parts'
+import { prettyPhone } from './home/text'
+import { MKT } from './site'
+import { usePlayLinks } from './ui'
+import { useSupport } from './useSupport'
 
 const NAV: [string, string][] = [
   ['Features', `${MKT.join}#features`],
@@ -18,16 +20,8 @@ const NAV: [string, string][] = [
   ['Contact', MKT.contact],
 ]
 
-/** WhatsApp link to the Listee team, when a support number is set. */
-export function useSupport() {
-  const { data } = useAppConfig()
-  const phone = (data?.support?.phone ?? '').replace(/\D/g, '')
-  const wa = phone.length >= 10 ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent('Hi Listee team, I want to know more about Listee for my shop.')}` : null
-  return { email: data?.support?.email || SUPPORT_EMAIL, phone: data?.support?.phone || '', wa }
-}
-
-/** Header, footer link hub and a floating "talk to us" button around every marketing page. */
-export function MarketingShell({ children }: { children: ReactNode }) {
+/** Header, footer link hub and a floating WhatsApp button around every marketing page. */
+export function MarketingShell({ children, header, footerLead }: { children: ReactNode; /** In place of the usual header (the home page has its own). */ header?: ReactNode; /** First columns of the footer. */ footerLead?: ReactNode }) {
   const play = usePlayLinks()
   const support = useSupport()
 
@@ -39,100 +33,102 @@ export function MarketingShell({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-          <Link to={MKT.join} aria-label="Listee home" className="shrink-0">
-            <Logo size={30} showWordmark />
-          </Link>
-          <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
-            {NAV.map(([label, to]) => (
-              <Link key={label} to={to} className="rounded-full px-3.5 py-2 text-caption font-semibold text-text-secondary transition hover:bg-surface-muted hover:text-foreground">
-                {label}
-              </Link>
-            ))}
-          </nav>
-          <div className="flex items-center gap-2">
-            <Link to={ROUTES.ownerLogin} className="hidden rounded-full px-3.5 py-2 text-caption font-semibold text-text-secondary hover:text-foreground sm:inline-flex">
-              Shop login
-            </Link>
-            <Link to={ROUTES.ownerSignup} className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-orange-500 px-4 py-2 text-caption font-semibold text-white shadow-md shadow-rose-500/20 transition hover:shadow-lg">
-              <Store className="size-4" aria-hidden /> Register free
-            </Link>
-            <details className="relative lg:hidden">
-              <summary className="grid size-10 cursor-pointer list-none place-items-center rounded-full border border-border [&::-webkit-details-marker]:hidden" aria-label="Menu">
-                <Menu className="size-5" aria-hidden />
-              </summary>
-              <div className="absolute right-0 top-12 w-56 rounded-2xl border border-border bg-surface p-2 shadow-xl">
-                {NAV.map(([label, to]) => (
-                  <Link key={label} to={to} className="block rounded-xl px-3 py-2.5 font-semibold hover:bg-surface-muted">{label}</Link>
-                ))}
-                <Link to={ROUTES.ownerLogin} className="block rounded-xl px-3 py-2.5 font-semibold hover:bg-surface-muted">Shop login</Link>
-              </div>
-            </details>
-          </div>
-        </div>
-      </header>
+    <div className="flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground">
+      {header ?? <ShellHeader />}
 
       <main id="main-content" className="flex-1">{children}</main>
 
-      <footer className="border-t border-border bg-surface">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
-          <div className="space-y-4">
-            <Logo size={30} showWordmark />
-            <p className="max-w-xs text-small text-text-secondary">
-              Listee is the billing, ordering and customer-rewards app for local shops across India. Free to start, no commission on your orders.
-            </p>
-            <div className="flex flex-col items-start gap-2">
-              <PlayBadge href={play.vendor} app="Listee Business" who="For shop owners" />
-              <PlayBadge href={play.customer} app="Listee" who="For customers" />
-            </div>
-          </div>
-          <FooterCol title="Guides" links={GUIDES.map((g) => [g.title, MKT.guide(g.slug)])} />
-          <FooterCol title="Software for" links={BUSINESS_TYPES.map((t) => [`${t.short} billing software`, MKT.type(t.slug)])} />
-          <div className="space-y-6">
-            <FooterCol title="Company" links={[['About Listee', MKT.join], ['Contact us', MKT.contact], ['Explore shops', ROUTES.explore], ['Privacy policy', '/privacy'], ['Terms', '/terms']]} />
-            <div className="space-y-1.5 text-small text-text-secondary">
-              <a href={`mailto:${support.email}`} className="flex items-center gap-2 hover:text-foreground"><Mail className="size-4" />{support.email}</a>
-              {support.wa && <a href={support.wa} target="_blank" rel="noopener" className="flex items-center gap-2 hover:text-foreground"><MessageCircle className="size-4" />WhatsApp {support.phone}</a>}
-            </div>
-          </div>
+      <footer className="bg-mkt-sand px-[18px] pb-11 pt-[34px] text-[15px]">
+        <div className="mx-auto grid max-w-[1160px] grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-6">
+          {footerLead}
+          <nav aria-label="For shops" className="flex flex-col items-start">
+            <b>For shops</b>
+            <Link to={ROUTES.ownerSignup} className={LINK}>Register your shop</Link>
+            <Link to={ROUTES.ownerLogin} className={LINK}>Shop login</Link>
+            <Link to={`${MKT.join}#pricing`} className={LINK}>Pricing</Link>
+            <Link to={MKT.guides} className={LINK}>Guides</Link>
+            <a href={play.vendor} target="_blank" rel="noopener" className={LINK}>Listee Business on Google Play</a>
+          </nav>
+          <nav aria-label="Listee" className="flex flex-col items-start">
+            <b>Listee</b>
+            <Link to={ROUTES.explore} className={LINK}>Explore shops</Link>
+            <a href={play.customer} target="_blank" rel="noopener" className={LINK}>Listee app on Google Play</a>
+            {support.wa && <a href={support.wa} target="_blank" rel="noopener" className={LINK}>WhatsApp {prettyPhone(support.whatsapp)}</a>}
+            <a href={`mailto:${support.email}`} className={LINK}>{support.email}</a>
+            <Link to={MKT.contact} className={LINK}>Contact us</Link>
+            <span className="py-[7px]">
+              <Link to={ROUTES.privacy} className="text-mkt-link underline underline-offset-2">Privacy</Link> and <Link to={ROUTES.terms} className="text-mkt-link underline underline-offset-2">terms</Link>
+            </span>
+          </nav>
         </div>
-        <div className="border-t border-border">
-          <div className="mx-auto max-w-6xl px-4 py-8">
-            <p className="mb-3 text-small font-semibold text-foreground">POS & billing software near you</p>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-small text-text-secondary">
-              {CITIES.map((c) => (
-                <li key={c.slug}><Link to={MKT.city(c.slug)} className="hover:text-foreground">POS software in {c.name}</Link></li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        <div className="border-t border-border py-5 text-center text-small text-text-muted">
-          © {new Date().getFullYear()} Listee · listee.org · Made in India for local shops
+        {/* The rest of the site, folded away: search engines read it, people open what they need. */}
+        <div className="mx-auto mt-7 max-w-[1160px] border-t border-foreground/15 pt-3">
+          <MoreLinks title="Guides for shop owners" links={GUIDES.map((g) => [g.title, MKT.guide(g.slug)])} />
+          <MoreLinks title="Billing software for your kind of shop" links={BUSINESS_TYPES.map((t) => [`${t.short} billing software`, MKT.type(t.slug)])} />
+          <MoreLinks title="POS and billing software near you" links={CITIES.map((c) => [`POS software in ${c.name}`, MKT.city(c.slug)])} />
+          <p className="pt-4 text-[14px] text-foreground/70">© {new Date().getFullYear()} Listee. Made in India for local shops.</p>
         </div>
       </footer>
 
       {/* Talk to us — always one tap away. */}
-      <Link
-        to={MKT.contact}
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-4 py-3 text-caption font-semibold text-white shadow-xl shadow-emerald-500/30 transition hover:-translate-y-0.5"
-      >
-        <MessageCircle className="size-4" aria-hidden /> Talk to Listee
-      </Link>
+      {support.wa && (
+        <a
+          href={support.wa}
+          target="_blank"
+          rel="noopener"
+          aria-label="Ask us on WhatsApp"
+          className="fixed bottom-4 right-4 z-40 grid size-[60px] place-items-center rounded-full bg-whatsapp text-white shadow-[0_8px_20px_-6px_rgb(8_30_28/0.6)] transition hover:-translate-y-0.5"
+        >
+          <WhatsAppIcon className="size-[34px]" />
+        </a>
+      )}
     </div>
   )
 }
 
-function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
+const LINK = 'py-[7px] text-mkt-link underline underline-offset-2'
+
+function ShellHeader() {
   return (
-    <div>
-      <p className="mb-3 text-small font-semibold text-foreground">{title}</p>
-      <ul className="space-y-2 text-small text-text-secondary">
+    <header className="sticky top-0 z-40 bg-mkt-deep px-[18px] text-white">
+      <div className="mx-auto flex h-[74px] max-w-[1160px] items-center justify-between gap-3">
+        <Link to={ROUTES.home} aria-label="Listee home" className="shrink-0">
+          <Logo size={34} showWordmark className="[&>span]:font-heading [&>span]:text-[24px] [&>span]:font-black [&>span]:leading-none [&>span]:text-white" />
+        </Link>
+        <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+          {NAV.map(([label, to]) => (
+            <Link key={label} to={to} className="px-3.5 py-3 text-[15px] font-medium text-mkt-on-deep transition hover:text-white">{label}</Link>
+          ))}
+        </nav>
+        <div className="flex items-center gap-2 whitespace-nowrap">
+          <Link to={ROUTES.ownerLogin} className="hidden px-3.5 py-3 text-[15px] font-medium text-mkt-on-deep hover:text-white sm:inline-flex">Shop login</Link>
+          <Link to={ROUTES.ownerSignup} className="inline-flex h-[46px] items-center rounded-[14px] bg-gold px-[18px] text-[16px] font-bold text-mkt-on-gold transition hover:brightness-105">Register free</Link>
+          <details className="relative lg:hidden">
+            <summary className="grid size-[46px] cursor-pointer list-none place-items-center rounded-[14px] border border-mkt-deep-line [&::-webkit-details-marker]:hidden" aria-label="Menu">
+              <Menu className="size-5" aria-hidden />
+            </summary>
+            <div className="absolute right-0 top-14 w-56 rounded-2xl border border-border bg-surface p-2 text-foreground shadow-xl">
+              {NAV.map(([label, to]) => (
+                <Link key={label} to={to} className="block rounded-xl px-3 py-2.5 font-semibold hover:bg-surface-muted">{label}</Link>
+              ))}
+              <Link to={ROUTES.ownerLogin} className="block rounded-xl px-3 py-2.5 font-semibold hover:bg-surface-muted">Shop login</Link>
+            </div>
+          </details>
+        </div>
+      </div>
+    </header>
+  )
+}
+
+function MoreLinks({ title, links }: { title: string; links: [string, string][] }) {
+  return (
+    <details>
+      <summary className="cursor-pointer py-2.5 font-semibold">{title}</summary>
+      <ul className="flex flex-wrap gap-x-5 pb-3">
         {links.map(([label, to]) => (
-          <li key={to}><Link to={to} className="hover:text-foreground">{label}</Link></li>
+          <li key={to}><Link to={to} className="block py-1.5 text-mkt-link underline underline-offset-2">{label}</Link></li>
         ))}
       </ul>
-    </div>
+    </details>
   )
 }

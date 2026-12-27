@@ -58,6 +58,11 @@
 /* ------------------------------------------------------------------ */
 /* Reusable utilities                                                  */
 /* ------------------------------------------------------------------ */
+/* The admin's heading font on text that is not a heading tag. */
+@utility font-heading {
+  font-family: var(--font-heading, var(--font-sans));
+}
+
 @layer utilities {
   /* A scrollbar wide enough to grab and drag (long menus at the counter). */
   .scroll-grab {

@@ -18,6 +18,9 @@ import React, { type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { loadEnv } from 'vite'
+import { FONT_LINK_ID, googleFontsUrl, resolveTheme, STYLE_ID, themeCss } from '@/features/brandTheme/brandTheme'
+import type { AppConfig } from '@/services/configService'
 import { PrerenderContext } from '@/features/marketing/ui'
 import { fullTitle, jsonLdFor, type PageMeta } from '@/features/marketing/seo'
 import { abs, MKT, SITE_URL } from '@/features/marketing/site'
@@ -40,6 +43,26 @@ import {
 } from '@/pages/marketing/LocalPages'
 
 const DIST = resolve(process.cwd(), 'dist')
+
+/** The live site's settings: its colours and fonts, and how to reach the team. Null when the API can't be reached. */
+async function liveConfig(): Promise<AppConfig | null> {
+  try {
+    const base = loadEnv('production', process.cwd()).VITE_API_BASE_URL
+    const res = await fetch(`${base}/config`, { signal: AbortSignal.timeout(15_000) })
+    return ((await res.json()) as { data: AppConfig }).data
+  } catch (e) {
+    console.warn('[prerender] no live settings, using the built-in look:', (e as Error).message)
+    return null
+  }
+}
+
+/** The admin's theme in the head, so a first visit never shows the built-in colours. applyTheme() takes these tags over. */
+function themeHead(config: AppConfig | null): string {
+  if (!config?.theme) return ''
+  const theme = resolveTheme(config.theme)
+  const fonts = googleFontsUrl([theme.font, theme.headingFont])
+  return `<style id="${STYLE_ID}">${themeCss(theme)}</style>` + (fonts ? `\n    <link id="${FONT_LINK_ID}" rel="stylesheet" href="${esc(fonts)}" />` : '')
+}
 
 interface PageDef {
   meta: PageMeta
@@ -89,8 +112,9 @@ function inject(template: string, m: PageMeta, body: string): string {
   return html.replace(/<div id="root"><\/div>/, `<div id="root" data-prerendered="1">${body}</div>`)
 }
 
-function render(el: ReactElement, path: string): string {
+function render(el: ReactElement, path: string, config: AppConfig | null): string {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })
+  if (config) qc.setQueryData(['app', 'config'], config)
   return renderToString(
     <PrerenderContext.Provider value>
       <QueryClientProvider client={qc}>
@@ -100,19 +124,24 @@ function render(el: ReactElement, path: string): string {
   )
 }
 
-function main() {
+async function main() {
   const templatePath = join(DIST, 'index.html')
   if (!existsSync(templatePath)) {
     console.warn('[prerender] dist/index.html not found — run vite build first. Skipping.')
     return
   }
+  const config = await liveConfig()
   const template = readFileSync(templatePath, 'utf8')
+    // A second run starts clean.
+    .replace(/<(style|link) id="brand-theme[\s\S]*?(<\/style>|\/>)/g, '')
+    .replace('</head>', () => `  ${themeHead(config)}\n  </head>`)
+  writeFileSync(templatePath, template)
   let ok = 0
   const done: PageDef[] = []
 
   for (const p of pages) {
     try {
-      const html = inject(template, p.meta, render(p.element, p.meta.path))
+      const html = inject(template, p.meta, render(p.element, p.meta.path, config))
       const out = join(DIST, p.meta.path.replace(/^\//, ''), 'index.html')
       mkdirSync(dirname(out), { recursive: true })
       writeFileSync(out, html)
@@ -163,8 +192,4 @@ function main() {
   console.log(`[prerender] ${ok}/${pages.length} pages written for ${SITE_URL}, plus sitemap-pages.xml and llms.txt`)
 }
 
-try {
-  main()
-} catch (e) {
-  console.warn('[prerender] failed, site still works as a normal SPA:', (e as Error).message)
-}
+main().catch((e: unknown) => console.warn('[prerender] failed, site still works as a normal SPA:', (e as Error).message))

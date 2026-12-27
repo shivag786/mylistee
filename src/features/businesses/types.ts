@@ -31,6 +31,10 @@ export interface Business {
   isNew: boolean
   /** The shop's headline reward ("₹50 off above ₹499"), or null. */
   perk?: string | null
+  /** The shop is not taking online orders right now. */
+  ordersPaused?: boolean
+  /** Search only: dishes here whose name matched. */
+  matchedItems?: { id: string; name: string; price: number; imageUrl: string | null }[]
   status: BusinessStatus
 }
 

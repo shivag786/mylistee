@@ -181,6 +181,8 @@ export interface PlatformSettings {
   brandName: string
   supportEmail: string
   supportPhone: string
+  /** The number on the website's WhatsApp buttons ('' = supportPhone). */
+  supportWhatsapp: string
   /** Play Store page of the customer app (Listee). '' = not set. */
   playStoreCustomerUrl: string
   /** Play Store page of the vendor app (Listee Business). '' = not set. */

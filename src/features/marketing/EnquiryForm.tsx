@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { useLocation } from 'react-router-dom'
 import { CheckCircle2, Send } from 'lucide-react'
-import { apiClient } from '@/services/apiClient'
-import { ApiError } from '@/types/api'
+import { useEnquiry } from './enquiryService'
 
 const TOPICS: [string, string][] = [
   ['shop', 'I want Listee for my shop'],
@@ -15,36 +13,20 @@ const input = 'h-12 w-full rounded-xl border border-border bg-background px-4 te
 
 /** "Call me back" form → POST /enquiries; the Listee team sees it in Admin → Enquiries. */
 export function EnquiryForm({ city, defaultTopic = 'shop', compact = false }: { city?: string; defaultTopic?: string; compact?: boolean }) {
-  const location = useLocation()
   const [f, setF] = useState({ name: '', phone: '', city: city ?? '', businessName: '', businessType: '', topic: defaultTopic, message: '', website: '' })
-  const [sending, setSending] = useState(false)
-  const [done, setDone] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { send, sending, done, error } = useEnquiry()
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((o) => ({ ...o, [k]: e.target.value }))
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault()
-    setError(null)
-    if (f.name.trim().length < 2 || f.phone.replace(/\D/g, '').length < 10) {
-      setError('Please enter your name and a 10-digit mobile number.')
-      return
-    }
-    setSending(true)
-    try {
-      await apiClient.post('enquiries', { ...f, source: location.pathname }, { auth: false })
-      setDone('Thank you! Our team will call you within one working day.')
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not send. Please try again or WhatsApp us.')
-    } finally {
-      setSending(false)
-    }
+    void send(f)
   }
 
   if (done) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-3xl border border-border bg-surface p-8 text-center">
         <CheckCircle2 className="size-12 text-primary" aria-hidden />
-        <p className="text-lg font-bold">{done}</p>
+        <p className="text-lg font-bold">Thank you! Our team will call you within one working day.</p>
       </div>
     )
   }

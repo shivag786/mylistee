@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { motion, useInView } from 'framer-motion'
+import { createContext, useContext, type ReactNode } from 'react'
+import { motion } from 'framer-motion'
 import {
   BarChart3,
   BellRing,
@@ -46,35 +46,7 @@ export function Reveal({ children, delay = 0, className, y = 24 }: { children: R
   )
 }
 
-/** Counts up to `value` when it scrolls into view (the final number when pre-rendered). */
-export function CountUp({ value, suffix = '' }: { value: number; suffix?: string }) {
-  const pre = usePrerender()
-  const ref = useRef<HTMLSpanElement>(null)
-  const inView = useInView(ref, { once: true })
-  const [shown, setShown] = useState(pre ? value : 0)
-
-  useEffect(() => {
-    if (!inView) return
-    const start = performance.now()
-    let raf = 0
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / 1200)
-      setShown(Math.round(value * (1 - Math.pow(1 - p, 3))))
-      if (p < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [inView, value])
-
-  return (
-    <span ref={ref} className="tabular-nums">
-      {shown.toLocaleString('en-IN')}
-      {suffix}
-    </span>
-  )
-}
-
-export function Eyebrow({ children }: { children: ReactNode }) {
+function Eyebrow({ children }: { children: ReactNode }) {
   return <p className="text-small font-semibold uppercase tracking-[0.18em] text-primary">{children}</p>
 }
 

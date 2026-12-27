@@ -56,6 +56,23 @@
   --front-open: #8ff0a8;
   --front-closed: #ffb4a8;
 
+  /* The public site (listee.org): deep header bands, tickets and paper. It follows the admin's colours. */
+  --mkt-deep: color-mix(in srgb, var(--primary) 55%, black);
+  --mkt-deeper: color-mix(in srgb, var(--primary) 41%, black);
+  --mkt-deep-line: color-mix(in srgb, var(--primary) 72%, white);
+  --mkt-on-deep: color-mix(in srgb, var(--primary) 18%, white);
+  --mkt-link: color-mix(in srgb, var(--primary) 78%, black);
+  --mkt-tint: color-mix(in srgb, var(--primary) 12%, white);
+  --mkt-tint-ink: color-mix(in srgb, var(--primary) 58%, black);
+  --mkt-ticket: color-mix(in srgb, var(--gold) 27%, white);
+  --mkt-ticket-edge: color-mix(in srgb, var(--gold) 70%, #6b7280);
+  --mkt-pale: color-mix(in srgb, var(--gold) 23%, white);
+  --mkt-on-gold: color-mix(in srgb, var(--gold) 17%, black);
+  --mkt-sand: #f3ecd9;
+  --mkt-line: #e6e0d0;
+  --whatsapp: #25d366;
+  --whatsapp-foreground: #06301a;
+
   --premium: #fbbf24;
   --premium-soft: #fff7e0;
   --premium-foreground: #1e1e1e;
@@ -232,6 +249,22 @@
   --color-stage-gold: var(--stage-gold);
   --color-stage-gold-edge: var(--stage-gold-edge);
   --color-stage-ink: var(--stage-ink);
+
+  --color-mkt-deep: var(--mkt-deep);
+  --color-mkt-deeper: var(--mkt-deeper);
+  --color-mkt-deep-line: var(--mkt-deep-line);
+  --color-mkt-on-deep: var(--mkt-on-deep);
+  --color-mkt-link: var(--mkt-link);
+  --color-mkt-tint: var(--mkt-tint);
+  --color-mkt-tint-ink: var(--mkt-tint-ink);
+  --color-mkt-ticket: var(--mkt-ticket);
+  --color-mkt-ticket-edge: var(--mkt-ticket-edge);
+  --color-mkt-pale: var(--mkt-pale);
+  --color-mkt-on-gold: var(--mkt-on-gold);
+  --color-mkt-sand: var(--mkt-sand);
+  --color-mkt-line: var(--mkt-line);
+  --color-whatsapp: var(--whatsapp);
+  --color-whatsapp-foreground: var(--whatsapp-foreground);
 
   --color-front-main: var(--front-main);
   --color-front-deep: var(--front-deep);

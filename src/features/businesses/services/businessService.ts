@@ -4,6 +4,7 @@
  * here via the service layer.
  */
 import { apiClient } from '@/services/apiClient'
+import type { Paginated } from '@/types/api'
 import type { Business, BusinessCategory } from '../types'
 
 export type DiscoveryParams = {
@@ -15,6 +16,8 @@ export type DiscoveryParams = {
   search?: string
   sort?: 'newest' | 'rating' | 'name' | 'nearest'
   verified?: 1
+  /** Shops the admin put on top (Shop of the day). */
+  featured?: 1
   new?: 1
   /** Homepage rows: only shops with a live offer, visible product, or combo. */
   withContent?: 1
@@ -28,6 +31,9 @@ export const businessService = {
   async list(params: DiscoveryParams = {}): Promise<Business[]> {
     return apiClient.get<Business[]>('businesses', { query: params })
   },
+
+  /** One page of the list, with how many shops there are in all. */
+  page: (params: DiscoveryParams): Promise<Paginated<Business>> => apiClient.getPage<Business>('businesses', { query: params }),
 
   async getNearby(params: NearbyParams = {}): Promise<Business[]> {
     const sort = params.sort ?? (params.lat && params.lng ? 'nearest' : 'newest')

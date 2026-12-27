@@ -57,6 +57,7 @@ export function AdminSettingsPage() {
       brandName: form.brandName,
       supportEmail: form.supportEmail,
       supportPhone: form.supportPhone,
+      supportWhatsapp: form.supportWhatsapp,
       currency: form.currency,
       timezone: form.timezone,
       defaultLanguage: form.defaultLanguage,
@@ -87,6 +88,9 @@ export function AdminSettingsPage() {
             </Field>
             <Field label="Support phone" id="s-phone">
               <Input id="s-phone" value={form.supportPhone} onChange={(e) => set('supportPhone', e.target.value)} />
+            </Field>
+            <Field label="WhatsApp number (website)" id="s-whatsapp">
+              <Input id="s-whatsapp" type="tel" value={form.supportWhatsapp ?? ''} placeholder="Same as support phone" onChange={(e) => set('supportWhatsapp', e.target.value)} />
             </Field>
             <Field label="Currency" id="s-currency">
               <Input id="s-currency" value={form.currency} onChange={(e) => set('currency', e.target.value)} maxLength={3} />

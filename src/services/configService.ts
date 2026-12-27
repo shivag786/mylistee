@@ -22,7 +22,7 @@ export interface AppConfig {
   /** Play Store pages of the customer and vendor apps ('' = not set). Absent on an older API. */
   apps?: { customerPlayStore: string; vendorPlayStore: string }
   /** How the public reaches the Listee team. */
-  support?: { email: string; phone: string }
+  support?: { email: string; phone: string; /** Where people message us; the phone when not set. Absent on an older API. */ whatsapp?: string }
   /** Coins a new customer gets on sign-up (shown on the "get the app" prompt). */
   welcomeCoins?: number
   /**

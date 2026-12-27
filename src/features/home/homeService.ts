@@ -42,7 +42,34 @@ export interface HomeSpotlight {
   stories: ShopStory[]
 }
 
+/** Something anyone can use at a shop today: a code, a bill discount, a loyalty reward or a free spin. */
+export interface CouponTicket {
+  kind: 'code' | 'bill' | 'loyalty' | 'spin'
+  /** "₹75 off" */
+  label: string
+  code: string | null
+  minBill: number | null
+  /** Loyalty: which order earns it. */
+  atOrder: number | null
+  /** Spin: when the wheel opens later today; null = open now. */
+  startsAt: string | null
+  endsAt: string | null
+  business: { slug: string; name: string; distanceMeters: number | null }
+}
+
+/** A dish word shops here sell, with a real photo; tapping it searches `word`. */
+export interface Craving {
+  word: string
+  name: string
+  imageUrl: string
+  shops: number
+}
+
 export const homeService = {
-  spotlight: (params: { lat?: number; lng?: number }): Promise<HomeSpotlight> =>
-    apiClient.get<HomeSpotlight>('home/spotlight', { query: { lat: params.lat, lng: params.lng } }),
+  spotlight: (params: { city?: string; lat?: number; lng?: number }): Promise<HomeSpotlight> =>
+    apiClient.get<HomeSpotlight>('home/spotlight', { query: { city: params.city, lat: params.lat, lng: params.lng } }),
+  coupons: (params: { city?: string; limit?: number }): Promise<CouponTicket[]> =>
+    apiClient.get<CouponTicket[]>('home/coupons', { query: params }),
+  cravings: (params: { city?: string; limit?: number }): Promise<Craving[]> =>
+    apiClient.get<Craving[]>('home/cravings', { query: params }),
 }

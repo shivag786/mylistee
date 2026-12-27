@@ -251,11 +251,11 @@ export function applyPreset(theme: BrandTheme, preset: ThemePreset): BrandTheme 
 /** The one stock font that ships with the app (self-hosted, works offline). */
 const BUNDLED_FONT = 'Metropolis'
 /** Lato has no 500/600; asking Google for a missing weight fails the whole request. */
-const FONT_WEIGHTS: Record<string, string> = { Lato: '300;400;700;900' }
+const FONT_WEIGHTS: Record<string, string> = { Lato: '300;400;700;900', Nunito: '400;600;700;800;900' }
 
 const STORAGE_KEY = 'listee:brandTheme'
-const STYLE_ID = 'brand-theme'
-const FONT_LINK_ID = 'brand-theme-fonts'
+export const STYLE_ID = 'brand-theme'
+export const FONT_LINK_ID = 'brand-theme-fonts'
 
 /**
  * Text colour for a filled button/chip: white while it keeps 3:1 contrast (the
@@ -380,7 +380,7 @@ export function themeCss(theme: BrandTheme): string {
     .join('\n')
 }
 
-function googleFontsUrl(fonts: string[]): string | null {
+export function googleFontsUrl(fonts: string[]): string | null {
   const families = [...new Set(fonts)]
     .filter((f) => f !== BUNDLED_FONT)
     .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:wght@${FONT_WEIGHTS[f] ?? '400;500;600;700'}`)
