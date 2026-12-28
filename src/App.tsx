@@ -1,6 +1,7 @@
 import { BrowserRouter } from 'react-router-dom'
 import { AppProviders } from '@/app/AppProviders'
 import { AppRouter } from '@/app/AppRouter'
+import { ScrollToTop } from '@/app/ScrollToTop'
 import { ErrorBoundary } from '@/app/ErrorBoundary'
 import { ConnectionStatus } from '@/components/system/ConnectionStatus'
 import { SkipToContent } from '@/components/a11y/SkipToContent'
@@ -18,6 +19,7 @@ export default function App() {
     <ErrorBoundary>
       <AppProviders>
         <BrowserRouter>
+          <ScrollToTop />
           {/* Sits inside the providers so it can read the flag, and around the
               app so a switched-off PWA never renders one — push included. */}
           <PwaDisabledGate>
