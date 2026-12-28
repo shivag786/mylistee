@@ -5,6 +5,7 @@ import { Logo } from '@/components/icons/Logo'
 import { ROUTES } from '@/constants/routes'
 import { cn } from '@/utils/cn'
 import { CityArtwork } from './CityPicker'
+import { SignInMenu } from './SignInMenu'
 import { Wrap } from './parts'
 
 const NAV = 'px-1 py-3 text-[15px] font-medium text-mkt-on-deep transition hover:text-white'
@@ -36,11 +37,8 @@ export function HomeHeader({ city, onCity }: { city: string | null; onCity: () =
             <a href="#offers" className={cn(NAV, 'hidden lg:block')}>Offers</a>
             <a href="#own" className={cn(NAV, 'hidden lg:block')}>For shop owners</a>
             <a href="#contact" className={NAV}>Contact</a>
-            <Link to={ROUTES.ownerLogin} className={cn(NAV, 'hidden lg:block')}>Shop login</Link>
           </nav>
-          <Link to={ROUTES.login} className="inline-flex h-[46px] shrink-0 items-center rounded-[14px] bg-gold px-3.5 sm:px-[18px] text-[16px] font-bold text-mkt-on-gold transition hover:brightness-105">
-            Sign in
-          </Link>
+          <SignInMenu />
         </Wrap>
       </header>
     </>

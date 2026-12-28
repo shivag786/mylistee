@@ -17,6 +17,7 @@ import { ApiError } from '@/types/api'
 import { fadeInUp } from '@/animations'
 import { DevLoginPanel } from './DevLoginPanel'
 import { CustomerMobileAuth } from '@/features/auth/components/CustomerMobileAuth'
+import { LoginSwitch } from '@/features/auth/components/LoginSwitch'
 import { readPostLoginTarget } from '@/features/auth/postLoginTarget'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import type { AuthUser } from '@/features/auth/types'
@@ -105,6 +106,8 @@ export function LoginPage() {
         transition={{ delay: 0.08 }}
         className="w-full max-w-sm space-y-3"
       >
+        <LoginSwitch active="customer" />
+
         {showGoogle && (
           <Button
             fullWidth
@@ -153,13 +156,6 @@ export function LoginPage() {
             Privacy Policy
           </Link>
           .
-        </p>
-
-        <p className="text-center text-small text-text-muted">
-          Business owner?{' '}
-          <Link to={ROUTES.ownerLogin} className="font-medium text-foreground hover:underline">
-            Sign in here
-          </Link>
         </p>
 
         {import.meta.env.DEV && <DevLoginPanel from={from} />}

@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { LogIn, Home, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/icons/Logo'
+import { LoginSwitch } from '@/features/auth/components/LoginSwitch'
 import { PinLoginForm } from '@/features/auth/components/PinLoginForm'
 import { ROUTES } from '@/constants/routes'
 import { LegalFooter } from '@/components/navigation/LegalFooter'
@@ -29,10 +30,9 @@ export function OwnerLoginPage() {
         className="flex flex-col items-center gap-3 text-center"
       >
         <Logo size={56} />
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">Listee for Business</span>
-        <h1 className="text-title font-bold text-foreground">Sign in</h1>
+        <h1 className="text-title font-bold text-foreground">Shop login</h1>
         <p className="max-w-xs text-body text-text-secondary">
-          For business owners and platform admins.
+          Bills, orders and your menu.
         </p>
       </motion.div>
 
@@ -43,6 +43,8 @@ export function OwnerLoginPage() {
         transition={{ delay: 0.08 }}
         className="w-full max-w-sm space-y-4"
       >
+        <LoginSwitch active="shop" />
+
         {DEMO_MODE && (
           <div className="rounded-card border border-border bg-surface-muted/60 p-3 text-center text-small text-text-secondary">
             Demo admin — Mobile{' '}
@@ -68,13 +70,6 @@ export function OwnerLoginPage() {
           New to Listee?{' '}
           <Link to={ROUTES.ownerSignup} className="font-medium text-primary hover:underline">
             Register your business
-          </Link>
-        </p>
-
-        <p className="text-center text-small text-text-muted">
-          Are you a customer?{' '}
-          <Link to={ROUTES.login} className="font-medium text-foreground hover:underline">
-            Sign in here
           </Link>
         </p>
 
