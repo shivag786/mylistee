@@ -107,3 +107,20 @@ export function pickupLane(order: Order): PickupLane | null {
   // No kitchen step (a shop without a kitchen): paid is ready to hand over.
   return order.status === 'paid' ? 'ready' : 'making'
 }
+
+/** The number to call about an order; null when nobody gave one. */
+export function orderPhone(order: Pick<Order, 'customerPhone' | 'deliveryPhone'>): string | null {
+  return order.customerPhone || order.deliveryPhone || null
+}
+
+/** "9876543210" → "••3210": enough to match the customer, short on a phone. */
+export function lastDigits(phone?: string | null): string | null {
+  const digits = (phone ?? '').replace(/\D/g, '')
+  return digits.length >= 4 ? `••${digits.slice(-4)}` : null
+}
+
+/** A dial link; a plain 10-digit number is an Indian one. */
+export function telHref(phone: string): string {
+  const number = phone.replace(/[^\d+]/g, '')
+  return `tel:${/^\d{10}$/.test(number) ? '+91' : ''}${number}`
+}

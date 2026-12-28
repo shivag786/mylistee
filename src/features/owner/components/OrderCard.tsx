@@ -7,7 +7,6 @@ import {
   MapPin,
   Banknote,
   Smartphone,
-  Phone,
   Navigation,
   Pencil,
   Armchair,
@@ -49,6 +48,7 @@ import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import { SendPayMessageButton, WhatsAppStatusChip } from './SendPayMessageButton'
 import { FinalBillButton } from './FinalBillButton'
+import { CustomerPhone } from './CustomerPhone'
 import { AcceptWithTimer, AddedItems, TimerPanel } from './OrderTimer'
 import {
   CHANNEL_META,
@@ -56,6 +56,8 @@ import {
   dayIST,
   pickupLane,
   isUnpaid,
+  lastDigits,
+  orderPhone,
   orderStage,
   since,
   timeIST,
@@ -289,12 +291,6 @@ export function MainAction({
   )
 }
 
-/** "9876543210" → "••3210": enough to match the customer, short on a phone. */
-function lastDigits(phone?: string | null): string | null {
-  const d = (phone ?? '').replace(/\D/g, '')
-  return d.length >= 4 ? `••${d.slice(-4)}` : null
-}
-
 /** The short phone card: who, where, when, a taste of the items, the total, and the next step. */
 function CompactOrderCard({
   order,
@@ -313,50 +309,59 @@ function CompactOrderCard({
   const count = order.items.reduce((s, i) => s + i.quantity, 0)
   const shown = order.items.slice(0, 2)
   const rest = order.items.length - shown.length
-  const mobile = lastDigits(order.deliveryPhone)
+  const phone = orderPhone(order)
   const Icon = SERVICE_META[order.serviceType]?.icon ?? Utensils
   return (
     <Card className="flex flex-col gap-2 overflow-hidden" padding="none">
-      <button type="button" onClick={onOpen} className="space-y-1 px-3.5 pt-3 text-left" aria-label={`Order #${order.token}: show details`}>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-mono text-lg font-bold tracking-wide text-foreground">#{order.token}</span>
-          {hideService && !order.tableLabel ? null : order.tableLabel ? (
-            <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 text-small font-extrabold text-primary">
-              <Armchair className="size-3" aria-hidden /> {order.tableLabel}
+      {/* The whole top opens the order; only the number's eye and call buttons sit on top. */}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="absolute inset-0 rounded-t-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          aria-label={`Order #${order.token}: show details`}
+        />
+        <div className="pointer-events-none relative space-y-1 px-3.5 pt-3 text-left">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-mono text-lg font-bold tracking-wide text-foreground">#{order.token}</span>
+            {hideService && !order.tableLabel ? null : order.tableLabel ? (
+              <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 text-small font-extrabold text-primary">
+                <Armchair className="size-3" aria-hidden /> {order.tableLabel}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 text-small font-extrabold uppercase text-secondary-foreground">
+                <Icon className="size-3" aria-hidden /> {order.serviceLabel}
+              </span>
+            )}
+            <ChannelTag order={order} />
+            <span className="ml-auto">
+              <StageTag stage={stage} small />
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 text-small font-extrabold uppercase text-secondary-foreground">
-              <Icon className="size-3" aria-hidden /> {order.serviceLabel}
+          </span>
+          {placedAt && (
+            <span className="flex items-center gap-1 text-small text-text-muted">
+              <Clock className="size-3" aria-hidden /> {dayIST(placedAt)}, {timeIST(placedAt)}
+              {order.status !== 'completed' && order.status !== 'cancelled' && <span className="font-semibold text-text-secondary">· {since(placedAt)} ago</span>}
             </span>
           )}
-          <ChannelTag order={order} />
-          {mobile && (
-            <span className="inline-flex items-center gap-0.5 text-small font-semibold text-text-secondary">
-              <Phone className="size-3" aria-hidden /> {mobile}
+          {phone && (
+            <span className="pointer-events-auto flex w-fit max-w-full">
+              <CustomerPhone half={lastDigits(phone)} whole={phone} name={order.customerName} />
             </span>
           )}
-          <span className="ml-auto">
-            <StageTag stage={stage} small />
-          </span>
-        </span>
-        {placedAt && (
-          <span className="flex items-center gap-1 text-small text-text-muted">
-            <Clock className="size-3" aria-hidden /> {dayIST(placedAt)}, {timeIST(placedAt)}
-            {order.status !== 'completed' && order.status !== 'cancelled' && <span className="font-semibold text-text-secondary">· {since(placedAt)} ago</span>}
-          </span>
-        )}
-        <span className="flex items-end justify-between gap-3 border-t border-dashed border-border pt-1.5">
-          <span className="min-w-0 text-caption text-foreground">
-            <span className="line-clamp-1">{shown.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
-            <span className="text-small font-semibold text-primary">
-              {rest > 0 ? `+${rest} more · ` : ''}
-              {count} {count === 1 ? 'item' : 'items'} · details
-              <ChevronDown className="ml-0.5 inline size-3" aria-hidden />
+          <span className="flex items-end justify-between gap-3 border-t border-dashed border-border pt-1.5">
+            <span className="min-w-0 text-caption text-foreground">
+              <span className="line-clamp-1">{shown.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
+              <span className="text-small font-semibold text-primary">
+                {rest > 0 ? `+${rest} more · ` : ''}
+                {count} {count === 1 ? 'item' : 'items'} · details
+                <ChevronDown className="ml-0.5 inline size-3" aria-hidden />
+              </span>
             </span>
+            <span className="shrink-0 text-lg font-extrabold tabular-nums text-foreground">₹{order.total}</span>
           </span>
-          <span className="shrink-0 text-lg font-extrabold tabular-nums text-foreground">₹{order.total}</span>
-        </span>
-      </button>
+        </div>
+      </div>
       <div className="px-3.5">
         <AddedItems order={order} />
       </div>
@@ -389,6 +394,7 @@ function FullOrderCard({
   const lineCount = order.items.reduce((s, i) => s + i.quantity, 0)
   const stage = orderStage(order)
   const placedAt = order.placedAt ?? order.createdAt
+  const phone = orderPhone(order)
   const print = usePrintOrder()
   const mergeable = order.status === 'confirmed' && !order.paidOnline && openBills.length > 0
   const splittable = order.status === 'confirmed' && !order.paidOnline && lineCount > 1
@@ -458,9 +464,10 @@ function FullOrderCard({
           {(order.kotCount ?? 1) > 1 && <span>{order.kotCount} KOTs</span>}
           {billPrinted && order.status === 'confirmed' && <span className="font-bold text-emerald-700">✓ Bill printed</span>}
         </p>
-        {(order.customerName || order.createdBy) && (
+        {(order.customerName || phone || order.createdBy) && (
           <p className="flex flex-wrap items-center gap-x-2 text-small text-text-muted">
             {order.customerName && <span className="font-semibold text-text-secondary">{order.customerName}</span>}
+            {phone && <CustomerPhone whole={phone} name={order.customerName} />}
             {order.createdBy && (
               <span className="inline-flex items-center gap-1">
                 <UserRound className="size-3" aria-hidden /> {order.createdBy}
@@ -480,18 +487,11 @@ function FullOrderCard({
             <MapPin className="mt-0.5 size-3.5 shrink-0 text-text-muted" aria-hidden />
             <span>{order.serviceAddress}</span>
           </p>
-          {(order.deliveryPhone || order.deliveryLocation) && (
+          {order.deliveryLocation && (
             <div className="flex flex-wrap gap-2">
-              {order.deliveryPhone && (
-                <a href={`tel:+91${order.deliveryPhone}`} className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-small font-semibold text-foreground shadow-soft">
-                  <Phone className="size-3 text-success" aria-hidden /> {order.deliveryPhone}
-                </a>
-              )}
-              {order.deliveryLocation && (
-                <a href={directionsUrl(order.deliveryLocation)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-small font-semibold text-primary-foreground shadow-soft">
-                  <Navigation className="size-3" aria-hidden /> Directions
-                </a>
-              )}
+              <a href={directionsUrl(order.deliveryLocation)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-small font-semibold text-primary-foreground shadow-soft">
+                <Navigation className="size-3" aria-hidden /> Directions
+              </a>
             </div>
           )}
         </div>

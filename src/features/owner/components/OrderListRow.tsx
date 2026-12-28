@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { OrderCard } from './OrderCard'
-import { STAGE_CLASS, dayIST, orderStage, timeIST } from '../orderStage'
+import { STAGE_CLASS, dayIST, orderPhone, orderStage, timeIST } from '../orderStage'
 import { cn } from '@/utils/cn'
 
 /** Column sizes shared by the header and the rows (wide screens). */
@@ -70,7 +70,7 @@ export function OrderListRow({ order, ...card }: ComponentProps<typeof OrderCard
           {order.tableLabel ? `Table ${order.tableLabel}` : order.serviceLabel}
         </span>
         <span className="truncate text-right text-text-secondary md:text-left">
-          {order.customerName || order.deliveryPhone || <span className="text-text-muted">—</span>}
+          {order.customerName || orderPhone(order) || <span className="text-text-muted">—</span>}
         </span>
         <span
           className="col-span-2 truncate text-small text-text-secondary md:col-span-1"

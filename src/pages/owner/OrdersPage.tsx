@@ -14,7 +14,7 @@ import { OrderListHeader, OrderListRow } from '@/features/owner/components/Order
 import { useOwnerOrders, useOrderStatus } from '@/features/owner/hooks/useOrders'
 import { ownerOrderService, type OrderFilters, type OrderSummary } from '@/features/owner/services/orderService'
 import { useOrderSound, setOrderSound } from '@/features/owner/orderSound'
-import { istDate } from '@/features/owner/orderStage'
+import { istDate, orderPhone } from '@/features/owner/orderStage'
 import { SERVICE_META, SERVICE_TYPES } from '@/features/orders/serviceTypes'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -98,7 +98,7 @@ function matches(order: Order, f: { range: Range; payment: string; service: stri
   }
   const q = f.q.trim().toLowerCase()
   if (q) {
-    const hay = [order.token, order.serial, order.tableLabel, order.customerName, order.deliveryPhone].filter(Boolean).join(' ').toLowerCase()
+    const hay = [order.token, order.serial, order.tableLabel, order.customerName, orderPhone(order)].filter(Boolean).join(' ').toLowerCase()
     if (!hay.includes(q)) return false
   }
   return true

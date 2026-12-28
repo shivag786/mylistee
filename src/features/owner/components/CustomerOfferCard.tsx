@@ -51,7 +51,7 @@ export function CustomerOfferCard({ offer, onTake, badge }: CustomerOfferCardPro
             <p className="line-clamp-2 break-words text-body font-bold leading-tight text-foreground">
               {name}
             </p>
-            <CustomerPhone offer={offer} />
+            <CustomerPhone half={offer.customerPhone} whole={offer.customerPhoneFull} name={offer.customerName} />
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1 self-start">
             {offer.code && (

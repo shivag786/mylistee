@@ -106,6 +106,8 @@ export interface Order {
   serviceAddress: string | null
   /** Home delivery: the number to call, and the map pin when one was set. */
   deliveryPhone?: string | null
+  /** The number to call about this order: the one given with it, else the customer's account. Absent on an older API. */
+  customerPhone?: string | null
   /** A mobile to send the bill to on WhatsApp (customer's account or the counter mobile). */
   hasMobile?: boolean
   /** The latest bill sent on WhatsApp and how far it got. */

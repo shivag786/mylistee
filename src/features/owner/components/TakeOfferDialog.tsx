@@ -38,7 +38,7 @@ export function TakeOfferDialog({ offer, onClose, onTaken }: { offer: CustomerOf
             <span className="block">
               <b className="text-foreground">{shown.customerName ?? 'Customer'}</b>: {shown.title}
               <span className="mt-1 block">
-                <CustomerPhone key={shown.id} offer={shown} />
+                <CustomerPhone key={shown.id} half={shown.customerPhone} whole={shown.customerPhoneFull} name={shown.customerName} />
               </span>
             </span>
             <span className="block rounded-xl bg-surface-muted px-3 py-2 text-center">

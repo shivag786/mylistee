@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Check, MessageSquareText, Pencil, Phone, Printer, ReceiptText, UserRound, X } from 'lucide-react'
+import { Check, MessageSquareText, Pencil, Printer, ReceiptText, UserRound, X } from 'lucide-react'
 import { ChannelTag, MainAction, StageTag } from './OrderCard'
 import { EditOrderDialog } from './EditOrderDialog'
 import { CancelOrderDialog } from './CancelOrderDialog'
 import { AddedItems } from './OrderTimer'
+import { CustomerPhone } from './CustomerPhone'
 import { usePrintOrder } from '@/features/pos/usePrintOrder'
 import type { Order, OrderStatusKey, PaymentInput, PaymentMethodKey } from '../orderTypes'
-import { isUnpaid, orderStage, pickupLane, since, timeIST } from '../orderStage'
+import { isUnpaid, orderPhone, orderStage, pickupLane, since, timeIST } from '../orderStage'
 import { useAccess } from '@/features/owner/staffAccess'
 import { cn } from '@/utils/cn'
 
@@ -40,6 +41,7 @@ export function OrderPanel({ order, onAction, busy, prepDefault, shopTimer, late
   const [editing, setEditing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const lane = pickupLane(order)
+  const phone = orderPhone(order)
   const placedAt = order.placedAt ?? order.createdAt
   const open = order.status === 'confirmed' || order.status === 'paid'
   const steps = [
@@ -97,10 +99,8 @@ export function OrderPanel({ order, onAction, busy, prepDefault, shopTimer, late
           <UserRound className="size-5 shrink-0 text-text-muted" aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="block font-bold text-foreground">{order.customerName || 'Guest'}</span>
-            {order.deliveryPhone ? (
-              <a href={`tel:+91${order.deliveryPhone}`} className="inline-flex items-center gap-1 text-text-secondary hover:text-primary">
-                <Phone className="size-3" aria-hidden /> {order.deliveryPhone}
-              </a>
+            {phone ? (
+              <CustomerPhone whole={phone} name={order.customerName} />
             ) : (
               <span className="text-text-muted">No mobile</span>
             )}

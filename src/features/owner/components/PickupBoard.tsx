@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Phone } from 'lucide-react'
 import { ChannelTag } from './OrderCard'
+import { CustomerPhone } from './CustomerPhone'
 import { OrderPanel } from './OrderPanel'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import type { Order, OrderStatusKey, PaymentInput, PaymentMethodKey } from '../orderTypes'
-import { isUnpaid, pickupLane, since, type PickupLane } from '../orderStage'
+import { isUnpaid, lastDigits, orderPhone, pickupLane, since, type PickupLane } from '../orderStage'
 import { cn } from '@/utils/cn'
 
 /** One colour per stage, the same as the table legend: red = accept, amber = making, green = ready. */
@@ -175,27 +175,34 @@ export function PickupBoard({ orders, onAction, busy, prepDefault, shopTimer, la
   )
 }
 
-/** A tile: token, stage, source, who, a taste of the items, the amount. No buttons. */
+/**
+ * A tile: token, stage, source, who, a taste of the items, the amount. The
+ * whole tile opens the order; only the number's eye and call buttons sit on top.
+ */
 function OrderTile({ order, lane, selected, onOpen }: { order: Order; lane: PickupLane; selected: boolean; onOpen: () => void }) {
   const l = LANE[lane]
   const isLate = late(order)
   const placedAt = order.placedAt ?? order.createdAt
   const items = order.items.map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`).join(', ')
-  const digits = (order.deliveryPhone ?? '').replace(/\D/g, '')
+  const phone = orderPhone(order)
   const unpaid = isUnpaid(order)
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-pressed={selected}
+    <div
       className={cn(
-        'flex w-full overflow-hidden rounded-2xl border-[1.5px] bg-surface text-left shadow-soft transition hover:-translate-y-0.5 hover:shadow-md',
+        'relative flex w-full overflow-hidden rounded-2xl border-[1.5px] bg-surface text-left shadow-soft transition hover:-translate-y-0.5 hover:shadow-md',
         lane === 'new' ? 'border-destructive ring-4 ring-destructive/10' : 'border-border',
         selected && 'border-primary ring-4 ring-primary/20',
       )}
     >
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-pressed={selected}
+        aria-label={`Order #${order.token}, ${order.customerName || 'Guest'}, ₹${order.total}, ${isLate ? 'Late' : l.label}: show details`}
+        className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+      />
       <span className={cn('w-1.5 shrink-0', isLate ? 'bg-destructive' : l.stripe)} aria-hidden />
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-2.5">
+      <span className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-2.5">
         <span className="flex items-center justify-between gap-2">
           <span className="font-mono text-xl font-extrabold tracking-wide text-foreground">#{order.token}</span>
           <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide', isLate ? 'bg-destructive text-white' : l.tag)}>
@@ -205,12 +212,12 @@ function OrderTile({ order, lane, selected, onOpen }: { order: Order; lane: Pick
         <span className="flex min-w-0 items-center gap-1.5 text-small text-text-secondary">
           <ChannelTag order={order} />
           <span className="truncate">{order.customerName || 'Guest'}</span>
-          {digits.length >= 4 && (
-            <span className="inline-flex shrink-0 items-center gap-0.5">
-              <Phone className="size-3" aria-hidden />••{digits.slice(-4)}
-            </span>
-          )}
         </span>
+        {phone && (
+          <span className="pointer-events-auto w-fit max-w-full">
+            <CustomerPhone half={lastDigits(phone)} whole={phone} name={order.customerName} />
+          </span>
+        )}
         <span className="truncate text-caption text-foreground">{items || '—'}</span>
         <span className="flex items-center justify-between gap-2 border-t border-dashed border-border pt-1.5">
           <span className="text-lg font-extrabold tabular-nums text-foreground">₹{order.total}</span>
@@ -222,6 +229,6 @@ function OrderTile({ order, lane, selected, onOpen }: { order: Order; lane: Pick
           </span>
         </span>
       </span>
-    </button>
+    </div>
   )
 }
