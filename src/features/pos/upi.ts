@@ -6,6 +6,7 @@
 import QRCode from 'qrcode'
 import { apiClient } from '@/services/apiClient'
 import { useQuery } from '@tanstack/react-query'
+import type { BillDesign } from './billDesign'
 
 export interface UpiPayee {
   /** name@bank */
@@ -30,10 +31,14 @@ export interface BillingSettings {
   pricesIncludeTax: boolean
   defaultTaxRate: number
   invoicePrefix: string | null
+  /** The shop's own last words on the bill, over this device's. */
+  billFooter?: string | null
   upiId: string | null
   upiName: string | null
   upiQrOnBill: boolean
   upiQrWithAmount: boolean
+  /** The shop's own bill layout; null (or absent on an older API) is the standard bill. */
+  billDesign?: BillDesign | null
 }
 
 export const UPI_ID_PATTERN = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,64}$/

@@ -401,6 +401,13 @@ export function PrinterSettingsPanel({ extra }: { extra?: ReactNode }) {
           onChange={(e) => change({ footer: e.target.value })}
         />
       </div>
+      <Link
+        to={ROUTES.owner.settingsBill}
+        className="flex items-center justify-between gap-3 rounded-lg bg-surface-muted px-3 py-2 text-caption font-semibold text-text-secondary hover:text-primary"
+      >
+        <span>Bill design: names, GST, address and logo</span>
+        <span aria-hidden>→</span>
+      </Link>
       {extra}
       <Button
         variant="outline"

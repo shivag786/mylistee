@@ -42,7 +42,7 @@ describe('UPI QR on bills', () => {
   it('prints a raster QR that reads back as the link, only on unpaid bills', () => {
     const link = upiPayLink(payee, 472, 'Bill 17')
     const lines = billLines(order(), { name: 'Sharma Dhaba', upi: payee }, '')
-    expect(lines).toContainEqual({ kind: 'qr', data: link })
+    expect(lines).toContainEqual(expect.objectContaining({ kind: 'qr', data: link }))
 
     for (const paper of [58, 80] as const) {
       const img = raster(escPos([lines], paper))

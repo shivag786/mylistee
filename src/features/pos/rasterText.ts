@@ -48,18 +48,22 @@ export interface DrawOptions {
   edge?: number
   bold?: boolean
   center?: boolean
+  /** Against the right edge. */
+  end?: boolean
   /** Larger, for what must stand out. */
   large?: boolean
+  /** Larger still. */
+  huge?: boolean
   /** Put at the right end of the last line. */
   right?: string
 }
 
 /** The printer command for this text, or null where nothing can be drawn. */
-export function drawText(text: string, { dots, edge = 0, bold, center, large, right }: DrawOptions): number[] | null {
+export function drawText(text: string, { dots, edge = 0, bold, center, end, large, huge, right }: DrawOptions): number[] | null {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
-  const size = large ? 34 : 25
+  const size = huge ? 48 : large ? 34 : 25
   const font = `${bold ? 700 : 500} ${size}px "Nirmala UI", "Noto Sans Devanagari", Mangal, system-ui, sans-serif`
   ctx.font = font
   const rightWidth = right ? ctx.measureText(right).width + 12 : 0
@@ -75,7 +79,8 @@ export function drawText(text: string, { dots, edge = 0, bold, center, large, ri
   ctx.textBaseline = 'middle'
   lines.forEach((line, i) => {
     const y = lineHeight * (i + 0.5)
-    ctx.fillText(line, center ? (dots - ctx.measureText(line).width) / 2 : edge, y)
+    const width = ctx.measureText(line).width
+    ctx.fillText(line, center ? (dots - width) / 2 : end ? dots - edge - width : edge, y)
     if (right && i === lines.length - 1) ctx.fillText(right, dots - edge - rightWidth + 12, y)
   })
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)

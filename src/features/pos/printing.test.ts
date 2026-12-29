@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Order } from '@/features/owner/orderTypes'
 import type { CakeOrder } from '@/features/cakes/cakeTypes'
 import { jobCardLines } from '@/features/cakes/jobCard'
+import { billLine, STANDARD_LINES } from './billDesign'
 import { needsDrawing, wrapWords } from './rasterText'
 import { billLines, escPos, kotAddedLines, kotLines, paperFromName, pickReceiptPrinter, printPages, DEFAULT_PRINTER, widthCheckBytes } from './printing'
 
@@ -49,6 +50,52 @@ describe('receipts', () => {
     const rows = lines.flatMap((l) => (l.kind === 'row' ? [`${l.left}|${l.right}`] : []))
     expect(rows).toContain('Listee Pay (advance)|105.00')
     expect(rows).toContain('Due at counter|105.00')
+  })
+
+  it("prints the shop's own layout: its order, words, side and size", () => {
+    const logo = { w: 8, h: 2, bits: btoa('\xff\x81') }
+    const design = {
+      logo,
+      lines: [
+        billLine('logo'),
+        billLine('name', { t: 'Perfect Snacks', z: 3 }),
+        billLine('second', { t: 'Franchise by Food of India' }),
+        billLine('wifi'),
+        ...['info', 'items', 'rule', 'rule'].map((k) => billLine(k as 'info')),
+        billLine('phone', { a: 'R' }),
+        billLine('gst'),
+      ],
+    }
+    const shop = { name: 'Tibet Momos', phone: '9800000000', design }
+    const billed = { ...order, taxInvoice: true, gstin: '07ABCDE1234F1Z5' } as unknown as Order
+    const lines = billLines(billed, shop, 'Thanks')
+    const words = lines.flatMap((l) => ('text' in l && l.text ? [l.text] : []))
+    expect(lines[0].kind).toBe('logo')
+    expect(words.slice(0, 2)).toEqual(['Perfect Snacks', 'Franchise by Food of India'])
+    expect(words.indexOf('Ph: 9800000000')).toBeGreaterThan(2)
+    expect(words.join()).not.toMatch(/wi-?fi/i)
+    expect(lines.find((l) => 'text' in l && l.text === 'Ph: 9800000000')).toMatchObject({ align: 'R' })
+    // An empty line prints nothing, and two dividing lines in a row print as one.
+    expect(lines.some((l, i) => l.kind === 'rule' && lines[i + 1]?.kind === 'rule' && !('bold' in l))).toBe(false)
+    // The logo goes to the printer as a picture (GS v 0), on both papers.
+    for (const paper of [58, 80] as const) {
+      const bytes = Array.from(escPos([lines], paper)).join()
+      expect(bytes).toContain('29,118,48')
+    }
+  })
+
+  it("prints the shop's saved details on a bill without GST, in its own layout only", () => {
+    const shop = { name: 'Tibet Momos', details: { fssai: '12345678901234', footer: 'Come again' } }
+    const words = (design: typeof shop & { design?: { lines: typeof STANDARD_LINES; logo: null } }) => billLines(order, design, 'Thanks').flatMap((l) => ('text' in l ? [l.text] : []))
+    expect(words({ ...shop, design: { lines: STANDARD_LINES, logo: null } })).toEqual(expect.arrayContaining(['FSSAI: 12345678901234', 'Come again']))
+    expect(words(shop)).toContain('Thanks')
+    expect(words(shop).join()).not.toContain('FSSAI')
+  })
+
+  it('prints the same bill as before for a shop with an untouched layout', () => {
+    const shop = { name: 'Tibet Momos', phone: '9800000000' }
+    const untouched = billLines(order, { ...shop, design: { lines: STANDARD_LINES, logo: null } }, 'Thanks')
+    for (const paper of [58, 80] as const) expect(escPos([untouched], paper)).toEqual(escPos([billLines(order, shop, 'Thanks')], paper))
   })
 
   it('puts the ready-by time on the KOT and prints only what was added', () => {

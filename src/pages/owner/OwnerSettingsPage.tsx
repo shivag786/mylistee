@@ -91,6 +91,8 @@ interface Box {
   summary: string
   module?: OwnerModuleId
   tone?: 'warning' | 'danger'
+  /** First and full width: what most shops come here for. */
+  main?: boolean
 }
 
 const INSIDE_SUMMARY: Record<string, string> = {
@@ -153,6 +155,14 @@ export function OwnerSettingsPage() {
   const modes = service.data?.modes.map((m) => SERVICE_META[m]?.label ?? m).join(', ')
 
   const boxes: Box[] = [
+    {
+      to: ROUTES.owner.settingsBill,
+      icon: <ReceiptText className="size-5" />,
+      title: 'Bill design',
+      summary: 'Shop name, franchise, GST, address and logo: put each where you want on the printed bill',
+      module: 'orders',
+      main: true,
+    },
     { to: ROUTES.owner.settingsOrders, icon: <ChefHat className="size-5" />, title: 'Order & KOT', summary: orderSummary, module: 'orders' },
     { to: ROUTES.owner.printer, icon: <Printer className="size-5" />, title: 'Printer', summary: `${printerSummary} · this device`, module: 'orders' },
     {
@@ -190,12 +200,12 @@ export function OwnerSettingsPage() {
 
       <Stagger className="grid gap-3 sm:grid-cols-2">
         {shown.map((b) => (
-          <StaggerItem key={b.to}>
+          <StaggerItem key={b.to} className={cn(b.main && 'sm:col-span-2')}>
             <Link
               to={b.to}
               className={cn(
                 'group flex h-full items-center gap-3 rounded-2xl border bg-surface p-4 shadow-soft transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md',
-                b.tone === 'danger' ? 'border-destructive/40' : b.tone === 'warning' ? 'border-warning/50' : 'border-border',
+                b.tone === 'danger' ? 'border-destructive/40' : b.tone === 'warning' ? 'border-warning/50' : b.main ? 'border-primary/40 bg-primary-soft' : 'border-border',
               )}
             >
               <span
@@ -205,7 +215,9 @@ export function OwnerSettingsPage() {
                     ? 'bg-danger text-danger-foreground'
                     : b.tone === 'warning'
                       ? 'bg-warning text-warning-foreground'
-                      : 'bg-primary-soft text-primary',
+                      : b.main
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-primary-soft text-primary',
                 )}
               >
                 {b.icon}
@@ -304,6 +316,7 @@ export function OrderKotSettingsPage() {
 
           <Section title="Final bill">
             <PayMessageRow />
+            <LinkRow to={ROUTES.owner.settingsBill} icon={<ReceiptText className="size-5" />} title="Bill design: names, GST, address and logo" />
           </Section>
 
           <section className="space-y-2">

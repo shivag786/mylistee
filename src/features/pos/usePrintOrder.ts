@@ -4,7 +4,8 @@ import type { Order } from '@/features/owner/orderTypes'
 import { kotWanted, PAY_MESSAGE_KEY, usePayMessage, type PayMessageSettings } from '@/features/owner/payMessage'
 import { apiClient } from '@/services/apiClient'
 import { loadPrinter, orderPages, printPages, type PrintWhat } from '@/features/pos/printing'
-import { getBillingSettings, upiPayee } from '@/features/pos/upi'
+import { billShop } from '@/features/pos/billDesign'
+import { getBillingSettings } from '@/features/pos/upi'
 import { offerStraightPrint, usePrinterSettings } from './printerStore'
 import { toast } from '@/utils/toast'
 
@@ -37,9 +38,7 @@ export function usePrintOrder() {
           : Promise.resolve(null),
       ])
       const settings = { ...device, kot: kotWanted(shop, order.serviceType, device.kot) }
-      const name = business?.name ?? 'Bill'
-      const upi = billing?.upiQrOnBill ? upiPayee(billing, name) : null
-      await printPages(orderPages(order, { name, address: business?.address, phone: business?.phone, upi }, settings, what), settings)
+      await printPages(orderPages(order, billShop(business, billing), settings, what), settings)
       if (settings.mode === 'browser') offerStraightPrint()
       return true
     } catch (err) {

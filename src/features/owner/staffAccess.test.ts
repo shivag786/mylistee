@@ -22,7 +22,7 @@ describe('staff access', () => {
 
   it('never opens owner pages, whatever is ticked', () => {
     const manager = staff('take_orders', 'settle_bills', 'menu', 'cash', 'reports', 'staff', 'marketing', 'alerts')
-    for (const page of [R.settings, R.settingsOrders, R.staff, R.subscription, R.payouts, R.profile, R.listeePay, R.tables, '/business/new-page']) {
+    for (const page of [R.settings, R.settingsOrders, R.settingsBill, R.staff, R.subscription, R.payouts, R.profile, R.listeePay, R.tables, '/business/new-page']) {
       expect(canOpen(manager, page)).toBe(false)
     }
   })

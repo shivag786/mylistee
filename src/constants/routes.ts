@@ -131,6 +131,8 @@ export const ROUTES = {
     settings: '/business/settings',
     /** KOT per order type, final bill print, UPI QR on bills, WhatsApp bill. */
     settingsOrders: '/business/settings/orders',
+    /** The shop's own layout of its printed bill. */
+    settingsBill: '/business/settings/bill',
     /** Order alerts and sound. */
     settingsAlerts: '/business/settings/notifications',
     /** Shop closed, pause orders, delivery on/off. */

@@ -51,6 +51,7 @@ const AiAdvisorPage = lazyPage(() => import('@/pages/owner/AiAdvisorPage'), 'AiA
 const OrdersPage = lazyPage(() => import('@/pages/owner/OrdersPage'), 'OrdersPage')
 const PosPage = lazyPage(() => import('@/pages/owner/PosPage'), 'PosPage')
 const QuickOrderPage = lazyPage(() => import('@/pages/owner/QuickOrderPage'), 'QuickOrderPage')
+const BillDesignPage = lazyPage(() => import('@/pages/owner/BillDesignPage'), 'BillDesignPage')
 const PrinterPage = lazyPage(() => import('@/pages/owner/PrinterPage'), 'PrinterPage')
 const OffersPage = lazyPage(() => import('@/pages/owner/OffersPage'), 'OffersPage')
 const LoyaltyPage = lazyPage(() => import('@/pages/owner/LoyaltyPage'), 'LoyaltyPage')
@@ -407,6 +408,7 @@ export function AppRouter() {
             <Route path={ROUTES.owner.payouts} element={<OwnerPayoutsPage />} />
             <Route path={ROUTES.owner.settings} element={<OwnerSettingsPage />} />
             <Route path={ROUTES.owner.settingsOrders} element={<OwnerModuleGuard module="orders"><OrderKotSettingsPage /></OwnerModuleGuard>} />
+            <Route path={ROUTES.owner.settingsBill} element={<OwnerModuleGuard module="orders"><BillDesignPage /></OwnerModuleGuard>} />
             <Route path={ROUTES.owner.settingsAlerts} element={<NotificationSettingsPage />} />
             <Route path={ROUTES.owner.settingsShop} element={<ShopAvailabilityPage />} />
             <Route path={ROUTES.owner.customerOffers} element={<OwnerModuleGuard module="spin_rewards"><CustomerOffersPage /></OwnerModuleGuard>} />

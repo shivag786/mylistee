@@ -9,6 +9,8 @@
  * Printer choices live on this device only (localStorage).
  */
 import type { Order, OrderItemLine } from '@/features/owner/orderTypes'
+import { STANDARD_LINES, type BillDesign, type BillDesignLine } from './billDesign'
+import { DOTS_PER_MM, logoDots, logoRaster, logoUrl, type BillLogo, type LineAlign, type LineSize } from './billLogo'
 import { listeePrint, type WindowsPrinter } from './listeePrint'
 import { drawText, needsDrawing, rasterCommand, wrapWords } from './rasterText'
 import { qrModules, qrSvg, upiPayLink, type UpiPayee } from './upi'
@@ -83,6 +85,10 @@ export interface ShopInfo {
   phone?: string | null
   /** Set when unpaid bills carry a pay-by-UPI QR. */
   upi?: UpiPayee | null
+  /** The shop's own bill layout; none: the standard bill. */
+  design?: BillDesign | null
+  /** Its saved details, for a bill of its own layout when the order carries none (no GST on it). */
+  details?: Partial<NonNullable<Order['seller']>>
 }
 
 const KEY = 'listee.printer.v1'
@@ -117,14 +123,16 @@ export function savePrinter(settings: PrinterSettings): void {
 export type Line =
   // `dim`: printed lighter — there for reference, not what the eye should catch.
   // `mid`: a little larger than normal (full width kept), between normal and `big`.
-  | { kind: 'center'; text: string; big?: boolean; mid?: boolean; bold?: boolean; dim?: boolean }
+  // `size` and `align`: what the shop chose for a line of its bill.
+  | { kind: 'center'; text: string; big?: boolean; mid?: boolean; bold?: boolean; dim?: boolean; size?: LineSize; align?: LineAlign }
   | { kind: 'row'; left: string; right: string; bold?: boolean; dim?: boolean }
   | { kind: 'text'; text: string; bold?: boolean; big?: boolean; dim?: boolean }
   | { kind: 'rule'; solid?: boolean }
   | { kind: 'gap' }
-  | { kind: 'qr'; data: string }
+  | { kind: 'qr'; data: string; size?: LineSize; align?: LineAlign }
+  | { kind: 'logo'; logo: BillLogo; size: LineSize; align: LineAlign }
   // The bill's item table: name, qty, rate, amount. `head` is the header row.
-  | { kind: 'item'; name: string; qty: string; rate: string; amount: string; head?: boolean }
+  | { kind: 'item'; name: string; qty: string; rate: string; amount: string; head?: boolean; noRate?: boolean }
   | { kind: 'sub'; text: string; bold?: boolean }
 
 const rupees = (n: number) => `Rs ${n % 1 === 0 ? n.toFixed(0) : n.toFixed(2)}`
@@ -149,43 +157,33 @@ function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }).toUpperCase()
 }
 
-/**
- * The customer's bill as a proper invoice, top to bottom: who issued it, the
- * bill's details, an item table (item, qty, rate, amount), the tax and
- * totals, how it was paid, and the footer.
- */
-export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] {
-  const seller = order.seller
-  const lines: Line[] = [{ kind: 'center', text: (seller?.name ?? shop.name).toUpperCase(), mid: true, bold: true }]
-  if (seller?.legalName && seller.legalName !== seller.name) lines.push({ kind: 'center', text: seller.legalName })
-  const address = seller?.address ?? shop.address
-  const phone = seller?.phone ?? shop.phone
-  if (address) lines.push({ kind: 'center', text: address })
-  if (phone) lines.push({ kind: 'center', text: `Ph: ${phone}` })
-  if (seller?.gstin) lines.push({ kind: 'center', text: `GSTIN: ${seller.gstin}` })
-  if (seller?.fssai) lines.push({ kind: 'center', text: `FSSAI: ${seller.fssai}` })
-  if (seller?.isTaxInvoice) lines.push({ kind: 'center', text: 'TAX INVOICE', bold: true })
-
-  lines.push(
-    { kind: 'rule' },
+/** The bill's number, date, place and people. */
+function detailLines(order: Order, show: Record<string, boolean>): Line[] {
+  const lines: Line[] = [
     {
       kind: 'row',
       left: order.invoiceNo ? `Inv: ${order.invoiceNo}` : `Bill: ${order.token}`,
       right: order.invoiceNo ? `Token ${order.token}` : order.serial ? `No. ${order.serial}` : '',
     },
     { kind: 'text', text: when(order) },
-    { kind: 'text', text: [order.serviceLabel, order.tableLabel && `Table ${order.tableLabel}${order.tableTag ? ` (${order.tableTag})` : ''}`].filter(Boolean).join(' · ') },
-  )
+  ]
+  if (show.type) {
+    lines.push({ kind: 'text', text: [order.serviceLabel, order.tableLabel && `Table ${order.tableLabel}${order.tableTag ? ` (${order.tableTag})` : ''}`].filter(Boolean).join(' · ') })
+  }
   const who = [order.customerName, order.deliveryPhone].filter(Boolean).join(' · ')
-  if (who) lines.push({ kind: 'text', text: `Cust: ${who}` })
-  if (order.createdBy) lines.push({ kind: 'text', text: `By: ${order.createdBy}`, dim: true })
+  if (show.cust && who) lines.push({ kind: 'text', text: `Cust: ${who}` })
+  if (show.by && order.createdBy) lines.push({ kind: 'text', text: `By: ${order.createdBy}`, dim: true })
   if (order.serviceAddress) lines.push({ kind: 'text', text: `Deliver to: ${order.serviceAddress}` })
+  return lines
+}
 
-  lines.push(
+/** The item table, tax, total and how it was paid: one piece, so the bill always adds up. */
+function itemLines(order: Order, show: Record<string, boolean>): Line[] {
+  const lines: Line[] = [
     { kind: 'rule' },
-    { kind: 'item', name: 'Item', qty: 'Qty', rate: 'Rate', amount: 'Amt', head: true },
+    { kind: 'item', name: 'Item', qty: 'Qty', rate: 'Rate', amount: 'Amt', head: true, noRate: !show.rate },
     { kind: 'rule' },
-  )
+  ]
   // One line per dish on the customer's bill, however many KOTs it came in.
   const merged = new Map<string, OrderItemLine>()
   for (const item of order.items) {
@@ -195,13 +193,19 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
   }
   for (const item of merged.values()) {
     const rate = item.unitPrice % 1 === 0 ? item.unitPrice.toFixed(0) : money(item.unitPrice)
-    lines.push({ kind: 'item', name: item.name, qty: String(item.quantity), rate, amount: money(item.lineTotal) })
+    lines.push({ kind: 'item', name: item.name, qty: String(item.quantity), rate, amount: money(item.lineTotal), noRate: !show.rate })
+    if (!show.extra) continue
     if (item.addons?.length) lines.push({ kind: 'sub', text: `+ ${item.addons.join(', ')}` })
     if (item.note) lines.push({ kind: 'sub', text: `* ${item.note}` })
   }
 
   const count = order.items.reduce((s, i) => s + i.quantity, 0)
-  lines.push({ kind: 'rule' }, { kind: 'row', left: `Items: ${count}`, right: `Subtotal ${money(order.subtotal)}` })
+  lines.push(
+    { kind: 'rule' },
+    show.count
+      ? { kind: 'row', left: `Items: ${count}`, right: `Subtotal ${money(order.subtotal)}` }
+      : { kind: 'row', left: 'Subtotal', right: money(order.subtotal) },
+  )
   if (order.billDiscount) lines.push({ kind: 'row', left: 'Shop discount', right: `-${money(order.billDiscount)}` })
   if (order.manualDiscount) {
     const pct = order.manualDiscountPercent ? ` ${order.manualDiscountPercent}%` : ''
@@ -247,22 +251,93 @@ export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] 
   }
   if (!paid && due > 0) lines.push({ kind: 'row', left: 'Due at counter', right: money(due), bold: true })
   if (paid && !order.paymentSplit?.length && !order.paymentLabel && !order.paidOnline) lines.push({ kind: 'center', text: 'PAID', bold: true })
-
-  // Not paid yet: a QR the customer scans to pay the shop by UPI.
-  if (shop.upi && (order.status === 'placed' || order.status === 'confirmed') && due > 0) {
-    lines.push(
-      { kind: 'rule' },
-      { kind: 'center', text: 'SCAN & PAY BY UPI', bold: true },
-      { kind: 'qr', data: upiPayLink(shop.upi, due, `Bill ${order.invoiceNo ?? order.token}`) },
-      { kind: 'center', text: `Pay ${rupees(due)}`, bold: true },
-      { kind: 'center', text: `UPI: ${shop.upi.vpa}` },
-    )
-  }
-  lines.push({ kind: 'rule' })
-  const thanks = (seller?.footer ?? '').trim() || footer.trim()
-  if (thanks) lines.push({ kind: 'center', text: thanks })
-  lines.push({ kind: 'center', text: 'Powered by Listee', dim: true }, { kind: 'gap' })
   return lines
+}
+
+/** Not paid yet: a QR the customer scans to pay the shop by UPI. */
+function upiLines(order: Order, upi: UpiPayee | null | undefined, line: BillDesignLine): Line[] {
+  const due = order.amountDue ?? order.total
+  if (!upi || (order.status !== 'placed' && order.status !== 'confirmed') || due <= 0) return []
+  const align = line.a
+  return [
+    { kind: 'center', text: line.t ?? 'SCAN & PAY BY UPI', bold: true, align },
+    { kind: 'qr', data: upiPayLink(upi, due, `Bill ${order.invoiceNo ?? order.token}`), size: line.z, align },
+    { kind: 'center', text: `Pay ${rupees(due)}`, bold: true, align },
+    { kind: 'center', text: `UPI: ${upi.vpa}`, align },
+  ]
+}
+
+/** What one line of the design prints for this order: nothing when it has nothing to say. */
+function designLines(line: BillDesignLine, order: Order, shop: ShopInfo, footer: string): Line[] {
+  const seller = order.seller ?? (shop.design ? shop.details : null)
+  const taxed = seller?.isTaxInvoice ?? Boolean(seller?.gstin && order.tax && order.tax.cgst + order.tax.sgst > 0)
+  const show = line.o ?? {}
+  const words = (text: string | null | undefined): Line[] =>
+    (text?.trim() ?? '')
+      .split('\n')
+      .filter((t) => t.trim())
+      // The standard bill's name keeps its own size, a little under the shop's "medium".
+      .map((t) => ({ kind: 'center', text: t, bold: line.b, align: line.a, ...(!shop.design && line.z === 2 ? { mid: true } : { size: line.z }) }))
+  const phone = seller?.phone ?? shop.phone
+  switch (line.k) {
+    case 'logo':
+      return shop.design?.logo ? [{ kind: 'logo', logo: shop.design.logo, size: line.z, align: line.a }] : []
+    case 'name':
+      return words(line.t ?? (seller?.name ?? shop.name).toUpperCase())
+    case 'legal':
+      return seller?.legalName && seller.legalName !== (seller.name ?? shop.name) ? words(seller.legalName) : []
+    case 'address':
+      return words(line.t ?? seller?.address ?? shop.address)
+    case 'phone':
+      return words(line.t ?? (phone ? `Ph: ${phone}` : null))
+    case 'gst':
+      return words(seller?.gstin && `GSTIN: ${seller.gstin}`)
+    case 'fssai':
+      return words(seller?.fssai && `FSSAI: ${seller.fssai}`)
+    case 'title':
+      return taxed ? words('TAX INVOICE') : []
+    case 'info':
+      return detailLines(order, show)
+    case 'items':
+      return itemLines(order, show)
+    case 'upi':
+      return upiLines(order, shop.upi, line)
+    case 'review':
+      return line.u ? [{ kind: 'qr', data: line.u, size: line.z, align: line.a }, { kind: 'center', text: line.t ?? 'Scan to review us', align: line.a }] : []
+    case 'thanks':
+      return words(line.t ?? ((seller?.footer ?? '').trim() || footer))
+    case 'rule':
+      return [{ kind: 'rule' }]
+    default:
+      return words(line.t)
+  }
+}
+
+/**
+ * What each line of the design prints, in order. A dividing line with nothing
+ * between it and the one before is left out.
+ */
+export function billParts(design: BillDesignLine[], order: Order, shop: ShopInfo, footer: string): Line[][] {
+  let last: Line | undefined
+  return design.map((line) => {
+    let part = designLines(line, order, shop, footer)
+    if (part[0]?.kind === 'rule' && (last?.kind === 'rule' || !last)) part = part.slice(1)
+    last = part.at(-1) ?? last
+    return part
+  })
+}
+
+/**
+ * The customer's bill as a proper invoice, laid out the shop's way (the
+ * standard way until it saves its own): who issued it, the bill's details, an
+ * item table (item, qty, rate, amount), the tax and totals, how it was paid.
+ */
+export function billLines(order: Order, shop: ShopInfo, footer: string): Line[] {
+  return [
+    ...billParts(shop.design?.lines ?? STANDARD_LINES, order, shop, footer).flat(),
+    { kind: 'center', text: 'Powered by Listee', dim: true },
+    { kind: 'gap' },
+  ]
 }
 
 /**
@@ -362,60 +437,96 @@ export const PRINTABLE_MM: Record<PaperWidth, number> = { 58: 48, 80: 72 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-export function receiptHtml(pages: Line[][], paper: PaperWidth): string {
-  const body = pages
-    .map(
-      (lines, i) =>
-        `<section style="page: p${i}">${lines
-          .map((l) => {
-            switch (l.kind) {
-              case 'center':
-                return `<p class="c${l.big ? ' big' : l.mid ? ' mid' : ''}${l.bold ? ' b' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
-              case 'row':
-                return `<p class="row${l.bold ? ' b tot' : ''}${l.dim ? ' dim' : ''}"><span>${esc(l.left)}</span><span>${esc(l.right)}</span></p>`
-              case 'text':
-                return `<p class="${l.bold ? 'b' : ''}${l.big ? ' big' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
-              case 'item':
-                // 58 mm is too narrow for four columns: the name gets its own line.
-                if (paper === 58) {
-                  return l.head
-                    ? `<p class="row b"><span>${esc(l.name)} (${esc(l.qty)} x ${esc(l.rate)})</span><span>${esc(l.amount)}</span></p>`
-                    : `<p>${esc(l.name)}</p><p class="row"><span class="ind">${esc(l.qty)} x ${esc(l.rate)}</span><span>${esc(l.amount)}</span></p>`
-                }
-                return `<p class="it${l.head ? ' b' : ''}"><span>${esc(l.name)}</span><span>${esc(l.qty)}</span><span>${esc(l.rate)}</span><span>${esc(l.amount)}</span></p>`
-              case 'sub':
-                return `<p class="sub${l.bold ? ' b' : ''}">${esc(l.text)}</p>`
-              case 'rule':
-                return l.solid ? '<hr class="solid">' : '<hr>'
-              case 'gap':
-                return '<p class="gap"></p>'
-              case 'qr':
-                return `<div class="qr">${qrSvg(l.data, 168)}</div>`
-            }
-          })
-          .join('')}</section>`,
-    )
-    .join('')
-  const side = (paper - PRINTABLE_MM[paper]) / 2
+/** Times the normal QR's side. */
+const QR_SIZE: Record<LineSize, number> = { 1: 0.75, 2: 1, 3: 1.25 }
+const side = (align?: LineAlign) => (align === 'L' ? ' al' : align === 'R' ? ' ar' : '')
+
+/** One line of a slip as HTML, drawn by receiptCss. */
+export function lineHtml(l: Line, paper: PaperWidth): string {
+  switch (l.kind) {
+    case 'center':
+      return `<p class="c${side(l.align)}${l.size ? ` z${l.size}` : l.big ? ' big' : l.mid ? ' mid' : ''}${l.bold ? ' b' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
+    case 'row':
+      return `<p class="row${l.bold ? ' b tot' : ''}${l.dim ? ' dim' : ''}"><span>${esc(l.left)}</span><span>${esc(l.right)}</span></p>`
+    case 'text':
+      return `<p class="${l.bold ? 'b' : ''}${l.big ? ' big' : ''}${l.dim ? ' dim' : ''}">${esc(l.text)}</p>`
+    case 'item': {
+      // 58 mm is too narrow for four columns: the name gets its own line.
+      if (paper === 58) {
+        return l.head
+          ? `<p class="row b"><span>${esc(l.name)} (${esc(itemSum(l))})</span><span>${esc(l.amount)}</span></p>`
+          : `<p>${esc(l.name)}</p><p class="row"><span class="ind">${esc(itemSum(l))}</span><span>${esc(l.amount)}</span></p>`
+      }
+      const rate = l.noRate ? '' : `<span>${esc(l.rate)}</span>`
+      return `<p class="it${l.noRate ? ' nr' : ''}${l.head ? ' b' : ''}"><span>${esc(l.name)}</span><span>${esc(l.qty)}</span>${rate}<span>${esc(l.amount)}</span></p>`
+    }
+    case 'sub':
+      return `<p class="sub${l.bold ? ' b' : ''}">${esc(l.text)}</p>`
+    case 'rule':
+      return l.solid ? '<hr class="solid">' : '<hr>'
+    case 'gap':
+      return '<p class="gap"></p>'
+    case 'qr':
+      return `<div class="qr${side(l.align)} q${l.size ?? 2}">${qrSvg(l.data, 168)}</div>`
+    case 'logo':
+      return `<div class="logo${side(l.align)}"><img alt="" src="${logoUrl(l.logo, l.size)}" class="l${l.size}" style="--dots:${logoDots(l.logo, l.size).w}"></div>`
+  }
+}
+
+/** "2 x 120", or "Qty 2" on a bill without rates. */
+const itemSum = (l: Extract<Line, { kind: 'item' }>) => (l.noRate ? (l.head ? l.qty : `x ${l.qty}`) : `${l.qty} x ${l.rate}`)
+
+/** The look of a slip: `scope` keeps it to one part of a page, `scale` enlarges it on screen. */
+export function receiptCss(scope = '', scale = 1): string {
+  const px = (n: number) => `${+(n * scale).toFixed(3)}px`
+  const mm = (n: number) => `${+(n * scale).toFixed(3)}mm`
   // Rate and amount columns sized for "1234.00"; the item name takes the rest and wraps.
-  const cols = '1fr 4ch 8ch 9ch'
+  const rules: [string, string][] = [
+    ['p', 'margin: 0; overflow-wrap: anywhere'],
+    ['.c', 'text-align: center'],
+    ['.b', 'font-weight: 700'],
+    ['.big', `font-size: ${px(14)}; line-height: 1.3`],
+    ['.mid', `font-size: ${px(12.5)}; line-height: 1.3`],
+    ['.z2', `font-size: ${px(15)}; line-height: 1.3`],
+    ['.z3', `font-size: ${px(20)}; line-height: 1.25`],
+    ['.dim', `color: #444; font-size: ${px(10)}`],
+    ['.row', `display: flex; justify-content: space-between; gap: ${mm(2)}`],
+    ['.row span:first-child', 'min-width: 0'],
+    ['.row span:last-child', 'white-space: nowrap; text-align: right'],
+    ['.tot', `font-size: ${px(13)}`],
+    ['.it', `display: grid; grid-template-columns: 1fr 4ch 8ch 9ch; column-gap: ${mm(1.5)}; align-items: start`],
+    ['.nr', 'grid-template-columns: 1fr 4ch 9ch'],
+    ['.it span', 'min-width: 0'],
+    ['.it span:not(:first-child)', 'text-align: right; white-space: nowrap'],
+    ['.ind', 'padding-left: 2ch'],
+    ['.sub', `padding-left: 2ch; color: #222; font-size: ${px(10)}`],
+    ['.gap', `height: ${mm(4)}`],
+    ['.qr', `display: flex; justify-content: center; margin: ${mm(2)} 0`],
+    ...([1, 2, 3] as const).map((z): [string, string] => [`.q${z} svg`, `width: ${mm(32 * QR_SIZE[z])}; height: ${mm(32 * QR_SIZE[z])}`]),
+    ['.logo', `display: flex; justify-content: center; margin-bottom: ${mm(1)}`],
+    ['.logo img', `display: block; width: calc(var(--dots) * ${mm(1 / DOTS_PER_MM)}); height: auto; image-rendering: pixelated`],
+    ['.al', 'text-align: left; justify-content: flex-start'],
+    ['.ar', 'text-align: right; justify-content: flex-end'],
+    ['hr', `border: 0; border-top: 1px dashed #000; margin: ${mm(1.5)} 0`],
+    ['hr.solid', 'border-top-style: solid'],
+  ]
+  return rules.map(([sel, look]) => `${scope} ${sel} { ${look} }`.trim()).join('\n')
+}
+
+/** What the slip's letters are set in. */
+export const RECEIPT_FONT = "ui-monospace, Menlo, Consolas, 'Courier New', monospace"
+
+export function receiptHtml(pages: Line[][], paper: PaperWidth): string {
+  const body = pages.map((lines, i) => `<section style="page: p${i}">${lines.map((l) => lineHtml(l, paper)).join('')}</section>`).join('')
+  const margin = (paper - PRINTABLE_MM[paper]) / 2
   return `<!doctype html><html><head><meta charset="utf-8"><title>Bill</title><style>
 @page { size: ${paper}mm 200mm; margin: 0 }
 * { box-sizing: border-box }
 html, body { margin: 0; padding: 0; width: ${paper}mm; background: #fff }
-body { font: 11px/1.4 ui-monospace, Menlo, Consolas, 'Courier New', monospace; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact }
-section { width: ${paper}mm; padding: 3mm ${side}mm 4mm; break-after: page; overflow: hidden }
+body { font: 11px/1.4 ${RECEIPT_FONT}; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+section { width: ${paper}mm; padding: 3mm ${margin}mm 4mm; break-after: page; overflow: hidden }
 section:last-child { break-after: auto }
-p { margin: 0; overflow-wrap: anywhere }
-.c { text-align: center } .b { font-weight: 700 } .big { font-size: 14px; line-height: 1.3 } .mid { font-size: 12.5px; line-height: 1.3 } .dim { color: #444; font-size: 10px }
-.row { display: flex; justify-content: space-between; gap: 2mm } .row span:first-child { min-width: 0 } .row span:last-child { white-space: nowrap; text-align: right }
-.tot { font-size: 13px }
-.it { display: grid; grid-template-columns: ${cols}; column-gap: 1.5mm; align-items: start }
-.it span { min-width: 0 } .it span:not(:first-child) { text-align: right; white-space: nowrap }
-.ind { padding-left: 2ch } .sub { padding-left: 2ch; color: #222; font-size: 10px }
-.gap { height: 4mm }
-.qr { display: flex; justify-content: center; margin: 2mm 0 } .qr svg { width: 32mm; height: 32mm }
-hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0 } hr.solid { border-top-style: solid }
+${receiptCss()}
 </style></head><body>${body}</body></html>`
 }
 
@@ -495,7 +606,7 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
   }
   const wrap = (s: string, width: number) => wrapWords(ascii(s).trimEnd(), (t) => t.length <= width)
   /** Draws a line the printer has no letters for. False: print it as text. */
-  const drawn = (text: string, opts: { bold?: boolean; center?: boolean; large?: boolean; right?: string } = {}) => {
+  const drawn = (text: string, opts: { bold?: boolean; center?: boolean; end?: boolean; large?: boolean; huge?: boolean; right?: string } = {}) => {
     const picture = needsDrawing(text) ? drawText(text, { dots: dotsOf(paper), edge: edge * LETTER, ...opts }) : null
     if (picture) cmd(...picture)
     return picture !== null
@@ -507,13 +618,23 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
       cmd(0x1b, 0x45, 'bold' in l && l.bold ? 1 : 0)
       switch (l.kind) {
         case 'center':
-          if (drawn(l.text, { bold: l.bold, center: true, large: l.big || l.mid })) break
-          cmd(0x1b, 0x61, 1)
-          // big: double width + height; mid: double height only (full width).
-          cmd(0x1d, 0x21, l.big ? 0x11 : l.mid ? 0x01 : 0x00)
-          for (const part of wrap(l.text, l.big ? cols / 2 : cols)) write(part, '')
-          cmd(0x1d, 0x21, 0x00)
-          cmd(0x1b, 0x61, 0)
+          {
+            // big: double width + height; mid: double height only (full width).
+            const big = l.big || l.size === 3
+            const tall = l.mid || l.size === 2
+            const align = l.align ?? 'C'
+            if (drawn(l.text, { bold: l.bold, center: align === 'C', end: align === 'R', large: l.big || tall, huge: l.size === 3 })) break
+            cmd(0x1b, 0x61, align === 'C' ? 1 : 0)
+            cmd(0x1d, 0x21, big ? 0x11 : tall ? 0x01 : 0x00)
+            const width = big ? cols / 2 : cols
+            const gap = ' '.repeat(big ? Math.ceil(edge / 2) : edge)
+            for (const part of wrap(l.text, width)) {
+              if (align === 'C') write(part, '')
+              else write(align === 'R' ? part.padStart(width) : part, gap)
+            }
+            cmd(0x1d, 0x21, 0x00)
+            cmd(0x1b, 0x61, 0)
+          }
           break
         case 'row': {
           if (drawn(l.left, { bold: l.bold, right: l.right })) break
@@ -540,9 +661,9 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           const rate = ascii(l.rate)
           const amount = ascii(l.amount)
           if (l.head && paper === 58) {
-            write(`${ascii(l.name)} (${qty} x ${rate})`.padEnd(cols - amount.length) + amount)
+            write(ascii(`${l.name} (${itemSum(l)})`).padEnd(cols - amount.length) + amount)
           } else if (paper === 80) {
-            const nums = qty.padStart(4) + rate.padStart(9) + amount.padStart(10)
+            const nums = qty.padStart(4) + (l.noRate ? '' : rate.padStart(9)) + amount.padStart(10)
             const room = cols - nums.length
             if (drawn(l.name)) {
               write(' '.repeat(room) + nums)
@@ -552,7 +673,7 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
             name.forEach((part, i) => write(i === 0 ? part.padEnd(room) + nums : part))
           } else {
             if (!drawn(l.name)) for (const part of wrap(l.name, cols)) write(part)
-            const left = `  ${qty} x ${rate}`
+            const left = `  ${ascii(itemSum(l))}`
             write(left + amount.padStart(cols - left.length))
           }
           break
@@ -565,7 +686,10 @@ export function escPos(pages: Line[][], paper: PaperWidth): Uint8Array {
           write('', '')
           break
         case 'qr':
-          cmd(...rasterQr(l.data, paper))
+          cmd(...rasterQr(l.data, paper, edge * LETTER, l.size, l.align))
+          break
+        case 'logo':
+          out.push(...logoRaster(l.logo, l.size, l.align, dotsOf(paper), edge * LETTER))
           break
       }
     }
@@ -593,14 +717,14 @@ export function widthCheckBytes(): Uint8Array {
  * A QR as a centred raster image (GS v 0): every thermal printer prints those,
  * unlike the QR command cheap ones lack.
  */
-function rasterQr(data: string, paper: PaperWidth): number[] {
+function rasterQr(data: string, paper: PaperWidth, edge: number, size: LineSize = 2, align: LineAlign = 'C'): number[] {
   const m = qrModules(data)
   const n = m.length
   const dots = dotsOf(paper)
-  const scale = Math.min(10, Math.max(3, Math.floor((paper === 80 ? 360 : 260) / n)))
+  const scale = Math.min(size === 3 ? 12 : 10, Math.max(3, Math.floor(((paper === 80 ? 360 : 260) * QR_SIZE[size]) / n)))
   const widthBytes = dots / 8
   const side = n * scale
-  const left = Math.floor((dots - side) / 2)
+  const left = align === 'L' ? edge : align === 'R' ? dots - edge - side : Math.floor((dots - side) / 2)
   const top = 4 * scale
   const height = side + 2 * top
   const raster = new Array<number>(widthBytes * height).fill(0)
