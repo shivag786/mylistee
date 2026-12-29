@@ -10,5 +10,18 @@
         "7C:FB:56:09:84:E8:11:B5:E8:60:19:9C:2B:4E:F0:E9:E3:C7:61:63:9C:FF:F2:F4:33:A8:35:8E:F1:5E:40:6A"
       ]
     }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "org.listee.business",
+      "sha256_cert_fingerprints": [
+        "5A:B8:21:31:7B:58:76:A0:86:E2:1B:BB:4B:51:F8:64:DE:91:D3:50:AA:5D:BA:5A:C6:BA:7A:55:04:E7:3B:7D",
+        "7F:69:54:DD:FF:BE:C2:FD:23:98:1B:2D:D5:A3:8D:65:61:60:16:54:7A:CE:57:88:85:14:82:2B:E8:9D:27:1E",
+        "35:1B:AC:E8:1A:F4:9F:46:6A:D7:C8:10:EA:84:99:66:A9:90:15:21:AD:D6:66:E4:69:53:7E:35:FA:92:52:23",
+        "98:57:7A:81:48:64:A3:5C:EB:71:2F:64:25:BD:96:27:C7:6B:93:A0:48:E5:DE:52:F4:48:73:2E:96:56:CB:4A"
+      ]
+    }
   }
 ]
