@@ -2,6 +2,9 @@
 
 export interface ComboItem {
   productId: string
+  /** The size's id and its name ("Half"); null for a dish without sizes. Absent on an older API. */
+  variant?: string | null
+  size?: string | null
   name: string | null
   imageUrl: string | null
   sellingPrice: number | null
@@ -34,6 +37,7 @@ export interface Combo {
 
 export interface ComboItemInput {
   product_id: string
+  variant?: string | null
   quantity: number
 }
 

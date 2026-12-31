@@ -130,7 +130,7 @@ export const OWNER_NAV: OwnerNavItem[] = [
   { to: ROUTES.owner.analytics, label: 'Analytics', shortLabel: 'Stats', icon: BarChart3, module: 'analytics', group: 'Insights' },
 
   { to: ROUTES.owner.profile, label: 'Shop profile', shortLabel: 'Profile', icon: Store, group: 'Account' },
-  { to: ROUTES.owner.gst, label: 'GST', shortLabel: 'GST', icon: ReceiptText, group: 'Account' },
+  { to: ROUTES.owner.gst, label: 'GST billing & UPI', shortLabel: 'GST & UPI', icon: ReceiptText, group: 'Account' },
   { to: ROUTES.owner.staff, label: 'Staff', shortLabel: 'Staff', icon: UserCog, group: 'Account' },
   { to: ROUTES.owner.settings, label: 'Settings', shortLabel: 'Settings', icon: Settings, group: 'Account' },
   { to: ROUTES.owner.subscription, label: 'Plan & billing', shortLabel: 'Plan', icon: CreditCard, group: 'Account' },

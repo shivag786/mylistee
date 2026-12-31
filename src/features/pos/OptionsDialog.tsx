@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { sizePrice } from '@/features/owner/sizes'
 import type { Product } from '@/features/owner/productTypes'
 import { cn } from '@/utils/cn'
 import type { PickedLine } from './MenuPicker'
@@ -38,7 +39,7 @@ export function OptionsDialog({
   const unit = useMemo(() => {
     if (!product) return 0
     const v = product.variants.find((x) => x.id === variant)
-    const base = v ? v.sellingPrice : (product.effectivePrice ?? product.sellingPrice)
+    const base = v ? sizePrice(v) : (product.effectivePrice ?? product.sellingPrice)
     return base + product.addons.filter((a) => a.id && addons.includes(a.id)).reduce((s, a) => s + a.price, 0)
   }, [product, variant, addons])
 
@@ -99,7 +100,7 @@ export function OptionsDialog({
                 )}
               >
                 {i < 9 && <kbd className="mr-1.5 rounded bg-surface-muted px-1 text-small text-text-muted">{i + 1}</kbd>}
-                {x.name} · {money(x.sellingPrice)}
+                {x.name} · {money(sizePrice(x))}
               </button>
             ))}
           </div>

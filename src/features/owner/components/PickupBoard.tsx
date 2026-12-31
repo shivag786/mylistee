@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChannelTag } from './OrderCard'
+import { CompleteAllOrders } from './CompleteAllOrders'
 import { CustomerPhone } from './CustomerPhone'
 import { OrderPanel } from './OrderPanel'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
@@ -108,6 +109,7 @@ export function PickupBoard({ orders, onAction, busy, prepDefault, shopTimer, la
   return (
     <div ref={ref} className={cn('relative', inline && 'grid grid-cols-[minmax(0,1fr)_24rem] items-start gap-5')}>
       <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label="Order stage" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
           {[{ id: 'all' as const, label: 'All', count: total, dot: '' }, ...LANES.map((l) => ({ id: l.id, label: l.label, count: lanes[l.id].length, dot: l.dot }))].map((c) => (
             <button
@@ -125,6 +127,8 @@ export function PickupBoard({ orders, onAction, busy, prepDefault, shopTimer, la
               {c.label} <b className="font-extrabold tabular-nums">{c.count}</b>
             </button>
           ))}
+        </div>
+        <CompleteAllOrders orders={orders} />
         </div>
 
         {shown.length === 0 ? (

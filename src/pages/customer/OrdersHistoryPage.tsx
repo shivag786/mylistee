@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Receipt } from 'lucide-react'
+import { Landmark, Receipt } from 'lucide-react'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -50,6 +50,8 @@ export function OrdersHistoryPage() {
   }, [mine, range])
 
   const total = mine.length
+  // Open bills at several shops at once: each shop is paid on its own.
+  const openShops = new Set(mine.filter((o) => (o.status === 'placed' || o.status === 'confirmed') && (o.amountDue ?? o.total) > 0).map((o) => o.businessSlug)).size
 
   return (
     <div className="min-w-0 space-y-5">
@@ -76,6 +78,15 @@ export function OrdersHistoryPage() {
           ))}
         </div>
       </header>
+
+      {openShops > 1 && (
+        <p className="flex items-start gap-2.5 rounded-xl bg-info-soft px-3.5 py-3 text-caption text-foreground">
+          <Landmark className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
+          <span>
+            <b>{openShops} shops, {openShops} bills.</b> Each payment goes to that shop only. Bills of two shops never mix.
+          </span>
+        </p>
+      )}
 
       {isLoading ? (
         <div className="flex min-h-[40dvh] items-center justify-center">

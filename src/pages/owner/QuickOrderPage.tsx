@@ -51,6 +51,7 @@ import {
 } from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOrderStatus, useOwnerOrders } from '@/features/owner/hooks/useOrders'
+import { sizePrice } from '@/features/owner/sizes'
 import type { Product } from '@/features/owner/productTypes'
 import { cancelKotWaiting, type Order, type OrderChannel, type OrderStatusKey, type PaymentInput, type PaymentMethodKey } from '@/features/owner/orderTypes'
 import { CHANNEL_META } from '@/features/owner/orderStage'
@@ -59,7 +60,7 @@ import { OptionsDialog } from '@/features/pos/OptionsDialog'
 import { MenuPicker, type PickedLine } from '@/features/pos/MenuPicker'
 import { score, splitQty } from '@/features/pos/menuSearch'
 import { loadPrinter } from '@/features/pos/printing'
-import { useKotFor, useKotOnAccept, usePrintOrder } from '@/features/pos/usePrintOrder'
+import { useKotFor, useKotOnAccept, usePrintOrder, usePrintPaid } from '@/features/pos/usePrintOrder'
 import { PickupBoard } from '@/features/owner/components/PickupBoard'
 import { useServiceSettings } from '@/features/owner/hooks/useServiceSettings'
 import { PosTopBar } from '@/features/owner/components/PosTopBar'
@@ -282,6 +283,7 @@ export function QuickOrderPage() {
   const [clearAsk, setClearAsk] = useState(false)
   const qc = useQueryClient()
   const print = usePrintOrder()
+  const printPaid = usePrintPaid()
   const kotFor = useKotFor()
   const setStatus = useOrderStatus()
   const { data: products = [], isLoading } = useProducts()
@@ -1779,7 +1781,6 @@ export function QuickOrderPage() {
         open={payOpen}
         amount={total}
         busy={saving}
-        printable
         phone={phone}
         name={name}
         onClose={() => setPayOpen(false)}
@@ -1793,7 +1794,7 @@ export function QuickOrderPage() {
         name={collecting?.customerName}
         billRef={collecting?.invoiceNo ?? collecting?.token}
         onClose={() => setCollecting(null)}
-        onConfirm={(payment, andPrint) => {
+        onConfirm={(payment) => {
           const o = collecting
           if (!o) return
           setStatus.mutate(
@@ -1804,7 +1805,7 @@ export function QuickOrderPage() {
                 setCollecting(null)
                 if (target?.addTo?.id === o.id) resetBill()
                 void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
-                if (andPrint) void print(paidOrder, 'bill')
+                printPaid({ ...paidOrder, billPrintedAt: paidOrder.billPrintedAt ?? o.billPrintedAt })
               },
               onError: fail,
             },
@@ -3058,7 +3059,7 @@ function ItemEntry({
           type: 'product',
           id: p.id,
           name: v ? `${p.name} (${v.name})` : p.name,
-          unitPrice: v ? v.sellingPrice : (p.effectivePrice ?? p.sellingPrice),
+          unitPrice: v ? sizePrice(v) : (p.effectivePrice ?? p.sellingPrice),
           imageUrl: p.imageUrl,
           variant: v?.id,
           quantity,

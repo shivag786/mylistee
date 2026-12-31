@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { OrderCard } from './OrderCard'
-import { STAGE_CLASS, dayIST, orderPhone, orderStage, timeIST } from '../orderStage'
+import { STAGE_CLASS, dayIST, orderPhone, orderStage, timeIST, unpaidLabel } from '../orderStage'
 import { cn } from '@/utils/cn'
 
 /** Column sizes shared by the header and the rows (wide screens). */
@@ -83,12 +83,12 @@ export function OrderListRow({ order, ...card }: ComponentProps<typeof OrderCard
             'truncate text-small font-semibold',
             order.status === 'cancelled'
               ? 'text-destructive'
-              : order.paymentLabel
+              : order.paymentLabel || ((order.upiPaid ?? 0) > 0 && (order.amountDue ?? 1) <= 0)
                 ? 'text-success'
                 : 'text-warning',
           )}
         >
-          {order.status === 'cancelled' ? 'Cancelled' : (order.paymentLabel ?? 'Unpaid')}
+          {order.status === 'cancelled' ? 'Cancelled' : (order.paymentLabel ?? unpaidLabel(order))}
         </span>
         <span
           className={cn(

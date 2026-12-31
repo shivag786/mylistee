@@ -125,14 +125,17 @@ export function ProductsPanel() {
   }, [allProducts, filter, query, picked])
   const { visible, hasMore, sentinelRef } = useProgressiveReveal(products, 12)
 
-  // One promotion per product for the card badge — prefer the one running now.
-  const promoByProduct = useMemo(() => {
-    const map = new Map<string, Promotion>()
+  // The card's badges: one whole-dish promotion (the one running now first),
+  // and every promotion that is for some sizes only.
+  const promosByProduct = useMemo(() => {
+    const map = new Map<string, Promotion[]>()
     for (const promo of promotions ?? []) {
       // An ended offer no longer blocks "Add offer" on the card.
       if (!promo.productId || isPromotionOver(promo)) continue
-      const existing = map.get(promo.productId)
-      if (!existing || (promo.isActiveNow && !existing.isActiveNow)) map.set(promo.productId, promo)
+      const list = map.get(promo.productId) ?? []
+      const whole = promo.variants?.length ? undefined : list.find((p) => !p.variants?.length)
+      if (whole && (whole.isActiveNow || !promo.isActiveNow)) continue
+      map.set(promo.productId, [...list.filter((p) => p !== whole), promo])
     }
     return map
   }, [promotions])
@@ -286,7 +289,7 @@ export function ProductsPanel() {
                   onToggleVisible={toggleVisible}
                   onToggleStock={toggleStock}
                   onSmartOffer={setQuickFor}
-                  promotion={promoByProduct.get(product.id) ?? null}
+                  promotions={promosByProduct.get(product.id)}
                   onEditOffer={setEditingPromo}
                   busy={toggle.isPending}
                 />

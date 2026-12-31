@@ -9,7 +9,8 @@
  */
 import type { PublicPaymentOptions } from '@/features/businesses/publicTypes'
 
-export type PaymentChoice = 'online' | 'cod'
+/** upi: straight to the shop's own UPI ID, outside Listee. */
+export type PaymentChoice = 'online' | 'cod' | 'upi'
 
 export interface PaymentSplit {
   /** Taken online now. */
@@ -39,7 +40,7 @@ export function splitPayment(
   const whole = round2(total)
   const cash: PaymentSplit = { online: 0, fee: 0, atCounter: whole, chargedNow: 0 }
 
-  if (choice === 'cod' || !options?.onlineAvailable) return cash
+  if (choice !== 'online' || !options?.onlineAvailable) return cash
 
   let online = whole
   if (options.paymentMode === 'partial') {
@@ -64,9 +65,18 @@ export function splitPayment(
 
 /**
  * The choice to start the cart on. Online when it is on offer -- it is what
- * the shop set up -- and otherwise cash, which the server guarantees is offered
+ * the shop set up -- then the shop's own UPI, and otherwise cash, which the server guarantees is offered
  * whenever online is not.
  */
 export function defaultChoice(options: PublicPaymentOptions | undefined): PaymentChoice {
-  return options?.onlineAvailable ? 'online' : 'cod'
+  return paymentChoices(options)[0]
+}
+
+/** The ways this shop takes, paying now before paying later. */
+export function paymentChoices(options: PublicPaymentOptions | undefined): PaymentChoice[] {
+  const ways: PaymentChoice[] = []
+  if (options?.onlineAvailable) ways.push('online')
+  if (options?.upiAvailable) ways.push('upi')
+  if (options?.codAvailable || ways.length === 0) ways.push('cod')
+  return ways
 }

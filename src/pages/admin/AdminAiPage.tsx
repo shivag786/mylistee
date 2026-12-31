@@ -196,12 +196,12 @@ function IdeasPerAnswer({ current }: { current: number }) {
     <div className="space-y-1.5 border-t border-border pt-3">
       <Label htmlFor="ideas-per-answer">Ideas in one AI answer</Label>
       <div className="flex gap-2">
-        <Input id="ideas-per-answer" type="number" min={1} max={10} value={value} onChange={(e) => setValue(e.target.value)} className="h-10 w-24" />
+        <Input id="ideas-per-answer" type="number" min={1} max={5} value={value} onChange={(e) => setValue(e.target.value)} className="h-10 w-24" />
         <Button size="sm" variant="outline" onClick={() => save.mutate()} isLoading={save.isPending} disabled={Number(value) === current}>
           Save
         </Button>
       </div>
-      <p className="text-small text-text-muted">Offer ideas, combos, messages and AI growth ideas give this many at a time (1–10).</p>
+      <p className="text-small text-text-muted">Offer ideas, combos, messages and AI growth ideas give this many at a time (1–5).</p>
     </div>
   )
 }

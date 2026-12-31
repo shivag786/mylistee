@@ -5,6 +5,7 @@
 import { COMBO_DISHES, type Combo } from './comboTypes'
 import type { Product } from './productTypes'
 import { HOW_OFTEN, howOftenOf, type HowOften } from './spinBuilder'
+import { splitSizedId } from './sizes'
 import type { OfferType } from './types'
 import { priceAt } from '@/features/games/prizeDraft'
 import { rupees } from './components/grow/growTime'
@@ -17,7 +18,7 @@ export interface SpinTarget {
   name: string
   price: number
   imageUrl: string | null
-  /** Dishes already inside it: never offered free with it. */
+  /** Dishes already inside it, whatever their size: never offered free with it. */
   contains: string[]
 }
 
@@ -63,8 +64,9 @@ const MAX_FAIR_PERCENT = 20
 /** Prizes up to this many ₹ can come often; up to the second, sometimes. */
 const OFTEN_UPTO = 20
 const SOMETIMES_UPTO = 60
-/** Ideas of each sort, so the list stays short and mixed. */
+/** Ideas of each sort, so the list stays mixed; and all together, so it stays short. */
 const PER_SORT = 4
+export const MAX_IDEAS = 5
 
 export const dishPrice = (p: Product) => p.effectivePrice ?? p.sellingPrice
 
@@ -107,15 +109,18 @@ export function spinTargets(products: Product[], combos: Combo[]): SpinTarget[] 
       name: p.name,
       price: dishPrice(p),
       imageUrl: p.imageUrl,
-      contains: [p.id],
+      contains: [splitSizedId(p.id).productId],
     })),
   ]
 }
 
 /** What can be given free with it, cheapest first. */
-export function giftsFor(target: SpinTarget, products: Product[]): Product[] {
+export function giftsFor<P extends Product>(
+  target: Pick<SpinTarget, 'contains' | 'price'>,
+  products: P[],
+): P[] {
   return products
-    .filter((p) => sellable(p) && !target.contains.includes(p.id) && dishPrice(p) < target.price)
+    .filter((p) => sellable(p) && !target.contains.includes(splitSizedId(p.id).productId) && dishPrice(p) < target.price)
     .sort((a, b) => dishPrice(a) - dishPrice(b))
 }
 
@@ -188,6 +193,9 @@ export function comboStartPrice(total: number): number {
   return Math.max(1, Math.floor(total - off))
 }
 
+const comboWords = (dishes: { name: string; quantity: number }[]) =>
+  dishes.map((d) => (d.quantity > 1 ? `${d.quantity}× ${d.name}` : d.name)).join(' + ')
+
 /** A combo made only for the winner, or null while a dish or a lower price is missing. */
 export function comboPrize(
   dishes: { name: string; price: number; quantity: number }[],
@@ -198,10 +206,9 @@ export function comboPrize(
   const total = Math.round(dishes.reduce((sum, d) => sum + d.price * d.quantity, 0) * 100) / 100
   if (!Number.isInteger(price) || price <= 0 || price >= total) return null
   const give = Math.round((total - price) * 100) / 100
-  const names = dishes.map((d) => (d.quantity > 1 ? `${d.quantity}× ${d.name}` : d.name))
   return {
     gift: null,
-    title: `${names.join(' + ')} for ${rupees(price)}`,
+    title: `${comboWords(dishes)} for ${rupees(price)}`,
     type: 'combo',
     rewardValue: `${rupees(price)} COMBO`,
     weight: HOW_OFTEN[often].weight,
@@ -211,12 +218,35 @@ export function comboPrize(
   }
 }
 
+/** Something free with a combo made only for the wheel: the winner pays for the dishes. */
+export function comboGiftPrize(
+  dishes: { name: string; price: number; quantity: number }[],
+  gift: Product | null | undefined,
+  often: HowOften,
+): NewPrize | null {
+  if (!gift || dishes.length < COMBO_DISHES.min || dishes.length > COMBO_DISHES.max) return null
+  const total = Math.round(dishes.reduce((sum, d) => sum + d.price * d.quantity, 0) * 100) / 100
+  const give = dishPrice(gift)
+  return {
+    gift,
+    title: `Free ${gift.name} with ${comboWords(dishes)}`,
+    type: 'free_item',
+    rewardValue: `FREE ${gift.name}`,
+    weight: HOW_OFTEN[often].weight,
+    give,
+    pays: total,
+    share: Math.round((give / (give + total)) * 100),
+  }
+}
+
 /** A saved prize taken apart again, to change it on the same screen it was made on. */
 export interface PrizeParts {
   draft: SpinDraft | null
   dishes: { productId: string; quantity: number }[]
   /** The combo's price, as typed. */
   price: string
+  /** What came free with the combo instead of a lower price. */
+  gift?: string
   often: HowOften
 }
 
@@ -252,8 +282,11 @@ export function prizeParts(
   }
 
   const combo = /^(.+) for ₹([\d,]+)$/i.exec(prize.title)
-  if (!combo) return null
-  const dishes = combo[1].split(' + ').map((part) => {
+  const gifted = combo ? null : /^Free (.+) with (.+ \+ .+)$/i.exec(prize.title)
+  const gift = gifted && products.find((p) => sellable(p) && same(p.name, gifted[1]))
+  const words = combo?.[1] ?? (gift ? gifted[2] : null)
+  if (!words) return null
+  const dishes = words.split(' + ').map((part) => {
     const [, count, name] = /^(?:(\d)× )?(.+)$/.exec(part) ?? []
     const dish = products.find((p) => sellable(p) && same(p.name, name ?? ''))
     return dish ? { productId: dish.id, quantity: Number(count ?? 1) } : null
@@ -262,7 +295,8 @@ export function prizeParts(
   return {
     draft: null,
     dishes: dishes.filter((d) => d !== null),
-    price: combo[2].replaceAll(',', ''),
+    price: combo?.[2].replaceAll(',', '') ?? '',
+    ...(gift && { gift: gift.id }),
     often,
   }
 }
@@ -324,4 +358,5 @@ export function spinIdeas(
   return Array.from({ length: PER_SORT }, (_, i) => sorts.map((s) => s[i]))
     .flat()
     .filter(Boolean)
+    .slice(0, MAX_IDEAS)
 }

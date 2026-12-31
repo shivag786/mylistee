@@ -5,6 +5,7 @@ import type { GameDish } from '@/features/games/types'
 import { formatRupees } from '@/features/wallet/coinMoney'
 import { useProgressiveReveal } from '@/hooks/useProgressiveReveal'
 import { cn } from '@/utils/cn'
+import { SizeTag } from './SizeTag'
 
 export interface DishCount {
   productId: string
@@ -131,7 +132,7 @@ export function DishPicker({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-caption font-bold leading-tight text-foreground">
-                      {d.name}
+                      {d.dishName ?? d.name} <SizeTag size={d.size} className="align-middle" />
                     </span>
                     <span className="text-caption text-text-secondary">
                       {d.mrp !== null && <s className="mr-1.5">MRP {formatRupees(d.mrp)}</s>}

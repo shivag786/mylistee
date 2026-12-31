@@ -126,8 +126,13 @@ export interface GameBox {
 
 /** A dish a prize can be made of, at what customers pay for it today. */
 export interface GameDish {
+  /** The dish, or the dish and its size (owner/sizes.ts). */
   productId: string
+  /** With the size in it: "Momos (Half)". */
   name: string
+  /** The two apart, for a small tag; absent where nothing has sizes. */
+  dishName?: string
+  size?: string | null
   category: string | null
   imageUrl: string | null
   mrp: number | null

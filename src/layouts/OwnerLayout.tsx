@@ -17,6 +17,7 @@ import type { ShortMenu } from '@/features/owner/dailyMenu'
 import { useOwnerMenu } from '@/features/owner/hooks/useOwnerMenu'
 import { useAccess } from '@/features/owner/staffAccess'
 import { useAppConfig } from '@/hooks/useAppConfig'
+import { useOpenPart } from '@/hooks/useOpenPart'
 import { usePlanAccess } from '@/features/owner/hooks/usePlanAccess'
 import { SuspenseOutlet } from '@/app/PageLoader'
 import { StraightPrintSetup } from '@/features/pos/StraightPrintSetup'
@@ -33,6 +34,7 @@ const POS_MENU_KEY = 'listee.posMenu'
 
 export function OwnerLayout() {
   const location = useLocation()
+  useOpenPart()
   // POS screens (Dine-in · Pickup · Orders, POS billing): the sidebar starts hidden for
   // room; the owner's own choice (Show / Hide menu) is remembered.
   const isPos = [ROUTES.owner.quickOrder, ROUTES.owner.pos, ROUTES.owner.orders].some((p) => location.pathname.startsWith(p))

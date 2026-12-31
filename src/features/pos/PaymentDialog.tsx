@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Banknote, CreditCard, NotebookPen, Smartphone, Split } from 'lucide-react'
+import { Split } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,15 +9,11 @@ import { cn } from '@/utils/cn'
 import type { PaymentInput, PaymentMethodKey } from '@/features/owner/orderTypes'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { getBillingSettings, qrSvg, upiPayee, upiPayLink } from '@/features/pos/upi'
+import { PayWayTiles } from './PayWayTiles'
+import { PAY_WAYS, type PayWay } from './payWays'
 
-type Way = 'cod' | 'upi' | 'card' | 'credit'
-
-const WAYS: { key: Way; label: string; icon: typeof Banknote }[] = [
-  { key: 'cod', label: 'Cash', icon: Banknote },
-  { key: 'upi', label: 'UPI', icon: Smartphone },
-  { key: 'card', label: 'Card', icon: CreditCard },
-  { key: 'credit', label: 'Khata', icon: NotebookPen },
-]
+type Way = PayWay
+const WAYS = PAY_WAYS
 
 const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const round = (n: number) => Math.round(n * 100) / 100
@@ -28,10 +24,9 @@ interface PaymentDialogProps {
   /** What is left to collect. */
   amount: number
   onClose: () => void
-  onConfirm: (payment: PaymentInput, print: boolean) => void
+  /** Saved; the bill prints by itself where the printer is set to (usePrintPaid). */
+  onConfirm: (payment: PaymentInput) => void
   busy?: boolean
-  /** Offer "Save & print" next to "Save". */
-  printable?: boolean
   /** The customer's mobile and name, when already known (for khata). */
   phone?: string | null
   name?: string | null
@@ -43,7 +38,7 @@ interface PaymentDialogProps {
  * Take a bill's payment: one way (cash / UPI / card / khata), or split
  * between them ("₹300 cash + rest UPI"). Khata needs the customer's mobile.
  */
-export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printable, phone, name, billRef }: PaymentDialogProps) {
+export function PaymentDialog({ open, amount, onClose, onConfirm, busy, phone, name, billRef }: PaymentDialogProps) {
   const [split, setSplit] = useState(false)
   const [one, setOne] = useState<Way | null>(null)
   const [parts, setParts] = useState<Record<Way, string>>({ cod: '', upi: '', card: '', credit: '' })
@@ -82,12 +77,12 @@ export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printabl
     setParts((p) => ({ ...p, [way]: rest > 0 ? String(rest) : '' }))
   }
 
-  function confirm(print: boolean) {
+  function confirm() {
     if (!ready) return
     const who = khata ? { customerPhone: kPhone, customerName: kName.trim() || undefined } : {}
-    if (!split) return onConfirm({ paid: one as PaymentMethodKey, ...who }, print)
+    if (!split) return onConfirm({ paid: one as PaymentMethodKey, ...who })
     const used = WAYS.filter((w) => values[w.key] > 0).map((w) => ({ method: w.key as PaymentMethodKey, amount: values[w.key] }))
-    onConfirm(used.length === 1 ? { paid: used[0].method, ...who } : { payments: used, ...who }, print)
+    onConfirm(used.length === 1 ? { paid: used[0].method, ...who } : { payments: used, ...who })
   }
 
   return (
@@ -99,29 +94,13 @@ export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printabl
         </DialogHeader>
 
         {!split ? (
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How was it paid">
-            {WAYS.map((w) => (
-              <button
-                key={w.key}
-                type="button"
-                role="radio"
-                aria-checked={one === w.key}
-                onClick={() => setOne(w.key)}
-                className={cn(
-                  'flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 text-body font-bold transition-colors',
-                  one === w.key ? 'border-primary bg-primary-soft text-primary' : 'border-border text-foreground hover:bg-surface-muted',
-                )}
-              >
-                <w.icon className="size-5" aria-hidden /> {w.label}
-              </button>
-            ))}
-          </div>
+          <PayWayTiles ways={WAYS} value={one} onChange={setOne} label="How was it paid" className="grid-cols-2" />
         ) : (
           <div className="space-y-2">
             {WAYS.map((w) => (
               <div key={w.key} className="flex items-center gap-2">
-                <Label htmlFor={`pay-${w.key}`} className="flex w-20 shrink-0 items-center gap-1.5 text-caption font-semibold">
-                  <w.icon className="size-4 text-text-muted" aria-hidden /> {w.label}
+                <Label htmlFor={`pay-${w.key}`} className={cn('flex h-10 w-24 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-caption font-bold', values[w.key] > 0 ? w.on : w.off)}>
+                  <w.icon className="size-4" aria-hidden /> {w.label}
                 </Label>
                 <div className="relative flex-1">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">₹</span>
@@ -184,21 +163,10 @@ export function PaymentDialog({ open, amount, onClose, onConfirm, busy, printabl
           </div>
         )}
 
-        <DialogFooter className="gap-2">
-          <Button
-            variant={printable ? 'outline' : 'primary'}
-            className={cn(!printable && 'w-full')}
-            onClick={() => confirm(false)}
-            disabled={!ready || (!!printable && busy)}
-            isLoading={!printable && busy}
-          >
+        <DialogFooter>
+          <Button size="lg" className="w-full" onClick={confirm} disabled={!ready} isLoading={busy}>
             Save
           </Button>
-          {printable && (
-            <Button onClick={() => confirm(true)} disabled={!ready} isLoading={busy}>
-              Save &amp; print
-            </Button>
-          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Flame, Image as ImageIcon, LayoutGrid, Layers, Rows3, Search, Star, X } from 'lucide-react'
+import { sizePrice } from '@/features/owner/sizes'
 import type { Product, ProductCategory } from '@/features/owner/productTypes'
 import type { Combo } from '@/features/owner/comboTypes'
 import { cn } from '@/utils/cn'
@@ -189,7 +190,7 @@ export const MenuPicker = forwardRef<MenuPickerHandle, MenuPickerProps>(function
       type: 'product',
       id: p.id,
       name: v ? `${p.name} (${v.name})` : p.name,
-      unitPrice: v ? v.sellingPrice : (p.effectivePrice ?? p.sellingPrice),
+      unitPrice: v ? sizePrice(v) : (p.effectivePrice ?? p.sellingPrice),
       imageUrl: p.imageUrl,
       variant: v?.id,
       quantity: qty,
@@ -458,7 +459,7 @@ function MenuEntry({
   const name = isCombo ? entry.combo.name : entry.product.name
   const image = isCombo ? (entry.combo.imageUrl ?? entry.combo.items.find((i) => i.imageUrl)?.imageUrl ?? null) : entry.product.imageUrl
   const variants = isCombo ? [] : entry.product.variants
-  const price = isCombo ? entry.combo.comboPrice : variants.length ? Math.min(...variants.map((v) => v.sellingPrice)) : (entry.product.effectivePrice ?? entry.product.sellingPrice)
+  const price = isCombo ? entry.combo.comboPrice : variants.length ? Math.min(...variants.map(sizePrice)) : (entry.product.effectivePrice ?? entry.product.sellingPrice)
   const hasAddons = !isCombo && entry.product.addons.length > 0
   const tag = isCombo ? 'Combo' : entry.product.isBestseller ? 'Bestseller' : entry.product.isTodaysSpecial ? 'Special' : null
 
@@ -478,7 +479,7 @@ function MenuEntry({
           onClick={() => onPick(v.id)}
           className="rounded-lg border border-border bg-surface px-2 py-1 text-small font-semibold text-foreground hover:border-primary hover:bg-primary-soft hover:text-primary"
         >
-          {v.name} <span className="font-bold">{money(v.sellingPrice)}</span>
+          {v.name} <span className="font-bold">{money(sizePrice(v))}</span>
         </button>
       ))}
     </span>

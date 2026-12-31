@@ -42,6 +42,40 @@ export function useOrderStatus() {
   })
 }
 
+/** UPI payments to check in the bank; quiet for staff who do not collect money. */
+export function useUpiChecks(enabled = true) {
+  return useQuery({
+    queryKey: ['owner', 'orders', 'upi-checks'],
+    queryFn: ownerOrderService.upiChecks,
+    enabled,
+    refetchInterval: 10_000,
+    retry: false,
+  })
+}
+
+export function useAnswerUpi() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { ids: string[]; received: boolean }) => ownerOrderService.answerUpi(v.ids, v.received),
+    onSuccess: (checks) => {
+      qc.setQueryData(['owner', 'orders', 'upi-checks'], checks)
+      void qc.invalidateQueries({ queryKey: ['owner', 'orders'] })
+      void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+    },
+  })
+}
+
+export function useCompleteMany() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ownerOrderService.completeMany,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['owner'] })
+      void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+    },
+  })
+}
+
 /** +N minutes on an order's timer. */
 export function useAddTime() {
   const qc = useQueryClient()

@@ -30,6 +30,27 @@ export interface OrderSummary {
   payments: { method: string; label: string; orders: number; amount: number }[]
 }
 
+export interface CompletedMany {
+  done: string[]
+  /** The money taken now. */
+  amount: number
+  skipped: { id: string; token: string | null; reason: string }[]
+}
+
+/** Payments to the shop's own UPI that wait for its word. */
+export interface UpiChecks {
+  waiting: Order[]
+  /** Asked on an earlier day and never answered. */
+  old: Order[]
+  /** Checked by hand today. */
+  today: number
+  week: { checked: number; missing: number; missingAmount: number }
+  /** The shop marks UPI bills paid without checking: nothing is asked. */
+  autoPaid: boolean
+  /** Many checks today and Listee Pay is not on. */
+  suggestListeePay: boolean
+}
+
 export type OrderSearchPage = Paginated<Order> & { meta: PaginationMeta & { summary?: OrderSummary } }
 
 export const ownerOrderService = {
@@ -72,6 +93,17 @@ export const ownerOrderService = {
       customerName: payment?.customerName,
       reason: reason?.trim() || undefined,
     }),
+
+  /** Many orders paid and done in one tap; one that can not be closed never stops the others. */
+  completeMany: (orders: { id: string; payment_method: PaymentMethodKey }[]): Promise<CompletedMany> =>
+    apiClient.post<CompletedMany>('business/orders/complete', { orders }),
+
+  /** Payments to the shop's own UPI it still has to find in its bank. */
+  upiChecks: (): Promise<UpiChecks> => apiClient.get<UpiChecks>('business/orders/upi-checks'),
+
+  /** The shop looked at its bank: the money is there, or it is not. */
+  answerUpi: (orders: string[], received: boolean): Promise<UpiChecks> =>
+    apiClient.post<UpiChecks>('business/orders/upi-checks', { orders, received }),
 
   /** A few more minutes on the timer; the customer is told the new time. */
   addTime: (id: string, addMinutes: number): Promise<Order> =>

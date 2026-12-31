@@ -73,11 +73,12 @@ import {
 } from '@/features/owner/payMessage'
 import { SettingsHeader } from '@/features/owner/components/SettingsHeader'
 import { SettingsRow } from '@/features/owner/components/SettingsRow'
-import { ListeePaySwitch } from '@/features/owner/components/ListeePaySwitch'
+import { PayWays, RepeatOrderSetting } from '@/features/owner/components/PayWays'
 import { ShopPreviewDialog } from '@/features/owner/components/ShopPreviewDialog'
 import type { PreviewKind } from '@/features/store/shopPreview'
 import { useConnectedPrinter, usePrinterSettings } from '@/features/pos/printerStore'
 import { paperLabel } from '@/features/pos/printing'
+import { OwnerSearchBox, OwnerSearchResults } from '@/features/owner/components/OwnerSearch'
 import { UpiSettings } from '@/features/pos/UpiSettings'
 import { usePosBilling } from '@/features/pos/upi'
 
@@ -107,6 +108,7 @@ const INSIDE_SUMMARY: Record<string, string> = {
  */
 export function OwnerSettingsPage() {
   usePageTitle('Settings')
+  const [query, setQuery] = useState('')
   const { data: business, isLoading, isError, refetch } = useOwnerBusiness()
   const { data: config } = useAppConfig()
   const pay = usePayMessage()
@@ -198,6 +200,9 @@ export function OwnerSettingsPage() {
         <p className="text-caption text-text-secondary">Tap a box to change it.</p>
       </header>
 
+      <OwnerSearchBox query={query} onQuery={setQuery} />
+      {query.trim() && <OwnerSearchResults query={query} />}
+
       <Stagger className="grid gap-3 sm:grid-cols-2">
         {shown.map((b) => (
           <StaggerItem key={b.to} className={cn(b.main && 'sm:col-span-2')}>
@@ -275,7 +280,7 @@ export function OrderKotSettingsPage() {
         <ErrorState onRetry={() => void refetch()} />
       ) : (
         <>
-          <Section title="Kitchen ticket (KOT)">
+          <Section id="kot" title="Kitchen ticket (KOT)">
             <SettingsRow
               icon={<UtensilsCrossed className="size-5" />}
               title="Dine-in"
@@ -314,7 +319,16 @@ export function OrderKotSettingsPage() {
             </SettingsRow>
           </Section>
 
-          <Section title="Final bill">
+          {business && (
+            <Section id="pay-ways" title="How customers pay you">
+              <PayWays business={business} />
+            </Section>
+          )}
+          <Section id="same-bill" title="When a customer orders again">
+            <RepeatOrderSetting />
+          </Section>
+
+          <Section id="final-bill" title="Final bill">
             <PayMessageRow />
             <LinkRow to={ROUTES.owner.settingsBill} icon={<ReceiptText className="size-5" />} title="Bill design: names, GST, address and logo" />
           </Section>
@@ -343,8 +357,8 @@ export function OrderKotSettingsPage() {
 
 /**
  * Where customers can order and pay by themselves: from the QR on their table,
- * from the online menu without scanning one, and online with Listee Pay. All
- * three are the owner's own switches and work at once. With either order switch
+ * or from the online menu without scanning one. Both
+ * are the owner's own switches and work at once. With either order switch
  * off, that menu still shows, without the Add button; the preview shows both.
  */
 function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
@@ -360,7 +374,7 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
   }
 
   return (
-    <Section title="Customer orders">
+    <Section id="customer-orders" title="Customer orders">
       <SettingsRow
         icon={<QrCode className="size-5" />}
         title="Table QR orders"
@@ -395,7 +409,6 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
           aria-label="Online menu orders"
         />
       </SettingsRow>
-      <ListeePaySwitch business={business} />
       {(tableOn || onlineOn) && business.closedUntil && (
         <p className="bg-warning-soft px-4 py-3 text-small font-medium text-foreground">
           Your shop is closed until {formatClosedUntil(business.closedUntil)}. Orders start after that.{' '}
@@ -459,6 +472,7 @@ export function NotificationSettingsPage() {
           hint="Get a notification on this phone for every new order, even when the app is closed."
         />
         <TestAlertRow />
+        <div id="sound">
         <SettingsRow icon={<Volume2 className="size-5" />} title="New order sound" hint="Ring while the app is open. Applies to this device.">
           <Switch
             checked={sound}
@@ -469,6 +483,7 @@ export function NotificationSettingsPage() {
             aria-label="New order sound"
           />
         </SettingsRow>
+        </div>
       </Section>
     </div>
   )
@@ -496,7 +511,7 @@ export function ShopAvailabilityPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <SettingsHeader title="Shop open / closed" hint="Close for a holiday, pause orders, or switch delivery." icon={<Store className="size-5" />} />
-      <Section title="Shop availability">
+      <Section id="shop-open" title="Shop availability">
         <SettingsRow
           icon={<Store className="size-5" />}
           title="Shop closed"
@@ -543,7 +558,9 @@ export function ShopAvailabilityPage() {
             aria-label="Show menu only (pause orders)"
           />
         </SettingsRow>
-        <DeliveryRow />
+        <div id="delivery">
+          <DeliveryRow />
+        </div>
       </Section>
       <CloseShopDialog open={closing} onClose={() => setClosing(false)} />
     </div>
@@ -683,9 +700,9 @@ function CloseShopDialog({ open, onClose }: { open: boolean; onClose: () => void
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section id={id} className="space-y-2">
       <h2 className="px-1 text-caption font-semibold uppercase tracking-wide text-text-muted">
         {title}
       </h2>

@@ -16,6 +16,7 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import {
   PROMOTION_STATUS_TONE,
+  promotionItem,
   promotionSummary,
   type Promotion,
 } from '@/features/owner/promotionTypes'
@@ -91,7 +92,7 @@ export function AllPromotions({
                   </p>
                   <p className="mt-0.5 inline-flex items-center gap-1 text-small text-text-muted">
                     <Package className="size-3" aria-hidden />
-                    {p.productName ?? 'All products'}
+                    {promotionItem(p)}
                   </p>
                 </div>
 

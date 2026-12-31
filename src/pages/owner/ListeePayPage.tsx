@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/feedback/ErrorState'
 import { ListeePaySwitch } from '@/features/owner/components/ListeePaySwitch'
 import { payoutDetail, type Payout, type PayoutStatus } from '@/features/payouts/payoutService'
 import { ROUTES } from '@/constants/routes'
+import { WhyListeePay } from '@/features/owner/components/WhyListeePay'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { apiClient } from '@/services/apiClient'
@@ -148,6 +149,7 @@ export function ListeePayPage() {
           <ListeePaySwitch business={business} />
         </Card>
       )}
+      {business?.listeePay && (!business.listeePay.on || business.listeePay.blocker) && <WhyListeePay business={business} />}
 
       {d.bank && <BankLine bank={d.bank} />}
 

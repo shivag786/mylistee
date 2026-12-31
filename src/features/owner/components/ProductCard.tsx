@@ -17,8 +17,8 @@ interface ProductCardProps {
   onToggleVisible: (product: Product, value: boolean) => void
   onToggleStock: (product: Product, value: boolean) => void
   onSmartOffer: (product: Product) => void
-  /** Existing product-scoped promotion (any status), if any. */
-  promotion?: Promotion | null
+  /** Its offers: one for the whole dish, or one for some of its sizes each. */
+  promotions?: Promotion[]
   onEditOffer: (promotion: Promotion) => void
   busy?: boolean
 }
@@ -36,12 +36,16 @@ export function ProductCard({
   onToggleVisible,
   onToggleStock,
   onSmartOffer,
-  promotion,
+  promotions = [],
   onEditOffer,
   busy,
 }: ProductCardProps) {
   const hasOffer = Boolean(product.activeOffer)
   const effective = product.effectivePrice ?? product.sellingPrice
+  // Room for one more offer while a size has none.
+  const canAddOffer =
+    promotions.every((p) => p.variants?.length) &&
+    (product.variants.length === 0 ? promotions.length === 0 : product.variants.some((v) => !promotions.some((p) => p.variants?.includes(v.id))))
   // What the shop keeps per unit when paid online (known once /config loads);
   // cash keeps the full price — no commission on the subscription.
   const { data: config } = useAppConfig()
@@ -168,8 +172,9 @@ export function ProductCard({
         )}
 
         <div className="flex flex-wrap gap-1">
-          {promotion && (
+          {promotions.map((promotion) => (
             <button
+              key={promotion.id}
               type="button"
               onClick={() => onEditOffer(promotion)}
               aria-label={`Edit offer: ${promotion.name}`}
@@ -181,7 +186,7 @@ export function ProductCard({
                 <Pencil className="size-3 shrink-0" aria-hidden />
               </Badge>
             </button>
-          )}
+          ))}
           {product.isTodaysSpecial && (
             <Badge tone="warning" className="gap-1">
               <Sparkles className="size-3" aria-hidden /> Special
@@ -195,7 +200,7 @@ export function ProductCard({
           {product.isRecommended && <Badge tone="info">Recommended</Badge>}
         </div>
 
-        {!promotion && (
+        {canAddOffer && (
           <button
             type="button"
             onClick={() => onSmartOffer(product)}

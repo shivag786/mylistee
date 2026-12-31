@@ -14,6 +14,7 @@ import { FilterChip } from '@/features/owner/components/FilterChip'
 import { COMMON_RATES, FSSAI_PATTERN, GSTIN_PATTERN, gstinState, gstOn, OTHER_RATES, useSaveGst } from '@/features/owner/gst'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { useProducts } from '@/features/owner/hooks/useProducts'
+import { UpiSettings } from '@/features/pos/UpiSettings'
 import { usePosBilling, type BillingSettings } from '@/features/pos/upi'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { ApiError } from '@/types/api'
@@ -23,24 +24,33 @@ import { toast } from '@/utils/toast'
 
 /** "Do you have a GST number?" — No ends it there; Yes asks only what a GST bill needs. */
 export function GstPage() {
-  usePageTitle('GST')
+  usePageTitle('GST billing & UPI')
   const billing = usePosBilling()
+  const { data: shop } = useOwnerBusiness()
   return (
     <div className="space-y-5">
       <header className="flex items-center gap-1">
         <Link to={ROUTES.owner.profile} aria-label="Back to shop profile" className="-ml-2 grid size-11 place-items-center rounded-xl outline-none hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-primary">
           <ChevronLeft className="size-6" aria-hidden />
         </Link>
-        <h1 className="text-title font-bold text-foreground">GST</h1>
+        <h1 className="text-title font-bold text-foreground">GST billing &amp; UPI</h1>
       </header>
       {billing.isLoading ? (
         <div className="flex min-h-[40dvh] items-center justify-center">
-          <Spinner size={32} label="Loading GST settings" />
+          <Spinner size={32} label="Loading GST and UPI settings" />
         </div>
       ) : !billing.data ? (
         <ErrorState onRetry={() => void billing.refetch()} />
       ) : (
-        <GstForm billing={billing.data} />
+        <>
+          <section id="upi" className="max-w-2xl space-y-2">
+            <h2 className="text-body-lg font-bold text-foreground">Your UPI</h2>
+            <UpiSettings billing={billing.data} shopName={shop?.name ?? 'your shop'} />
+          </section>
+          <div id="gst">
+            <GstForm billing={billing.data} />
+          </div>
+        </>
       )}
     </div>
   )

@@ -464,7 +464,7 @@ function ProductRow({
   }, [focus])
 
   const add = onAdd ? () => onAdd(dish.cartItem) : undefined
-  const sizes = (product.variants ?? []).map((v) => `${v.label ?? v.name} ₹${v.sellingPrice}`).join(' · ')
+  const sizes = product.variants ?? []
   const control = add && (
     <AddControl
       qty={qty}
@@ -510,14 +510,33 @@ function ProductRow({
 
         <div className="mt-1 flex items-baseline gap-1.5">
           <span className={`text-body font-bold ${hasOffer ? 'text-success' : 'text-foreground'}`}>₹{dish.price}</span>
-          {sizes && <span className="text-small text-text-secondary">onwards</span>}
+          {sizes.length > 0 && <span className="text-small text-text-secondary">onwards</span>}
           {dish.strikePrice != null && <span className="text-small text-text-muted line-through">₹{dish.strikePrice}</span>}
           {product.discountPercent > 0 && !hasOffer && (
             <Badge size="sm" className="offer-tag bg-offer-soft text-offer">{product.discountPercent}% off</Badge>
           )}
         </div>
 
-        {sizes && <p className="mt-0.5 text-small text-text-secondary">{sizes}</p>}
+        {sizes.length > 0 && (
+          <p className="mt-0.5 text-small text-text-secondary">
+            {sizes.map((v, i) => {
+              const now = v.effectivePrice ?? v.sellingPrice
+              return (
+                <span key={v.id}>
+                  {i > 0 && ' · '}
+                  {v.label ?? v.name}{' '}
+                  {now < v.sellingPrice ? (
+                    <>
+                      <span className="font-semibold text-success">₹{now}</span> <s className="text-text-muted">₹{v.sellingPrice}</s>
+                    </>
+                  ) : (
+                    `₹${now}`
+                  )}
+                </span>
+              )
+            })}
+          </p>
+        )}
 
         {(((product.orderCount ?? 0) > 0 || product.isPopular) ||
           product.isBestseller ||

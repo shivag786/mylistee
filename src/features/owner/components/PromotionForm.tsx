@@ -32,6 +32,8 @@ import {
   type PromotionTypeKey,
 } from '../promotionTypes'
 import type { Product } from '../productTypes'
+import { offerStart, sizeLabel } from '../sizes'
+import { OfferSizes } from './OfferSizes'
 
 interface PromotionFormProps {
   open: boolean
@@ -59,6 +61,8 @@ interface State {
   priority: string
   autoStart: boolean
   autoStop: boolean
+  /** Sizes ticked; null until the owner changes them. */
+  sizes: string[] | null
 }
 
 function initial(promotion: Promotion | null): State {
@@ -77,6 +81,7 @@ function initial(promotion: Promotion | null): State {
     priority: promotion?.priority != null ? String(promotion.priority) : '0',
     autoStart: promotion?.autoStart ?? true,
     autoStop: promotion?.autoStop ?? true,
+    sizes: null,
   }
 }
 
@@ -137,6 +142,25 @@ export function PromotionForm({
   const needsValue = !isBogo
   const valueIsPercent = t === 'percentage' || (hasDiscountTypeChoice && form.discountType === 'percentage')
 
+  // Sizes of the dish, and those the offer is on.
+  const sizes = product
+    ? product.variants.map((v) => ({ id: v.id, label: sizeLabel(v), price: v.sellingPrice }))
+    : (promotion?.productSizes ?? [])
+  const firstSizes = promotion
+    ? sizes.map((s) => s.id).filter((id) => !promotion.variants?.length || promotion.variants.includes(id))
+    : offerStart(product?.variants ?? [])
+  const picked = form.sizes ?? firstSizes
+  const percentOff = valueIsPercent
+  const lowest = Math.min(...sizes.filter((s) => picked.includes(s.id)).map((s) => s.price))
+
+  /** A size's new price; null where the offer does not change one plate's price. */
+  function priceAfter(price: number): number | null {
+    const off = Number(form.value)
+    if (isBogo || isQuantity || !(off > 0)) return null
+    const left = percentOff ? price - (price * off) / 100 : price - off
+    return left > 0 ? Math.round(left * 100) / 100 : null
+  }
+
   async function handleSubmit() {
     if (!form.name.trim()) {
       setError('Give this promotion a name.')
@@ -146,11 +170,20 @@ export function PromotionForm({
       setError('Enter a discount value.')
       return
     }
+    if (sizes.length > 0 && picked.length === 0) {
+      setError('Pick at least one size.')
+      return
+    }
+    if (needsValue && !percentOff && Number(form.value) >= lowest) {
+      setError('That’s more than the price of the size.')
+      return
+    }
 
     const values: PromotionFormValues = {
       promotion_type: t,
       name: form.name.trim(),
       product_id: targetProductId,
+      ...(sizes.length > 0 ? { variants: picked } : {}),
       priority: form.priority ? Number(form.priority) : 0,
       auto_start: form.autoStart,
       auto_stop: form.autoStop,
@@ -251,6 +284,8 @@ export function PromotionForm({
               </p>
             </div>
           )}
+
+          <OfferSizes sizes={sizes} picked={picked} onChange={(ids) => set('sizes', ids)} after={priceAfter} />
 
           <div className="space-y-1.5">
             <Label htmlFor="promo-name">Name</Label>

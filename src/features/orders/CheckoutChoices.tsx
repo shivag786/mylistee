@@ -4,7 +4,7 @@
  * shop's settings always look the same.
  */
 import { motion } from 'framer-motion'
-import { Banknote, Bike, CheckCircle2, Smartphone, Store, Timer } from 'lucide-react'
+import { Banknote, Bike, CheckCircle2, Clock, Smartphone, Store, Timer } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { TableArt } from './TableArt'
 import type { PaymentChoice } from './paymentSplit'
@@ -234,31 +234,40 @@ export function ReadyInNote({ minutes }: { minutes: number }) {
   )
 }
 
-const PAYMENT_OPTIONS = [
-  { key: 'online', icon: Smartphone },
-  { key: 'cod', icon: Banknote },
-] as const satisfies ReadonlyArray<{ key: PaymentChoice; icon: typeof Smartphone }>
-
-/** "Cash on delivery" only reads right for delivery; otherwise it is paid at the counter. */
-function codLabel(serviceType: ServiceType): string {
-  return serviceType === 'delivery' ? 'Cash on delivery' : 'Pay at counter'
+/** Each way to pay in the customer's words. With the shop's UPI on offer the choice is when, not how. */
+function payTile(key: PaymentChoice, choices: PaymentChoice[], serviceType: ServiceType) {
+  const upi = choices.includes('upi')
+  const delivery = serviceType === 'delivery'
+  switch (key) {
+    case 'online':
+      return { icon: Smartphone, title: 'Pay online', hint: 'UPI · Cards · Wallets' }
+    case 'upi':
+      return { icon: Smartphone, title: choices.includes('online') ? 'Pay the shop’s UPI' : 'Pay now', hint: 'UPI: GPay, PhonePe, Paytm' }
+    default:
+      return upi
+        ? { icon: Clock, title: 'Pay later', hint: delivery ? 'When it arrives, or here before that' : 'At the shop, or here before you leave' }
+        : { icon: Banknote, title: delivery ? 'Cash on delivery' : 'Pay at counter', hint: delivery ? 'Pay when it arrives' : 'Pay when you collect' }
+  }
 }
 
 export function PaymentPicker({
+  choices = ['online', 'cod'],
   value,
   onChange,
   serviceType,
 }: {
+  choices?: PaymentChoice[]
   value: PaymentChoice
   onChange: (next: PaymentChoice) => void
   serviceType: ServiceType
 }) {
   return (
     <div className="space-y-2">
-      <p className="text-caption font-bold text-foreground">Pay with</p>
+      <p className="text-caption font-bold text-foreground">{choices.includes('upi') ? 'When do you want to pay?' : 'Pay with'}</p>
       <div role="radiogroup" className="grid grid-cols-2 gap-2">
-        {PAYMENT_OPTIONS.map(({ key, icon: Icon }) => {
+        {choices.map((key, i) => {
           const active = value === key
+          const { icon: Icon, title, hint } = payTile(key, choices, serviceType)
           return (
             <button
               key={key}
@@ -268,6 +277,7 @@ export function PaymentPicker({
               onClick={() => onChange(key)}
               className={cn(
                 'relative flex flex-col items-start gap-1 rounded-2xl border-2 p-3 text-left transition-all active:scale-[0.98]',
+                choices.length % 2 === 1 && i === choices.length - 1 && 'col-span-2',
                 active
                   ? 'border-primary bg-primary-soft'
                   : 'border-border bg-surface hover:border-border-strong',
@@ -290,14 +300,10 @@ export function PaymentPicker({
                 <Icon className="size-5" aria-hidden />
               </span>
               <span className="text-caption font-bold text-foreground">
-                {key === 'online' ? 'Pay online' : codLabel(serviceType)}
+                {title}
               </span>
               <span className="text-[11px] leading-tight text-text-muted">
-                {key === 'online'
-                  ? 'UPI · Cards · Wallets'
-                  : serviceType === 'delivery'
-                    ? 'Pay when it arrives'
-                    : 'Pay when you collect'}
+                {hint}
               </span>
             </button>
           )

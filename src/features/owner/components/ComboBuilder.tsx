@@ -23,9 +23,22 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { cn } from '@/utils/cn'
 import { COMBO_DISHES, type Combo, type ComboFormValues } from '../comboTypes'
-import type { Product } from '../productTypes'
+import { bySize, sizedId, splitSizedId, type SizedProduct } from '../sizes'
+import { GiftPicker } from './GiftPicker'
+import { SizeTag } from './SizeTag'
+import { SegmentedControl } from '@/components/navigation/SegmentedControl'
+
+/** How the combo is priced: a price of its own, money off, or one more item free. */
+type PriceWay = 'price' | 'percent' | 'off' | 'free'
+const PRICE_WAYS: { value: PriceWay; label: string }[] = [
+  { value: 'percent', label: '% off' },
+  { value: 'off', label: '₹ off' },
+  { value: 'free', label: 'Free item' },
+  { value: 'price', label: 'My price' },
+]
 
 interface Picked {
+  /** The dish, or the dish and its size (sizes.ts). */
   productId: string
   name: string
   imageUrl: string | null
@@ -103,7 +116,10 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
   const didDefaultSection = useRef(false)
   const [picked, setPicked] = useState<Picked[]>([])
   const [name, setName] = useState('')
-  const [comboPrice, setComboPrice] = useState('')
+  const [way, setWay] = useState<PriceWay>('percent')
+  /** What was typed for `way`: the price, % or ₹ off. */
+  const [amount, setAmount] = useState('')
+  const [giftId, setGiftId] = useState<string | null>(null)
   const [coins, setCoins] = useState('')
   const [walletCoins, setWalletCoins] = useState(false)
   const [coinsAccepted, setCoinsAccepted] = useState('')
@@ -118,7 +134,9 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
   useEffect(() => {
     if (!open) return
     setName(combo?.name ?? '')
-    setComboPrice(combo ? String(combo.comboPrice) : '')
+    setWay(combo ? 'price' : 'percent')
+    setAmount(combo ? String(combo.comboPrice) : '')
+    setGiftId(null)
     setCoins(combo?.coinsEarned != null ? String(combo.coinsEarned) : '')
     setWalletCoins(combo?.walletCoinsAccepted ?? false)
     setCoinsAccepted(combo?.coinsAccepted ? String(combo.coinsAccepted) : '')
@@ -134,7 +152,7 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
     setPicked(
       combo
         ? combo.items.map((i) => ({
-            productId: i.productId,
+            productId: sizedId(i.productId, i.variant),
             name: i.name ?? 'Product',
             imageUrl: i.imageUrl,
             sellingPrice: i.sellingPrice ?? 0,
@@ -157,19 +175,39 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
     setSectionId(sections.length > 0 ? sections[0].id : 'all')
   }, [open, sections])
 
+  // Half and Full are dishes of their own here.
+  const sized = useMemo(() => bySize(products ?? []), [products])
   const visibleProducts = useMemo(() => {
-    const list = products ?? []
+    const list = sized
     return sectionId === 'all' ? list : list.filter((p) => p.categoryId === sectionId)
-  }, [products, sectionId])
+  }, [sized, sectionId])
 
   const { visible: shownProducts, hasMore, sentinelRef } = useProgressiveReveal(visibleProducts, 12)
 
   const totalPrice = picked.reduce((sum, p) => sum + p.sellingPrice * p.quantity, 0)
-  const priceNum = Number(comboPrice) || 0
-  const savings = Math.max(0, totalPrice - priceNum)
+  // One more item given with the dishes, which are paid for in full.
+  const inside = new Set(picked.map((p) => splitSizedId(p.productId).productId))
+  const gifts = sized
+    .filter((p) => p.isVisible && p.inStock && p.sellingPrice > 0 && !inside.has(splitSizedId(p.id).productId))
+    .sort((a, b) => a.sellingPrice - b.sellingPrice)
+  const gift = way === 'free' ? gifts.find((g) => g.id === giftId) : undefined
+  const typed = Number(amount) || 0
+  const priceNum =
+    way === 'price'
+      ? typed
+      : way === 'free'
+        ? gift
+          ? totalPrice
+          : 0
+        : typed > 0
+          ? Math.max(0, Math.round(way === 'percent' ? totalPrice * (1 - typed / 100) : totalPrice - typed))
+          : 0
+  const savings = gift ? gift.sellingPrice : Math.max(0, totalPrice - priceNum)
   const pending = create.isPending || update.isPending
   // What the server will call it when the name is left blank.
-  const autoName = picked.map((p) => (p.quantity > 1 ? `${p.quantity}× ${p.name}` : p.name)).join(' + ')
+  const autoName = [...picked, ...(gift ? [{ name: gift.name, quantity: 1 }] : [])]
+    .map((p) => (p.quantity > 1 ? `${p.quantity}× ${p.name}` : p.name))
+    .join(' + ')
 
   function setQuantity(productId: string, delta: number) {
     setPicked((prev) =>
@@ -181,7 +219,7 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
     )
   }
 
-  function toggleProduct(product: Product) {
+  function toggleProduct(product: SizedProduct) {
     setPicked((prev) => {
       const existing = prev.find((p) => p.productId === product.id)
       if (existing) return prev.filter((p) => p.productId !== product.id)
@@ -204,7 +242,10 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
 
   async function handleSave() {
     if (picked.length < MIN) return setError(`Pick at least ${MIN} products.`)
-    if (!comboPrice || priceNum <= 0) return setError('Set a combo price.')
+    if (way === 'free' && picked.length >= MAX) return setError(`A combo can have ${MAX} items. Take one out to give another free.`)
+    if (way === 'free' && !gift) return setError('Choose the free item.')
+    if (way === 'percent' && typed >= 100) return setError('Type a number from 1 to 99.')
+    if (priceNum <= 0) return setError(way === 'off' && typed > 0 ? 'That is more than the items cost.' : 'Set how much off.')
 
     const values: ComboFormValues = {
       // Blank → named after its items on the server.
@@ -218,7 +259,10 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
       is_visible: visible,
       // A fresh duration also restarts the combo from now.
       ...(duration !== 'keep' && { starts_at: null, ends_at: endFor(duration), auto_disable: true }),
-      items: picked.map((p) => ({ product_id: p.productId, quantity: p.quantity })),
+      items: [...picked, ...(gift ? [{ productId: gift.id, quantity: 1 }] : [])].map((p) => {
+        const { productId, variant } = splitSizedId(p.productId)
+        return { product_id: productId, variant, quantity: p.quantity }
+      }),
       image,
     }
 
@@ -316,7 +360,7 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
             {picked.length > 0 && (
               <div className="mt-3 flex items-center justify-between border-t border-border pt-2 text-caption">
                 <span className="text-text-secondary">Items total ₹{totalPrice}</span>
-                {priceNum > 0 && <span className="font-semibold text-success">You save ₹{savings}</span>}
+                {priceNum > 0 && <span className="font-semibold text-success">Customer saves ₹{Math.round(savings * 100) / 100}</span>}
               </div>
             )}
           </div>
@@ -361,7 +405,8 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
                     )}
                   </div>
                   <div className="p-2">
-                    <p className="truncate text-small font-medium text-foreground">{product.name}</p>
+                    <p className="truncate text-small font-medium text-foreground">{product.dishName}</p>
+                    <SizeTag size={product.size} className="my-0.5" />
                     <p className="text-small text-text-muted">₹{product.sellingPrice}</p>
                   </div>
                   <span
@@ -390,8 +435,50 @@ export function ComboBuilder({ open, onOpenChange, combo }: ComboBuilderProps) {
           {/* Combo details — only what every combo needs; the rest is under "More options". */}
           <div className="space-y-4 border-t border-border pt-5">
             <div className="space-y-1.5">
-              <Label htmlFor="combo-price">Combo price (₹)</Label>
-              <Input id="combo-price" inputMode="decimal" value={comboPrice} onChange={(e) => setComboPrice(e.target.value)} placeholder="199" />
+              <Label>What does the customer get?</Label>
+              <SegmentedControl<PriceWay>
+                ariaLabel="What does the customer get?"
+                size="sm"
+                className="grid w-full grid-cols-4"
+                options={PRICE_WAYS}
+                value={way}
+                onChange={(next) => {
+                  setWay(next)
+                  setAmount('')
+                  setError(null)
+                }}
+              />
+              {way === 'free' ? (
+                <GiftPicker
+                  gifts={gifts.map((g) => ({
+                    productId: g.id,
+                    name: g.name,
+                    dishName: g.dishName,
+                    size: g.size,
+                    category: g.categoryName,
+                    imageUrl: g.imageUrl,
+                    mrp: null,
+                    price: g.sellingPrice,
+                  }))}
+                  value={giftId}
+                  onPick={setGiftId}
+                />
+              ) : (
+                <Input
+                  id="combo-price"
+                  inputMode="decimal"
+                  aria-label={way === 'price' ? 'Combo price in rupees' : way === 'percent' ? 'Percent off' : 'Rupees off'}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                  placeholder={way === 'price' ? 'Price, e.g. 199' : way === 'percent' ? '%, e.g. 10' : '₹, e.g. 20'}
+                />
+              )}
+              {priceNum > 0 && picked.length >= MIN && (
+                <p className="text-caption font-semibold text-foreground" aria-live="polite">
+                  Customer pays ₹{priceNum}
+                  {gift && ` and gets ${gift.name} free`}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
