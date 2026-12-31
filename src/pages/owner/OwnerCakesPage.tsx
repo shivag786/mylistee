@@ -501,9 +501,7 @@ const STAGE_AT: Record<string, number> = {
 
 /** Listee Pay fee on an amount, from the order's fee settings (what the shop sees). */
 function feeOn(amount: number, pay: NonNullable<CakeOrder['pay']>) {
-  const fee = Math.round(amount * pay.feePercent) / 100
-  const gst = Math.round(fee * pay.gstPercent) / 100
-  const total = Math.round((fee + gst) * 100) / 100
+  const total = Math.round(amount * pay.feePercent) / 100
   return pay.feePayer === 'customer'
     ? { fee: total, customerPays: Math.round((amount + total) * 100) / 100, shopGets: amount }
     : { fee: total, customerPays: amount, shopGets: Math.round((amount - total) * 100) / 100 }
@@ -742,7 +740,7 @@ function OrderSheet({
               {o.pay && o.pay.feePaid > 0 && (
                 <div className="flex justify-between text-text-secondary">
                   <span>
-                    Listee Pay fee (incl. GST)
+                    Payment aggregator fee
                     {o.pay.feePayer === 'customer' ? ' · paid by customer' : ''}
                   </span>
                   <span>{inr(o.pay.feePaid)}</span>
@@ -794,7 +792,7 @@ function OrderSheet({
                         {o.pay.via === 'listee'
                           ? 'Paid online through Listee Pay'
                           : 'If paid online'}
-                        : fee {o.pay.feePercent}% + {o.pay.gstPercent}% GST = <b>{inr(f.fee)}</b>
+                        : payment aggregator fee {o.pay.feePercent}% = <b>{inr(f.fee)}</b>
                         {o.pay.feePayer === 'customer' ? (
                           <>
                             {' '}
@@ -818,8 +816,8 @@ function OrderSheet({
                 </p>
                 {o.pay.advance && (
                   <p className="text-text-secondary">
-                    Customer pays {inr(o.pay.advance.customerPays)} · Listee Pay fee{' '}
-                    {inr(o.pay.advance.feeTotal)} (incl. GST) · you get{' '}
+                    Customer pays {inr(o.pay.advance.customerPays)} · payment aggregator fee{' '}
+                    {inr(o.pay.advance.feeTotal)} · you get{' '}
                     <b>{inr(o.pay.advance.shopGets)}</b>
                   </p>
                 )}
@@ -1587,7 +1585,7 @@ function SettingsTab({ initial }: { initial: CakeSettings }) {
         </div>
         <p className="mt-1 text-small text-text-secondary">
           {(s.advanceVia ?? 'listee') === 'listee'
-            ? `Safe for both sides: the customer pays the advance online in the app or on the website, and the cake is booked at once. Listee Pay fee: ${s.listeePay?.percent ?? 3}% + ${s.listeePay?.gstPercent ?? 18}% GST on it${s.listeePay?.payer === 'customer' ? ', added to what the customer pays' : ', taken from what you get'}. The rest can be paid at the counter or online.`
+            ? `Safe for both sides: the customer pays the advance online in the app or on the website, and the cake is booked at once. Payment aggregator fee: ${s.listeePay?.percent ?? 3}%${s.listeePay?.payer === 'customer' ? ', added to what the customer pays' : ', taken from what you get'}. The rest can be paid at the counter or online.`
             : s.onlineAdvance
               ? 'Customers pay the advance online in the app, or you mark it received at the shop.'
               : 'Customers pay the advance at the shop or to your UPI ID, and you tap “Advance received”.'}

@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/feedback/Spinner'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { CostCells } from '@/features/payouts/CostCells'
+import type { PaymentCosts, Payout } from '@/features/payouts/payoutService'
 import { apiClient } from '@/services/apiClient'
 import { ApiError } from '@/types/api'
 import { toast } from '@/utils/toast'
@@ -28,12 +30,16 @@ interface Row {
   settlementRef: string | null
   shop: string | null
   shopId: string | null
+  /** Sent with Razorpay Route: Razorpay sets the status, not the admin. */
+  auto?: boolean
+  payout?: Payout
+  costs?: PaymentCosts
 }
 
 interface Data {
   rows: Row[]
   byShop: { shopId: string; shop: string; count: number; amount: number }[]
-  totals: { count: number; youGet: number; paid: number }
+  totals: { count: number; youGet: number; paid: number; fee: number; gateway: number; settlement: number; listee: number }
   meta: { page: number; lastPage: number; total: number }
 }
 
@@ -46,8 +52,8 @@ const TONE: Record<Row['status'], string> = {
 
 /**
  * Admin → Listee Pay settlements. Each shop's online money and whether it has
- * been sent to the shop's bank. Marked by hand (with the UTR) until Razorpay
- * Route sets it on its own.
+ * been sent to the shop's bank. Payments sent with Razorpay Route update on
+ * their own; the rest are marked by hand (with the UTR).
  */
 export function AdminListeePayPage() {
   usePageTitle('Listee Pay settlements')
@@ -81,7 +87,7 @@ export function AdminListeePayPage() {
   })
 
   const d = q.data
-  const pendingIds = (d?.rows ?? []).filter((r) => r.status === 'pending').map((r) => r.id)
+  const pendingIds = (d?.rows ?? []).filter((r) => r.status === 'pending' && !r.auto).map((r) => r.id)
   const allOn = pendingIds.length > 0 && pendingIds.every((id) => picked.has(id))
   const pickedAmount = (d?.rows ?? []).filter((r) => picked.has(r.id)).reduce((s, r) => s + r.youGet, 0)
 
@@ -92,8 +98,8 @@ export function AdminListeePayPage() {
           <BadgeIndianRupee className="size-6 text-primary" aria-hidden /> Listee Pay settlements
         </h1>
         <p className="text-caption text-text-secondary">
-          Tick the payments you have sent to the shop’s bank, add the UTR, and mark them settled. The shop sees “In your bank” on its Listee Pay
-          page. (Automatic with Razorpay Route later.)
+          Payments marked Automatic update on their own from Razorpay. For the others, tick what you have sent to the shop’s bank, add the UTR, and
+          mark them settled. The shop sees “In your bank” on its Listee Pay page.
         </p>
       </header>
 
@@ -156,6 +162,22 @@ export function AdminListeePayPage() {
         )}
       </div>
 
+      {d && d.totals.count > 0 && (
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            ['Payment aggregator fee', d.totals.fee],
+            ['Razorpay transaction charge', d.totals.gateway],
+            ['Razorpay settlement charge', d.totals.settlement],
+            ['Left for Listee', d.totals.listee],
+          ].map(([k, v]) => (
+            <div key={k} className="rounded-2xl border border-border bg-surface p-3">
+              <p className="text-small text-text-secondary">{k}</p>
+              <p className="text-lg font-extrabold tabular-nums">{inr(v as number)}</p>
+            </div>
+          ))}
+        </section>
+      )}
+
       {picked.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-900 p-3 text-white">
           <span className="text-caption font-bold">
@@ -185,7 +207,7 @@ export function AdminListeePayPage() {
         <p className="rounded-2xl border border-border bg-surface p-6 text-center text-caption text-text-secondary">Nothing here.</p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-          <table className="w-full min-w-[900px] text-caption">
+          <table className="w-full min-w-[1200px] text-caption">
             <thead className="bg-surface-muted text-left text-small font-bold uppercase tracking-wide text-text-muted">
               <tr>
                 <th className="w-10 px-3 py-2">
@@ -204,6 +226,9 @@ export function AdminListeePayPage() {
                 <th className="px-3 py-2 text-right">Paid</th>
                 <th className="px-3 py-2 text-right">Fee</th>
                 <th className="px-3 py-2 text-right">Shop gets</th>
+                <th className="px-3 py-2 text-right">Transaction charge</th>
+                <th className="px-3 py-2 text-right">Settlement charge</th>
+                <th className="px-3 py-2 text-right">Listee</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2" />
               </tr>
@@ -212,7 +237,7 @@ export function AdminListeePayPage() {
               {d.rows.map((r) => (
                 <tr key={r.id} className={cn(picked.has(r.id) && 'bg-primary/5')}>
                   <td className="px-3 py-2">
-                    {r.status === 'pending' && (
+                    {r.status === 'pending' && !r.auto && (
                       <input
                         type="checkbox"
                         className="size-4 accent-primary"
@@ -236,15 +261,17 @@ export function AdminListeePayPage() {
                   <td className="px-3 py-2 text-right tabular-nums">{inr(r.paid)}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-rose-700">{inr(r.fee)}</td>
                   <td className="px-3 py-2 text-right font-bold tabular-nums">{inr(r.youGet)}</td>
+                  <CostCells costs={r.costs} className="px-3 py-2" />
                   <td className="px-3 py-2">
                     <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-small font-bold', TONE[r.status])}>
                       {r.status === 'pending' ? <Clock className="size-3" /> : r.status === 'settled' ? <CheckCircle2 className="size-3" /> : <RotateCcw className="size-3" />}
-                      {r.status === 'pending' ? 'To send' : r.status === 'settled' ? 'Settled' : 'Refunded'}
+                      {r.auto && r.payout ? r.payout.label.replace('your bank', 'the shop’s bank') : r.status === 'pending' ? 'To send' : r.status === 'settled' ? 'Settled' : 'Refunded'}
                     </span>
+                    {r.auto && <span className="block text-small text-text-muted">Automatic</span>}
                     {r.settlementRef && <span className="block text-small text-text-muted">UTR {r.settlementRef}</span>}
                   </td>
                   <td className="px-3 py-2 text-right">
-                    {r.status === 'settled' && (
+                    {r.status === 'settled' && !r.auto && (
                       <button
                         type="button"
                         title="Mark as not sent yet"
@@ -277,6 +304,9 @@ export function AdminListeePayPage() {
           )}
         </div>
       )}
+      <p className="text-small text-text-muted">
+        Fee = transaction charge + settlement charge + Listee. ≈ means worked out from the rates until Razorpay reports the real charge.
+      </p>
     </div>
   )
 }

@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { BadgeIndianRupee, CalendarDays, CheckCircle2, Clock, FileSpreadsheet, RotateCcw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { BadgeIndianRupee, CalendarDays, CheckCircle2, Clock, FileSpreadsheet, Landmark, RotateCcw } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { ListeePaySwitch } from '@/features/owner/components/ListeePaySwitch'
+import { payoutDetail, type Payout, type PayoutStatus } from '@/features/payouts/payoutService'
+import { ROUTES } from '@/constants/routes'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { apiClient } from '@/services/apiClient'
@@ -32,6 +35,15 @@ interface PayRow {
   status: 'pending' | 'settled' | 'refunded'
   settledAt: string | null
   settlementRef: string | null
+  payout?: Payout
+}
+
+interface Bank {
+  open: boolean
+  direct: boolean
+  status: PayoutStatus | null
+  active: boolean
+  bankLast4: string | null
 }
 
 interface Box {
@@ -41,6 +53,9 @@ interface Box {
 }
 
 interface ListeePay {
+  bank?: Bank
+  /** The payment aggregator fee, in percent. */
+  feePercent?: number
   summary: { today: Box; week: Box; month: Box; pending: { amount: number; count: number }; settledMonth: Box }
   period: { paid: number; fee: number; youGet: number; refunded: number; count: number }
   rows: PayRow[]
@@ -134,6 +149,8 @@ export function ListeePayPage() {
         </Card>
       )}
 
+      {d.bank && <BankLine bank={d.bank} />}
+
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <BoxCard label="Today" box={s.today} />
         <BoxCard label="This week" box={s.week} />
@@ -194,7 +211,7 @@ export function ListeePayPage() {
                   <th className="px-3 py-2">For</th>
                   <th className="px-3 py-2">Method</th>
                   <th className="px-3 py-2 text-right">Customer paid</th>
-                  <th className="px-3 py-2 text-right">Fee</th>
+                  <th className="px-3 py-2 text-right">Payment aggregator fee</th>
                   <th className="px-3 py-2 text-right">You get</th>
                   <th className="px-3 py-2">Status</th>
                 </tr>
@@ -218,8 +235,11 @@ export function ListeePayPage() {
                       </td>
                       <td className="px-3 py-2">
                         <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-small font-bold ring-1', st.cls)}>
-                          <st.icon className="size-3" aria-hidden /> {st.label}
+                          <st.icon className="size-3" aria-hidden /> {r.payout?.label ?? st.label}
                         </span>
+                        {r.payout?.stage !== 'in_bank' && r.payout && payoutDetail(r.payout) && (
+                          <span className="mt-0.5 block text-small text-text-muted">{payoutDetail(r.payout)}</span>
+                        )}
                         {r.status === 'settled' && (r.settledAt || r.settlementRef) && (
                           <span className="mt-0.5 block text-small text-text-muted">
                             {r.settledAt ? new Date(r.settledAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}
@@ -263,10 +283,34 @@ export function ListeePayPage() {
       )}
 
       <p className="text-small text-text-muted">
-        “Fee” is the payment gateway and Listee charge on the online amount. “Coming to bank” turns to “In your bank” once the money is sent to your
+        The payment aggregator fee{d.feePercent != null && ` (${d.feePercent}%)`} comes out of each online payment; the rest is yours. “Coming to bank” turns to “In your bank” once the money is sent to your
         account (with its UTR).
       </p>
     </div>
+  )
+}
+
+/** The bank account the money goes to, or what is left to do before it can. */
+function BankLine({ bank }: { bank: Bank }) {
+  if (!bank.open) return null
+  const text = bank.active
+    ? `Your money goes to bank ••••${bank.bankLast4 ?? ''}`
+    : bank.status === 'needs_clarification'
+      ? 'Razorpay could not verify your bank details. Please correct them.'
+      : bank.status === 'suspended'
+        ? 'Razorpay stopped your payout account. Please contact Listee.'
+        : bank.status && bank.status !== 'draft'
+          ? 'Razorpay is verifying your bank account.'
+          : 'Add your bank details to get online payments straight in your bank.'
+  const calm = bank.active || bank.status === 'under_review' || bank.status === 'requested'
+  return (
+    <Card padding="sm" className={cn('flex flex-wrap items-center gap-2 text-caption', !calm && 'border-amber-200 bg-amber-50 text-amber-900')}>
+      <Landmark className="size-4 shrink-0" aria-hidden />
+      <span className="flex-1 font-semibold">{text}</span>
+      <Link to={ROUTES.owner.payouts} className="font-bold text-primary underline">
+        {bank.active ? 'Bank details' : bank.status === 'needs_clarification' ? 'Correct now' : calm ? 'See status' : 'Add bank details'}
+      </Link>
+    </Card>
   )
 }
 

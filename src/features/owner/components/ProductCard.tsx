@@ -142,7 +142,7 @@ export function ProductCard({
         {earning && (
           <p
             className="flex items-start gap-1 text-[11px] leading-snug text-text-muted"
-            title={online ? `Cash: full price. Online: after the ${gatewayPercent}% payment gateway fee.` : 'You keep the full price.'}
+            title={online ? `Cash: full price. Online: after the ${gatewayPercent}% payment aggregator fee.` : 'You keep the full price.'}
           >
             <Wallet className="mt-px size-3 shrink-0" aria-hidden />
             <span className="break-words">

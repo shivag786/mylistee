@@ -7,8 +7,10 @@ import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
 import { cn } from '@/utils/cn'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { CostCells } from '@/features/payouts/CostCells'
 import {
   PAYOUT_STATUS,
+  payoutDetail,
   payoutService,
   type AdminPayouts,
   type CakePayFee,
@@ -85,14 +87,15 @@ export function AdminPayoutsPage() {
         </h1>
         <p className="text-caption text-text-secondary">
           Razorpay Route: each shop’s share of an online payment goes straight to its own bank.
-          Listee keeps only its share.
+          Razorpay’s charges and Listee’s part come out of the payment aggregator fee.
         </p>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-3">
         {[
+          ['In shops’ banks', inr(d.totals.inBank)],
           ['Sent to shops', inr(d.totals.sent)],
-          ['On hold (cakes)', inr(d.totals.onHold)],
+          ['On hold', inr(d.totals.onHold)],
           ['Waiting / failed', inr(d.totals.waiting)],
           ['Shops active', String(d.totals.activeShops)],
         ].map(([k, v]) => (
@@ -103,13 +106,45 @@ export function AdminPayoutsPage() {
         ))}
       </section>
 
+      <section className="rounded-2xl bg-surface p-4 shadow-sm ring-1 ring-border">
+        <h2 className="font-bold">Where the payment aggregator fee went</h2>
+        <p className="text-caption text-text-secondary">{inr(d.totals.kept)} taken on payments sent to shops.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {[
+            ['Razorpay transaction charge', d.totals.charges],
+            ['Razorpay settlement charge', d.totals.settlementCharges],
+            ['Left for Listee', d.totals.listee],
+          ].map(([k, v]) => (
+            <div key={k} className="rounded-xl bg-surface-muted p-3">
+              <p className="text-caption text-text-secondary">{k}</p>
+              <p className="text-lg font-extrabold">{inr(v as number)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="space-y-4 rounded-2xl bg-surface p-4 shadow-sm ring-1 ring-border">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="font-bold">Send shops their money directly</p>
+            <p className="font-bold">1. Let shops add and verify their bank account</p>
             <p className="text-caption text-text-secondary">
-              Turn on only after Route is active on Listee’s Razorpay account. While on, a shop
-              takes online payments only once its bank account is active.
+              Opens the bank form in the shop’s panel and app. Payments keep working as they do now.
+              Needs Route on Listee’s Razorpay account.
+            </p>
+          </div>
+          <Switch
+            checked={d.settings.collecting || d.settings.enabled}
+            disabled={save.isPending || d.settings.enabled}
+            onCheckedChange={(v) => save.mutate({ collecting: v })}
+            aria-label="Let shops add their bank account"
+          />
+        </div>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="font-bold">2. Send shops their money directly</p>
+            <p className="text-caption text-text-secondary">
+              Turn on once your shops are verified below. While on, a shop takes online payments
+              only if its bank account is active.
             </p>
             {!d.razorpayConfigured && (
               <p className="mt-1 text-caption font-semibold text-rose-700">
@@ -127,7 +162,7 @@ export function AdminPayoutsPage() {
         <div className="flex flex-wrap items-end gap-3">
           <label className="space-y-1">
             <span className="block text-caption font-semibold">
-              Listee keeps (% of each online payment)
+              Payment aggregator fee (% of each online payment)
             </span>
             <input
               value={keep}
@@ -143,10 +178,8 @@ export function AdminPayoutsPage() {
           >
             Save
           </Button>
-          <p className="text-caption text-text-secondary">
-            Razorpay takes about 2% + 0.25% per transfer (+GST) out of this.
-          </p>
         </div>
+        <CostSplit settings={d.settings} saving={save.isPending} onSave={(v) => save.mutate(v)} />
         <label className="flex items-center justify-between gap-4 rounded-xl bg-surface-muted p-3">
           <span>
             <span className="block font-semibold">Hold cake money until handover</span>
@@ -254,6 +287,9 @@ export function AdminPayoutsPage() {
                 <th className="p-3">For</th>
                 <th className="p-3 text-right">Paid</th>
                 <th className="p-3 text-right">Shop gets</th>
+                <th className="p-3 text-right">Transaction charge</th>
+                <th className="p-3 text-right">Settlement charge</th>
+                <th className="p-3 text-right">Listee</th>
                 <th className="p-3">Status</th>
                 <th className="p-3" />
               </tr>
@@ -277,6 +313,7 @@ export function AdminPayoutsPage() {
                   <td className="p-3 text-right font-semibold">
                     {t.shopShare !== null ? inr(t.shopShare) : '—'}
                   </td>
+                  <CostCells costs={t.costs} className="p-3" />
                   <td className="p-3">
                     <span
                       className={cn(
@@ -284,9 +321,10 @@ export function AdminPayoutsPage() {
                         TRANSFER_TONE[t.status] ?? 'bg-gray-100',
                       )}
                     >
-                      {t.status}
+                      {t.payout.stage === 'in_bank' ? 'in bank' : t.status}
                       {t.onHold ? ' · on hold' : ''}
                     </span>
+                    {payoutDetail(t.payout) && <p className="mt-1 text-text-secondary">{payoutDetail(t.payout)}</p>}
                     {t.error && <p className="mt-1 max-w-56 text-rose-700">{t.error}</p>}
                   </td>
                   <td className="p-3 text-right whitespace-nowrap">
@@ -315,7 +353,7 @@ export function AdminPayoutsPage() {
               ))}
               {d.transfers.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-text-secondary">
+                  <td colSpan={10} className="p-6 text-center text-text-secondary">
                     No transfers yet.
                   </td>
                 </tr>
@@ -328,7 +366,88 @@ export function AdminPayoutsPage() {
   )
 }
 
-/** The Listee Pay fee on cake payments: who bears it, the percent and GST on that fee. */
+/** Where the fee goes on a payment, by Razorpay's rates, and those rates. */
+function CostSplit({
+  settings: s,
+  saving,
+  onSave,
+}: {
+  settings: AdminPayouts['settings']
+  saving: boolean
+  onSave: (v: { gatewayRate: number; transferRate: number }) => void
+}) {
+  const [gateway, setGateway] = useState(String(s.gatewayRate))
+  const [transfer, setTransfer] = useState(String(s.transferRate))
+  const g = Number(gateway)
+  const t = Number(transfer)
+  const ok = gateway.trim() !== '' && transfer.trim() !== '' && g >= 0 && g <= 10 && t >= 0 && t <= 5
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  const rows = [200, 500, 1000].map((paid) => {
+    const shop = r2((paid * (100 - s.keepPercent)) / 100)
+    const charge = r2(((paid * (g || 0)) / 100) * 1.18)
+    const settle = r2(((shop * (t || 0)) / 100) * 1.18)
+    return { paid, shop, charge, settle, listee: r2(paid - shop - charge - settle) }
+  })
+
+  return (
+    <div className="space-y-3">
+      <p className="text-caption text-text-secondary">
+        The shop always gets {r2(100 - s.keepPercent)}%. Both Razorpay charges come out of the {s.keepPercent}%, and what is left is
+        Listee’s. Shops see only the {s.keepPercent}% fee and their own amount.
+      </p>
+      <div className="overflow-x-auto rounded-xl bg-surface-muted">
+        <table className="w-full min-w-[520px] text-caption">
+          <thead className="text-text-secondary">
+            <tr>
+              {['Customer pays', 'Shop gets', 'Transaction charge', 'Settlement charge', 'Listee'].map((h) => (
+                <th key={h} className="p-2 text-right font-semibold">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.paid} className="border-t border-border">
+                <td className="p-2 text-right">{inr(r.paid)}</td>
+                <td className="p-2 text-right font-semibold">{inr(r.shop)}</td>
+                <td className="p-2 text-right">{inr(r.charge)}</td>
+                <td className="p-2 text-right">{inr(r.settle)}</td>
+                <td className={cn('p-2 text-right font-bold', r.listee < 0 ? 'text-rose-700' : 'text-emerald-700')}>{inr(r.listee)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        {(
+          [
+            ['Razorpay transaction rate (%)', gateway, setGateway],
+            ['Razorpay settlement rate (%)', transfer, setTransfer],
+          ] as const
+        ).map(([label, value, set]) => (
+          <label key={label} className="space-y-1">
+            <span className="block text-caption font-semibold">{label}</span>
+            <input
+              value={value}
+              onChange={(e) => set(e.target.value)}
+              inputMode="decimal"
+              className="h-11 w-28 rounded-xl border border-border bg-white px-3 text-center font-bold"
+            />
+          </label>
+        ))}
+        <Button variant="outline" disabled={saving || !ok} onClick={() => onSave({ gatewayRate: g, transferRate: t })}>
+          Save rates
+        </Button>
+      </div>
+      <p className="text-caption text-text-secondary">
+        Rates before 18% GST, from your Razorpay plan. They are used only until Razorpay reports the real charge on a payment (marked ≈).
+      </p>
+    </div>
+  )
+}
+
+/** The Listee Pay fee on cake payments: who bears it and the percent. */
 function CakeFeeCard({
   fee,
   saving,
@@ -339,19 +458,15 @@ function CakeFeeCard({
   onSave: (v: CakePayFee) => void
 }) {
   const [percent, setPercent] = useState(String(fee?.percent ?? 3))
-  const [gst, setGst] = useState(String(fee?.gstPercent ?? 18))
   useEffect(() => {
     if (fee) {
       setPercent(String(fee.percent))
-      setGst(String(fee.gstPercent))
     }
-  }, [fee?.percent, fee?.gstPercent]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fee?.percent]) // eslint-disable-line react-hooks/exhaustive-deps
   const payer = fee?.payer ?? 'shop'
   const p = Number(percent) || 0
-  const g = Number(gst) || 0
-  const f = Math.round(1000 * p) / 100
-  const t = Math.round((f + (f * g) / 100) * 100) / 100
-  const ok = p >= 0 && p <= 10 && g >= 0 && g <= 28
+  const t = Math.round(1000 * p) / 100
+  const ok = p >= 0 && p <= 10
 
   return (
     <section className="space-y-4 rounded-2xl bg-surface p-4 shadow-sm ring-1 ring-border">
@@ -372,7 +487,7 @@ function CakeFeeCard({
             key={v}
             type="button"
             disabled={saving}
-            onClick={() => onSave({ payer: v, percent: p, gstPercent: g })}
+            onClick={() => onSave({ payer: v, percent: p })}
             className={cn(
               'min-h-11 rounded-full text-caption font-semibold ring-1',
               payer === v ? 'bg-foreground text-background ring-foreground' : 'ring-border',
@@ -392,26 +507,16 @@ function CakeFeeCard({
             className="h-11 w-24 rounded-xl border border-border bg-white px-3 text-center font-bold"
           />
         </label>
-        <label className="space-y-1">
-          <span className="block text-caption font-semibold">GST on the fee (%)</span>
-          <input
-            value={gst}
-            onChange={(e) => setGst(e.target.value)}
-            inputMode="decimal"
-            className="h-11 w-24 rounded-xl border border-border bg-white px-3 text-center font-bold"
-          />
-        </label>
         <Button
           variant="outline"
           disabled={saving || !ok}
-          onClick={() => onSave({ payer, percent: p, gstPercent: g })}
+          onClick={() => onSave({ payer, percent: p })}
         >
           Save
         </Button>
       </div>
       <p className="rounded-xl bg-surface-muted p-3 text-caption">
-        Example on a ₹1,000 payment: fee {inr(f)} + GST{' '}
-        {inr(Math.round(((f * g) / 100) * 100) / 100)} = <b>{inr(t)}</b>.{' '}
+        Example on a ₹1,000 payment: fee <b>{inr(t)}</b>, nothing added on top.{' '}
         {payer === 'customer' ? (
           <>
             The customer pays <b>{inr(1000 + t)}</b>, the shop gets {inr(1000)}.

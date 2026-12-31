@@ -6,9 +6,9 @@ const round = (n: number) => Math.round(n * 100) / 100
 const rupees = (n: number) => `₹${round(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 
 /**
- * What the shop keeps from one sale at `price`. Shops are on a subscription, so
- * Listee takes nothing per order: cash keeps the full price, and an online
- * payment only loses the payment gateway's fee (admin-set percent). Shown under
+ * What the shop keeps from one sale at `price`. Cash
+ * keeps the full price, and an online payment only loses the payment
+ * aggregator fee (admin-set percent). Shown under
  * the price while adding a product, so the owner prices with it in mind.
  */
 export function FeeBreakdown({ price, note }: { price: number; note?: string }) {
@@ -31,7 +31,7 @@ export function FeeBreakdown({ price, note }: { price: number; note?: string }) 
       <Row label="Paid in cash / at counter" value={`${rupees(price)} · no fee`} tone="text-success" />
       {online ? (
         <>
-          <Row label={`Paid online · ${round(gatewayPercent)}% payment gateway fee`} value={`− ${rupees(fee)}`} tone="text-danger" />
+          <Row label={`Paid online · ${round(gatewayPercent)}% payment aggregator fee`} value={`− ${rupees(fee)}`} tone="text-danger" />
           <div className="flex items-center justify-between gap-2 border-t border-border bg-success-soft/60 px-3 py-2 font-bold">
             <span className="text-foreground">You get online</span>
             <span className="shrink-0 tabular-nums text-success">{rupees(price - fee)}</span>
@@ -44,8 +44,8 @@ export function FeeBreakdown({ price, note }: { price: number; note?: string }) 
         </div>
       )}
       <p className="border-t border-border px-3 py-1.5 text-[11px] text-text-muted">
-        No Listee commission — you're on a subscription.
-        {online ? ' The online fee is only what the payment gateway charges.' : ' Customers pay you at the counter.'}
+        Cash orders have no fee.
+        {online ? ' Only online payments carry the payment aggregator fee.' : ' Customers pay you at the counter.'}
         {note && ` ${note}`}
       </p>
     </div>

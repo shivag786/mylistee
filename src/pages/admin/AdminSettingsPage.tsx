@@ -247,7 +247,7 @@ function PaymentsCard({ settings }: { settings: PlatformSettings }) {
           hint="From Razorpay Dashboard > Webhooks. Without it, a payment made after the customer closes the tab is only picked up by the 30-minute sweep."
         />
 
-        <Field label="Convenience fee on online payments (%)" id="rzp-fee">
+        <Field label="Payment aggregator fee from shops (%)" id="rzp-fee">
           <Input
             id="rzp-fee"
             type="number"
@@ -262,7 +262,7 @@ function PaymentsCard({ settings }: { settings: PlatformSettings }) {
           />
           <p className={feeValid ? 'text-small text-text-muted' : 'text-small text-danger'}>
             {feeValid
-              ? `Added to the customer's bill. On a ₹200 online payment the customer pays ₹${(200 + (200 * feeNumber) / 100).toFixed(2)}.`
+              ? `Taken from the shop's online payments; Razorpay's charges come out of it. On ₹200 the shop gets ₹${(200 - (200 * feeNumber) / 100).toFixed(2)}. Once direct payouts are on, the percent in Shop payouts is used.`
               : 'Enter a percentage between 0 and 10.'}
           </p>
         </Field>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, ExternalLink, Landmark, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Banknote, Check, ExternalLink, Landmark, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/utils/toast'
 import { ApiError } from '@/types/api'
@@ -14,6 +14,7 @@ import {
   payoutService,
   type PayoutForm,
   type PayoutState,
+  type PayoutStatus,
 } from '@/features/payouts/payoutService'
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -52,7 +53,7 @@ export function OwnerPayoutsPage() {
       setErrors({})
       setEditingBank(false)
       setForm((f) => ({ ...f, accountNumber: '', accountNumber_confirmation: '' }))
-      toast.success(data.account?.active ? 'Bank account saved.' : 'Sent to Razorpay — they usually check it within a day or two.')
+      toast.success(data.account?.active ? 'Bank account saved.' : 'Sent to Razorpay to verify. You will get an alert when it is done.')
     },
     onError: (e) => {
       if (e instanceof ApiError) {
@@ -72,7 +73,37 @@ export function OwnerPayoutsPage() {
   const d = q.data
   const acc = d.account
   const created = !!acc?.created
+  // Razorpay asked for a correction: the whole form opens, not just the bank part.
+  const correcting = created && acc.status === 'needs_clarification'
+  const showDetails = !created || correcting
   const showForm = d.routeOn && (!created || editingBank)
+  const startEditing = () => {
+    if (correcting) {
+      setForm((f) => ({
+        ...f,
+        legalName: acc.legalName,
+        contactName: acc.contactName,
+        phone: acc.phone,
+        street: acc.street,
+        city: acc.city,
+        state: INDIAN_STATES.find((s) => s.toLowerCase() === acc.state.toLowerCase()) ?? f.state,
+        postalCode: acc.postalCode,
+        subcategory: acc.subcategory,
+        ifsc: acc.ifsc ?? '',
+        beneficiaryName: acc.beneficiaryName ?? '',
+      }))
+    } else {
+      // Only the bank account: no other detail goes along.
+      setForm((f) => ({
+        accountNumber: '',
+        accountNumber_confirmation: '',
+        ifsc: '',
+        beneficiaryName: acc?.beneficiaryName ?? f.beneficiaryName,
+      }))
+    }
+    setErrors({})
+    setEditingBank(true)
+  }
   const field = (k: keyof PayoutForm) => ({
     value: (form[k] as string | undefined) ?? '',
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value })),
@@ -83,7 +114,7 @@ export function OwnerPayoutsPage() {
     <div className="mx-auto max-w-2xl space-y-5">
       <header>
         <h1 className="flex items-center gap-2 text-title font-bold"><Landmark className="size-6 text-primary" /> Bank & payouts</h1>
-        <p className="text-caption text-text-secondary">Customers’ online payments go straight to your bank account — Listee never holds your money.</p>
+        <p className="text-caption text-text-secondary">{d.direct ? 'Customers’ online payments go straight to your bank account — Listee never holds your money.' : 'Add the bank account where you want your customers’ online payments.'}</p>
       </header>
 
       {!d.routeOn && (
@@ -106,6 +137,7 @@ export function OwnerPayoutsPage() {
             </div>
             <span className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold', PAYOUT_STATUS[acc.status].tone)}>{PAYOUT_STATUS[acc.status].label}</span>
           </div>
+          <Steps status={acc.status} />
           <p className="text-caption text-text-secondary">{PAYOUT_STATUS[acc.status].hint}</p>
           {acc.error && <p className="rounded-xl bg-rose-50 p-3 text-caption text-rose-800">{acc.error}</p>}
           {acc.requirements.length > 0 && (
@@ -129,17 +161,18 @@ export function OwnerPayoutsPage() {
               </Button>
             )}
             {created && d.routeOn && !editingBank && (
-              <Button variant="outline" size="sm" onClick={() => setEditingBank(true)}>Change bank account</Button>
+              <Button variant={correcting ? 'primary' : 'outline'} size="sm" onClick={startEditing}>{correcting ? 'Correct the details' : 'Change bank account'}</Button>
             )}
           </div>
         </section>
       )}
 
-      {(d.paidOut.total > 0 || d.paidOut.onHold > 0 || d.paidOut.waiting > 0) && (
-        <section className="grid grid-cols-3 gap-2">
+      {(d.paidOut.inBank > 0 || d.paidOut.onWay > 0 || d.paidOut.onHold > 0 || d.paidOut.waiting > 0) && (
+        <section className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            ['Sent to your bank', d.paidOut.total, 'text-emerald-700'],
-            ['On hold (cakes)', d.paidOut.onHold, 'text-amber-700'],
+            ['In your bank', d.paidOut.inBank, 'text-emerald-700'],
+            ['On the way', d.paidOut.onWay, 'text-sky-700'],
+            ['On hold', d.paidOut.onHold, 'text-amber-700'],
             ['Waiting', d.paidOut.waiting, 'text-text-secondary'],
           ].map(([label, v, tone]) => (
             <div key={label as string} className="rounded-2xl bg-surface p-3 text-center shadow-sm ring-1 ring-border">
@@ -154,8 +187,10 @@ export function OwnerPayoutsPage() {
         <section className="rounded-2xl bg-surface-muted p-4 text-caption">
           <p className="flex items-center gap-1.5 font-bold"><ShieldCheck className="size-4 text-emerald-600" /> How it works</p>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-text-secondary">
-            <li>A customer pays online → Razorpay sends your share to this bank account (usually in 2–3 working days).</li>
-            <li>Listee keeps {d.keepPercent}% of each online payment — Razorpay’s charges are inside it.</li>
+            <li>You add your details → Razorpay verifies the bank account with a small test amount.</li>
+            <li>A customer pays online → Razorpay sends your share to this bank account, usually in 2 working days. You get an alert with the UTR.</li>
+            <li>The payment aggregator fee is {d.keepPercent}% of each online payment. The other {Math.round((100 - d.keepPercent) * 100) / 100}% is yours.</li>
+            {!d.direct && <li>Direct payouts start once Listee switches them on. Get verified now so you don’t have to wait then.</li>}
             {d.holdCakes && <li>Cake money is held until you hand the cake over, then it goes to you. If you cancel, the customer gets it back.</li>}
             <li>Cash and your own UPI QR at the counter stay free.</li>
           </ul>
@@ -170,13 +205,13 @@ export function OwnerPayoutsPage() {
             save.mutate()
           }}
         >
-          {!created && (
+          {showDetails && (
             <>
               <h2 className="font-heading text-lg font-bold">Your business</h2>
               <Field label="Business name (as on PAN / bank)" error={err('legalName')}><input {...field('legalName')} className={input} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Business type" error={err('businessType')}>
-                  <select {...field('businessType')} className={input}>{BUSINESS_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
+                  <select {...field('businessType')} disabled={created} className={input}>{BUSINESS_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
                 </Field>
                 <Field label="Kind of shop" error={err('subcategory')}>
                   <select {...field('subcategory')} className={input}>{SUBCATEGORIES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
@@ -186,7 +221,7 @@ export function OwnerPayoutsPage() {
                 <Field label="Owner name" error={err('contactName')}><input {...field('contactName')} className={input} /></Field>
                 <Field label="Mobile" error={err('phone')}><input {...field('phone')} inputMode="tel" className={input} /></Field>
               </div>
-              <Field label="Email" error={err('email')}><input {...field('email')} type="email" className={input} /></Field>
+              {!created && <Field label="Email" error={err('email')}><input {...field('email')} type="email" className={input} /></Field>}
               <Field label="Shop address" error={err('street')}><input {...field('street')} className={input} /></Field>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="City" error={err('city')}><input {...field('city')} className={input} /></Field>
@@ -196,7 +231,7 @@ export function OwnerPayoutsPage() {
                 <Field label="PIN code" error={err('postalCode')}><input {...field('postalCode')} inputMode="numeric" maxLength={6} className={input} /></Field>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="PAN (optional, helps approval)" error={err('pan')}><input {...field('pan')} maxLength={10} className={cn(input, 'uppercase')} /></Field>
+                <Field label="PAN (the owner’s own PAN for a one-owner shop)" error={err('pan')}><input {...field('pan')} required maxLength={10} className={cn(input, 'uppercase')} /></Field>
                 <Field label="GSTIN (optional)" error={err('gst')}><input {...field('gst')} maxLength={15} className={cn(input, 'uppercase')} /></Field>
               </div>
             </>
@@ -212,7 +247,7 @@ export function OwnerPayoutsPage() {
           <p className="text-[11px] text-text-secondary">Your details go to Razorpay (RBI-licensed) to set up payouts. Listee keeps only the last 4 digits.</p>
           <div className="flex gap-2">
             <Button type="submit" className="flex-1" disabled={save.isPending}>
-              {save.isPending && <Loader2 className="mr-1.5 size-4 animate-spin" />} {created ? 'Save bank account' : 'Send to Razorpay'}
+              {save.isPending && <Loader2 className="mr-1.5 size-4 animate-spin" />} {showDetails ? 'Send to Razorpay' : 'Save bank account'}
             </Button>
             {editingBank && <Button type="button" variant="outline" onClick={() => setEditingBank(false)}>Cancel</Button>}
           </div>
@@ -223,6 +258,23 @@ export function OwnerPayoutsPage() {
 }
 
 const input = 'h-11 w-full rounded-xl border border-border bg-white px-3 outline-none focus:border-primary'
+
+/** Details sent → Razorpay checks → verified. */
+function Steps({ status }: { status: PayoutStatus }) {
+  const at = status === 'activated' ? 3 : status === 'draft' ? 0 : 1
+  return (
+    <ol className="flex items-center gap-1.5 text-[11px] font-semibold">
+      {['Details sent', 'Razorpay checks', 'Verified'].map((label, i) => (
+        <li key={label} className={cn('flex flex-1 items-center gap-1.5', i < at ? 'text-emerald-700' : 'text-text-secondary')}>
+          <span className={cn('grid size-5 shrink-0 place-items-center rounded-full', i < at ? 'bg-emerald-600 text-white' : 'bg-surface-muted ring-1 ring-border')}>
+            {i < at ? <Check className="size-3" aria-hidden /> : i + 1}
+          </span>
+          {label}
+        </li>
+      ))}
+    </ol>
+  )
+}
 
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (

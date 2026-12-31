@@ -34,7 +34,7 @@ export interface CakeSettings {
   /** listee: the advance is paid online through Listee Pay; shop: the shop takes it itself. */
   advanceVia?: 'listee' | 'shop'
   /** Admin's Listee Pay fee on cake payments. */
-  listeePay?: { payer: 'shop' | 'customer'; percent: number; gstPercent: number }
+  listeePay?: { payer: 'shop' | 'customer'; percent: number }
   pickup: boolean
   delivery: boolean
   deliveryFee: number
@@ -177,7 +177,7 @@ export interface CakeOrder {
   }
 }
 
-/** An online cake payment: the fee, its GST, what the customer pays and what the shop gets. */
+/** An online cake payment: the fee, what the customer pays and what the shop gets. */
 export interface CakeFeeSplit {
   amount: number
   fee: number
@@ -187,7 +187,6 @@ export interface CakeFeeSplit {
   shopGets: number
   payer: 'shop' | 'customer'
   percent: number
-  gstPercent: number
 }
 
 export interface CakePay {
@@ -195,7 +194,6 @@ export interface CakePay {
   online: boolean
   feePayer: 'shop' | 'customer'
   feePercent: number
-  gstPercent: number
   advance: CakeFeeSplit | null
   balance: CakeFeeSplit | null
   paidOnline: number

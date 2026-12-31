@@ -281,7 +281,7 @@ export function CakeOrderPage() {
                 {feeAdv && (
                   <p className="mt-1.5 text-center text-small text-amber-900">
                     {inr(o.advanceAmount)} advance + {inr(feeAdv.feeTotal)} Listee Pay fee (
-                    {o.pay!.feePercent}% + GST)
+                    {o.pay!.feePercent}%)
                   </p>
                 )}
                 <p className="mt-1 text-center text-small text-amber-900">
@@ -345,7 +345,7 @@ export function CakeOrderPage() {
           </button>
           {feeBal && (
             <p className="mt-1.5 text-center text-small text-emerald-900">
-              {inr(o.balance)} + {inr(feeBal.feeTotal)} Listee Pay fee ({o.pay!.feePercent}% + GST)
+              {inr(o.balance)} + {inr(feeBal.feeTotal)} Listee Pay fee ({o.pay!.feePercent}%)
             </p>
           )}
           <p className="mt-2 text-center text-small text-emerald-900">
@@ -489,7 +489,7 @@ export function CakeOrderPage() {
         )}
         {o.pay && o.pay.feePaid > 0 && o.pay.feePayer === 'customer' && (
           <div className="flex justify-between text-caption text-text-secondary">
-            <span>Listee Pay fee paid (incl. GST)</span>
+            <span>Listee Pay fee paid</span>
             <span>{inr(o.pay.feePaid)}</span>
           </div>
         )}

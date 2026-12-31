@@ -1,4 +1,5 @@
 /** Order types (Phase 7.5). */
+import type { Payout } from '@/features/payouts/payoutService'
 import type { ServiceType } from '@/features/orders/serviceTypes'
 
 export type OrderStatusKey =
@@ -134,6 +135,8 @@ export interface Order {
   platformFee?: number
   gatewayFee?: number
   vendorEarning?: number | null
+  /** Shop-only: Listee Pay money sent to the shop's bank, and where it is now. */
+  payout?: Payout | null
   /** What the customer picked at checkout. Null on orders from before online payment. */
   paymentChoice?: PaymentMethodKey | null
   /** The part of `total` taken online. */

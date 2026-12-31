@@ -64,6 +64,7 @@ import {
   type Stage,
 } from '../orderStage'
 import { useAccess } from '@/features/owner/staffAccess'
+import { payoutDetail } from '@/features/payouts/payoutService'
 import { cn } from '@/utils/cn'
 
 interface OrderCardProps {
@@ -568,10 +569,18 @@ function FullOrderCard({
             {order.vendorEarning != null && ((order.gatewayFee ?? 0) > 0 || (order.platformFee ?? 0) > 0) && (
               <p className="flex items-center justify-between text-small text-text-muted">
                 <span>
-                  {(order.platformFee ?? 0) > 0 && `Listee fee ₹${order.platformFee} · `}
-                  Payment fee ₹{order.gatewayFee ?? 0}
+                  Payment aggregator fee ₹{Math.round(((order.gatewayFee ?? 0) + (order.platformFee ?? 0)) * 100) / 100}
                 </span>
                 <span className="font-semibold text-success">You get ₹{order.vendorEarning}</span>
+              </p>
+            )}
+            {order.payout && order.payout.amount !== null && (
+              <p className="flex items-center justify-between gap-2 text-small text-text-muted">
+                <span>
+                  {order.payout.label}
+                  {payoutDetail(order.payout) && ` · ${payoutDetail(order.payout)}`}
+                </span>
+                <span className="font-semibold">₹{order.payout.amount}</span>
               </p>
             )}
             {order.coinsEarned > 0 && (
