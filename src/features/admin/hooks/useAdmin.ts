@@ -66,7 +66,6 @@ export function useBusinessActions() {
       mutationFn: (id: string) => adminService.featureBusiness(id),
       onSuccess: done,
     }),
-    resetOwnerPin: useMutation({ mutationFn: (id: string) => adminService.resetOwnerPin(id) }),
     welcome: useMutation({ mutationFn: (id: string) => adminService.sendWelcome(id) }),
     update: useMutation({
       mutationFn: (v: { id: string; input: BusinessUpdateInput }) =>
