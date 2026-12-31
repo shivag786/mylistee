@@ -14,6 +14,7 @@ import type {
 } from '../types'
 
 export const adminKeys = {
+  orderSounds: ['admin', 'order-sounds'] as const,
   dashboard: ['admin', 'dashboard'] as const,
   fraud: ['admin', 'fraud'] as const,
   businesses: (f: ListFilters) => ['admin', 'businesses', f] as const,
@@ -321,22 +322,6 @@ export function useUpdateSettings() {
       void qc.invalidateQueries({ queryKey: ['app', 'config'] })
       void qc.invalidateQueries({ queryKey: ['system', 'config'] })
     },
-  })
-}
-
-export function useUploadOrderSound() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (file: File) => adminService.uploadOrderSound(file),
-    onSuccess: (data) => qc.setQueryData(adminKeys.settings, data),
-  })
-}
-
-export function useRemoveOrderSound() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: () => adminService.removeOrderSound(),
-    onSuccess: (data) => qc.setQueryData(adminKeys.settings, data),
   })
 }
 

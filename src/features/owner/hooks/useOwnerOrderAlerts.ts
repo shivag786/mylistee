@@ -8,6 +8,9 @@ import { useAppConfig } from '@/hooks/useAppConfig'
 // Module-level so audio is only armed once per session, from the first gesture.
 let audioArmed = false
 
+/** A counter screen stays open all day: how often it looks for a new order sound. */
+const SOUND_CHECK_MS = 5 * 60_000
+
 /**
  * App-wide new-order watcher for owners (Phase 7.5). Shares the 5s active-order
  * poll (same query key as the Orders page), rings + toasts the instant a new
@@ -16,7 +19,7 @@ let audioArmed = false
  */
 export function useOwnerOrderAlerts() {
   const { data } = useOwnerOrders('active')
-  const { data: config } = useAppConfig()
+  const { data: config } = useAppConfig({ refetchInterval: SOUND_CHECK_MS })
   const seen = useRef<Set<string> | null>(null)
 
   // Apply the admin's custom alert sound (null → built-in ding).

@@ -197,7 +197,7 @@ export interface PlatformSettings {
   defaultLanguage: string
   maintenanceMode: boolean
   maintenanceMessage: string
-  /** Custom new-order alert sound owners hear (null = built-in ding). */
+  /** The admin's own uploaded order sound; which sound is in use is OrderSoundState. */
   orderSoundUrl: string | null
 
   /** Razorpay, set here instead of the server's .env. Empty falls back to .env. */
@@ -657,4 +657,11 @@ export interface BroadcastOverview {
   pushConfigured: boolean
   shopAudiences: { key: string; label: string }[]
   items: BroadcastItem[]
+}
+
+/** GET /admin/settings/order-sounds */
+export interface OrderSoundState {
+  current: { key: string | null; name: string; url: string | null }
+  options: { key: string; name: string; about: string; url: string }[]
+  uploadedUrl: string | null
 }

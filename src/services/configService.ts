@@ -17,6 +17,8 @@ export interface AppConfig {
   }
   /** Admin-set new-order alert sound for owners (null = built-in ding). */
   orderSoundUrl: string | null
+  /** The sound's name, for the shop's settings (absent on an older API). */
+  orderSound?: { key: string | null; name: string }
   /** Which owner-menu modules are enabled (admin-controlled). Missing key ⇒ on. */
   ownerModules: Record<string, boolean>
   /** Play Store pages of the customer and vendor apps ('' = not set). Absent on an older API. */

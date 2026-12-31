@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, ExternalLink, Smartphone, Play, Trash2, Upload, CreditCard, KeyRound, LogIn, CheckCircle2, Dices, Volume2, Sparkles } from 'lucide-react'
+import { ExternalLink, Smartphone, Play, Trash2, Upload, CreditCard, KeyRound, LogIn, CheckCircle2, Dices, Volume2, Sparkles } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,8 +13,6 @@ import { ApiError } from '@/types/api'
 import {
   useAdminSettings,
   useUpdateSettings,
-  useUploadOrderSound,
-  useRemoveOrderSound,
   useCustomerSound,
   useAdminPlans,
   useUpdatePlan,
@@ -22,6 +20,7 @@ import {
 import type { PlatformSettings } from '@/features/admin/types'
 import { AppIconCard, MenuCardColorsCard, ThemeCard } from '@/features/admin/components/AppearanceSettings'
 import { VendorAppThemeCard } from '@/features/admin/components/VendorAppThemeCard'
+import { OrderSoundPicker } from '@/features/admin/components/OrderSoundPicker'
 import { AdminSignInCard } from '@/features/admin/components/AdminSignInCard'
 import { useAppConfig } from '@/hooks/useAppConfig'
 
@@ -142,7 +141,7 @@ export function AdminSettingsPage() {
       <LoginMethodsCard settings={data ?? form} />
       <SpinCountsCard settings={data ?? form} />
 
-      <OrderSoundCard currentUrl={form.orderSoundUrl} />
+      <OrderSoundPicker />
       <CustomerSoundsCard settings={data ?? form} />
       <AiAssistantCard settings={data ?? form} />
     </div>
@@ -678,96 +677,6 @@ function MethodRow({
       </div>
       <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} aria-label={`${title} sign-in`} />
     </div>
-  )
-}
-
-/**
- * Upload a custom new-order alert sound owners hear when an order arrives. Empty
- * = the built-in synthesized "ding". Applies platform-wide via GET /config.
- */
-function OrderSoundCard({ currentUrl }: { currentUrl: string | null }) {
-  const upload = useUploadOrderSound()
-  const remove = useRemoveOrderSound()
-  const inputRef = useRef<HTMLInputElement>(null)
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-
-  function onPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = '' // allow re-picking the same file
-    if (!file) return
-    upload.mutate(file, {
-      onSuccess: () => toast.success('Order sound updated'),
-      onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not upload that sound.'),
-    })
-  }
-
-  function preview() {
-    if (!currentUrl) return
-    audioRef.current ??= new Audio(currentUrl)
-    if (audioRef.current.src !== currentUrl) audioRef.current.src = currentUrl
-    audioRef.current.currentTime = 0
-    void audioRef.current.play().catch(() => toast.error('Could not play the sound.'))
-  }
-
-  return (
-    <Card elevation="soft" className="max-w-xl" padding="lg">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
-          <Bell className="size-5" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-medium text-foreground">Order alert sound</p>
-          <p className="text-caption text-text-secondary">
-            Plays on the owner’s order screen when a new order arrives. MP3/WAV/OGG, up to 1 MB.
-            Leave empty for the built-in ding.
-          </p>
-
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input
-              ref={inputRef}
-              type="file"
-              accept="audio/*"
-              onChange={onPick}
-              className="hidden"
-            />
-            <Button
-              type="button"
-              size="sm"
-              leftIcon={<Upload className="size-4" />}
-              isLoading={upload.isPending}
-              onClick={() => inputRef.current?.click()}
-            >
-              {currentUrl ? 'Replace sound' : 'Upload sound'}
-            </Button>
-            {currentUrl && (
-              <>
-                <Button type="button" size="sm" variant="outline" leftIcon={<Play className="size-4" />} onClick={preview}>
-                  Preview
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  leftIcon={<Trash2 className="size-4 text-destructive" />}
-                  isLoading={remove.isPending}
-                  onClick={() =>
-                    remove.mutate(undefined, {
-                      onSuccess: () => toast.success('Reverted to the default sound'),
-                      onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not remove the sound.'),
-                    })
-                  }
-                >
-                  Remove
-                </Button>
-              </>
-            )}
-          </div>
-          <p className="mt-2 text-small text-text-muted">
-            {currentUrl ? 'A custom sound is active.' : 'Using the built-in ding.'}
-          </p>
-        </div>
-      </div>
-    </Card>
   )
 }
 

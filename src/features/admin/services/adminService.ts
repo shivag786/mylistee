@@ -37,6 +37,7 @@ import type {
   RevenueFilters,
   RevenueResponse,
   AdminOrder,
+  OrderSoundState,
   OrderFilters,
   OrdersPage,
 } from '../types'
@@ -272,6 +273,10 @@ export const adminService = {
     body.append('sound', file)
     return apiClient.post<PlatformSettings>('admin/settings/order-sound', body)
   },
+  /** The loud sounds to pick from, and the one every shop hears now. */
+  orderSounds: () => apiClient.get<OrderSoundState>('admin/settings/order-sounds'),
+  /** Null = the uploaded file, or the short ding without one. */
+  chooseOrderSound: (sound: string | null) => apiClient.put<OrderSoundState>('admin/settings/order-sound', { sound }),
   removeOrderSound: () => apiClient.delete<PlatformSettings>('admin/settings/order-sound'),
   uploadCustomerSound: (kind: 'placed' | 'accepted', file: File) => {
     const body = new FormData()
