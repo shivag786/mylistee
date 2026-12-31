@@ -204,8 +204,8 @@ export function BusinessEditSheet({ open, onOpenChange, business }: BusinessEdit
               placeholder="10-digit mobile"
             />
             <p className="text-small text-text-secondary">
-              The number the owner signs in with. Changing it moves their login to the new number — their PIN stays the same
-              {business?.ownerPin ? ` (${business.ownerPin})` : ''}. Tell the owner before you change it.
+              The number the owner signs in with. Changing it moves their login to the new number — their PIN stays the same.
+              Tell the owner before you change it.
             </p>
           </div>
 
