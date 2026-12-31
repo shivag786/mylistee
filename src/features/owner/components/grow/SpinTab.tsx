@@ -29,11 +29,13 @@ import { offerService } from '@/features/owner/services/offerService'
 import type { GrowSummary } from '@/features/owner/services/growService'
 import {
   prizeParts,
+  MAX_IDEAS,
   spinIdeas,
   spinTargets,
   type PrizeParts,
   type SpinDraft,
 } from '@/features/owner/spinIdeas'
+import { bySize } from '@/features/owner/sizes'
 import type { Offer, OfferFormValues, OfferType } from '@/features/owner/types'
 import { OfferForm } from '../OfferForm'
 import { RunningList } from './RunningList'
@@ -49,8 +51,8 @@ import { PlaySettings } from './PlaySettings'
 import { rupees, tillLabel } from './growTime'
 
 const MAKE: { on: SpinPrizeOn; label: string; hint: string; icon: typeof Package }[] = [
-  { on: 'product', label: 'Single item', hint: '₹ or % off on one item', icon: Utensils },
-  { on: 'combo', label: 'Create combo', hint: 'Items together, your price', icon: Package },
+  { on: 'product', label: 'Single item', hint: '% off, ₹ off or a free item', icon: Utensils },
+  { on: 'combo', label: 'Create combo', hint: 'Items together, for less or with a free item', icon: Package },
 ]
 
 interface PrizeIdea {
@@ -70,7 +72,9 @@ interface PrizeIdea {
  */
 export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
   const qc = useQueryClient()
-  const { data: products, isLoading: loadingDishes } = useProducts()
+  const { data: menu, isLoading: loadingDishes } = useProducts()
+  // Half and Full are prizes of their own.
+  const products = useMemo(() => menu && bySize(menu), [menu])
   const { data: combos, isLoading: loadingCombos } = useCombos()
   const { data: offers } = useOffers()
   const [custom, setCustom] = useState('')
@@ -153,7 +157,9 @@ export function SpinTab({ spin }: { spin: GrowSummary['spin'] }) {
       ...cheap,
       { title: '₹20 off next bill', type: 'flat' as const, rewardValue: '20', weight: 3 },
       { title: '10% off next bill', type: 'percentage' as const, rewardValue: '10', weight: 2 },
-    ].filter((i) => !have.has(i.title.toLowerCase()))
+    ]
+      .filter((i) => !have.has(i.title.toLowerCase()))
+      .slice(0, MAX_IDEAS)
   }, [products, dayPrizes])
 
   const add = useMutation({

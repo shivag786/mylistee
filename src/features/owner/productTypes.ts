@@ -38,7 +38,12 @@ export interface Product {
   sellingPrice: number
   discountPercent: number
   /** Sizes; `sellingPrice` is after the product's discount. */
-  variants: (ProductOption & { id: string; sellingPrice: number })[]
+  variants: (ProductOption & {
+    id: string
+    sellingPrice: number
+    /** After today's offer; absent on an older API. */
+    effectivePrice?: number
+  })[]
   addons: (ProductOption & { id: string })[]
   discount: ProductDiscount | null
   foodType: FoodType | null

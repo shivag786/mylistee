@@ -18,7 +18,7 @@ export function PrizeBox({
   onSwitch,
   prizes,
   max,
-  idea,
+  ideas,
   menu,
   onNew,
   onAdd,
@@ -32,8 +32,8 @@ export function PrizeBox({
   onSwitch: (on: boolean) => void
   prizes: PrizeDraft[]
   max: number
-  /** A ready one, one tap away while the box is empty. */
-  idea: PrizeDraft | null
+  /** Ready ones, one tap away while there is room. */
+  ideas: PrizeDraft[]
   menu: GameDish[]
   onNew: (kind: PrizeDraft['kind']) => void
   onAdd: (prize: PrizeDraft) => void
@@ -89,15 +89,23 @@ export function PrizeBox({
                   </AnimatePresence>
                 </ul>
               )}
-              {idea && prizes.length === 0 && (
-                <Button
-                  size="md"
-                  className="h-auto min-h-11 whitespace-normal py-2 text-left leading-tight"
-                  leftIcon={<Plus className="size-4 shrink-0" />}
-                  onClick={() => onAdd(idea)}
-                >
-                  {prizeName(idea, menu)} for {formatRupees(idea.price)}
-                </Button>
+              {ideas.length > 0 && prizes.length < max && (
+                <div className="space-y-1.5">
+                  <p className="text-caption font-semibold text-text-secondary">Ideas from your menu</p>
+                  <div className="flex flex-wrap gap-2">
+                    {ideas.map((idea) => (
+                      <Button
+                        key={prizeKey(idea, menu)}
+                        size="sm"
+                        className="h-auto min-h-11 whitespace-normal py-2 text-left leading-tight"
+                        leftIcon={<Plus className="size-4 shrink-0" />}
+                        onClick={() => onAdd(idea)}
+                      >
+                        {prizeName(idea, menu)} for {formatRupees(idea.price)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
               )}
               {prizes.length < max && (
                 <div className="grid grid-cols-2 gap-2 sm:max-w-md">

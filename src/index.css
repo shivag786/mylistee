@@ -125,6 +125,25 @@
     }
   }
 
+  /* The part of a page the search opened, lit for a moment (hooks/useOpenPart). */
+  .part-glow {
+    border-radius: 1rem;
+    animation: part-glow 1.1s ease-in-out 2;
+  }
+
+  @keyframes part-glow {
+    50% {
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-gold) 75%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .part-glow {
+      animation: none;
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-gold) 75%, transparent);
+    }
+  }
+
   /* A light sweep across a highlight chip, then a pause before the next one. */
   /* Bulbs on the prize wheel's rim: lit, then dim. */
   @keyframes bulb {

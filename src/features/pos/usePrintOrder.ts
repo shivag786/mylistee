@@ -48,6 +48,19 @@ export function usePrintOrder() {
   }
 }
 
+/**
+ * A bill was just paid: print it when this device prints bills by itself
+ * (Printer → "Print the bill every time an order is saved"), unless it was
+ * printed before the payment. Any bill can still be printed from its order.
+ */
+export function usePrintPaid() {
+  const print = usePrintOrder()
+  return (order: Order) => {
+    if (!loadPrinter().autoPrint || order.billPrintedAt) return
+    void print({ ...order, status: 'paid', amountDue: 0, paidAt: order.paidAt ?? new Date().toISOString() }, 'bill')
+  }
+}
+
 /** Does this order's type print a kitchen ticket here? (Shop setting, else this device's switch.) */
 export function useKotFor(): (order: Pick<Order, 'serviceType'>) => boolean {
   const { data } = usePayMessage()

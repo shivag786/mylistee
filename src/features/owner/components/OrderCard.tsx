@@ -45,7 +45,7 @@ import {
 import { SERVICE_META } from '@/features/orders/serviceTypes'
 import { PaymentBreakdown } from '@/features/orders/PaymentBreakdown'
 import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
-import { usePrintOrder } from '@/features/pos/usePrintOrder'
+import { usePrintOrder, usePrintPaid } from '@/features/pos/usePrintOrder'
 import { SendPayMessageButton, WhatsAppStatusChip } from './SendPayMessageButton'
 import { FinalBillButton } from './FinalBillButton'
 import { CustomerPhone } from './CustomerPhone'
@@ -173,6 +173,7 @@ export function MainAction({
 }: Pick<OrderCardProps, 'order' | 'onAction' | 'busy' | 'prepDefault' | 'shopTimer' | 'lateRing' | 'flow'> & { panel?: boolean }) {
   const { due, fullyPrepaid, dueNow, billFirst, billPrinted } = moneyState(order)
   const print = usePrintOrder()
+  const printPaid = usePrintPaid()
   const kitchen = useKitchenStatus()
   const { guard } = useAccess()
   const [paying, setPaying] = useState(false)
@@ -200,14 +201,11 @@ export function MainAction({
       phone={order.deliveryPhone}
       name={order.customerName}
       billRef={order.invoiceNo ?? order.token}
-      printable
       onClose={() => setPaying(false)}
-      onConfirm={(payment, andPrint) => {
+      onConfirm={(payment) => {
         onAction(order.id, 'paid', undefined, payment)
         setPaying(false)
-        // "Save & print": the paid bill, without the pay-by-UPI QR.
-        if (andPrint)
-          void print({ ...order, status: 'paid', amountDue: 0, paidAt: new Date().toISOString() }, 'bill')
+        printPaid(order)
       }}
     />
   )
@@ -395,7 +393,7 @@ function FullOrderCard({
   const stage = orderStage(order)
   const placedAt = order.placedAt ?? order.createdAt
   const phone = orderPhone(order)
-  const print = usePrintOrder()
+  const printPaid = usePrintPaid()
   const mergeable = order.status === 'confirmed' && !order.paidOnline && openBills.length > 0
   const splittable = order.status === 'confirmed' && !order.paidOnline && lineCount > 1
   const { can, guard } = useAccess()
@@ -730,17 +728,11 @@ function FullOrderCard({
         phone={order.deliveryPhone}
         name={order.customerName}
         billRef={order.invoiceNo ?? order.token}
-        printable
-        onClose={() => setPaying(false)}
-        onConfirm={(payment, andPrint) => {
+          onClose={() => setPaying(false)}
+        onConfirm={(payment) => {
           onAction(order.id, 'paid', undefined, payment)
           setPaying(false)
-          // "Save & print": the paid bill, without the pay-by-UPI QR.
-          if (andPrint)
-            void print(
-              { ...order, status: 'paid', amountDue: 0, paidAt: new Date().toISOString() },
-              'bill',
-            )
+          printPaid(order)
         }}
       />
       {merging && (

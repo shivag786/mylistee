@@ -42,6 +42,17 @@ export function useOrderStatus() {
   })
 }
 
+export function useCompleteMany() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ownerOrderService.completeMany,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['owner'] })
+      void qc.invalidateQueries({ queryKey: ['pos-tables-live'] })
+    },
+  })
+}
+
 /** +N minutes on an order's timer. */
 export function useAddTime() {
   const qc = useQueryClient()

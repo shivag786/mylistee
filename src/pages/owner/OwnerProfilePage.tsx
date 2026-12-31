@@ -149,8 +149,8 @@ function ProfileForm({ business }: { business: OwnerBusiness }) {
             <ReceiptText className="size-5" aria-hidden />
           </span>
           <span className="flex-1">
-            <span className="block text-body font-medium text-foreground">GST</span>
-            <span className="block text-caption text-text-secondary">{business.gst || 'GST number and how it shows on bills'}</span>
+            <span className="block text-body font-medium text-foreground">GST billing &amp; UPI</span>
+            <span className="block text-caption text-text-secondary">{business.gst || 'GST number, UPI ID and QR on bills'}</span>
           </span>
           <ChevronRight className="size-5 text-text-muted" aria-hidden />
         </Card>
@@ -166,7 +166,7 @@ function ProfileForm({ business }: { business: OwnerBusiness }) {
         />
       </Card>
 
-      <Card className="grid gap-6 sm:grid-cols-2">
+      <Card id="photos" className="grid gap-6 sm:grid-cols-2">
         <ImageUploadField label="Logo" aspect="square" value={logo} previewUrl={business.logoUrl} onChange={setLogo} />
         <ImageUploadField label="Cover image" aspect="cover" value={cover} previewUrl={business.coverUrl} onChange={setCover} />
       </Card>
@@ -176,7 +176,7 @@ function ProfileForm({ business }: { business: OwnerBusiness }) {
         <GalleryManager images={business.gallery} />
       </Card>
 
-      <Card className="space-y-4">
+      <Card id="contact" className="space-y-4">
         <h2 className="text-body-lg font-semibold text-foreground">Contact & location</h2>
         <ContactLocationFields
           register={form.register}

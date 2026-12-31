@@ -17,6 +17,8 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { cn } from '@/utils/cn'
 import type { Product } from '../productTypes'
+import { sizeLabel } from '../sizes'
+import { SizeTag } from './SizeTag'
 
 type Kind = 'percentage' | 'flat'
 interface Discount {
@@ -93,7 +95,9 @@ export function QuickOfferSheet({ product, onOpenChange, onAdvanced }: QuickOffe
   const customValue = Number(custom)
   const chosen: Discount | null = custom ? (customValue > 0 ? { kind: customKind, value: customValue } : null) : discount
   const valid =
-    chosen !== null && (chosen.kind === 'percentage' ? chosen.value < 100 : chosen.value < price)
+    chosen !== null && (chosen.kind === 'percentage'
+      ? chosen.value < 100
+      : chosen.value < Math.min(price, ...(product?.variants ?? []).map((v) => v.sellingPrice)))
   const after = chosen ? priceAfter(price, chosen) : price
 
   async function save() {
@@ -150,6 +154,21 @@ export function QuickOfferSheet({ product, onOpenChange, onAdvanced }: QuickOffe
                 </span>
               )}
             </div>
+
+            {/* The offer is on the dish, so every size gets it: each one's new price. */}
+            {product.variants.length > 0 && (
+              <ul className="space-y-1.5" aria-label="Price of each size">
+                {product.variants.map((v) => (
+                  <li key={v.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted px-3 py-2">
+                    <SizeTag size={sizeLabel(v)} />
+                    <span className="flex items-baseline gap-2">
+                      {chosen && valid && <span className="text-small text-text-muted line-through">₹{v.sellingPrice}</span>}
+                      <span className="text-caption font-bold tabular-nums text-foreground">₹{chosen && valid ? priceAfter(v.sellingPrice, chosen) : v.sellingPrice}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             <div className="space-y-2">
               <Label>How much off?</Label>

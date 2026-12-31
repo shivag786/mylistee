@@ -683,11 +683,10 @@ export function PosPage() {
         open={payOpen}
         amount={total}
         busy={saving}
-        printable
         phone={phone}
         name={name}
         onClose={() => setPayOpen(false)}
-        onConfirm={(payment, print) => void save(null, print, payment)}
+        onConfirm={(payment) => void save(null, false, payment)}
       />
       <OptionsDialog
         product={picking?.product ?? null}

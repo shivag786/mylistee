@@ -30,6 +30,13 @@ export interface OrderSummary {
   payments: { method: string; label: string; orders: number; amount: number }[]
 }
 
+export interface CompletedMany {
+  done: string[]
+  /** The money taken now. */
+  amount: number
+  skipped: { id: string; token: string | null; reason: string }[]
+}
+
 export type OrderSearchPage = Paginated<Order> & { meta: PaginationMeta & { summary?: OrderSummary } }
 
 export const ownerOrderService = {
@@ -72,6 +79,10 @@ export const ownerOrderService = {
       customerName: payment?.customerName,
       reason: reason?.trim() || undefined,
     }),
+
+  /** Many orders paid and done in one tap; one that can not be closed never stops the others. */
+  completeMany: (orders: { id: string; payment_method: PaymentMethodKey }[]): Promise<CompletedMany> =>
+    apiClient.post<CompletedMany>('business/orders/complete', { orders }),
 
   /** A few more minutes on the timer; the customer is told the new time. */
   addTime: (id: string, addMinutes: number): Promise<Order> =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftsFrom, normalPrice, priceAt, prizeName, prizeProblem, safeIdea } from './prizeDraft'
+import { bigIdeas, draftsFrom, MAX_IDEAS, normalPrice, priceAt, prizeName, prizeProblem, safeIdea, smallIdeas } from './prizeDraft'
 import type { GameDish, GameRun, PrizeDraft } from './types'
 
 const dish = (productId: string, price: number): GameDish => ({
@@ -61,5 +61,26 @@ describe('prizes of a game', () => {
     } as unknown as GameRun
     expect(draftsFrom(run, menu, limits)).toEqual([{ ...one, at: 5, from: '16:00', to: '19:00', perDay: 3 }])
     expect(draftsFrom(null, menu, limits)).toEqual([])
+  })
+})
+
+describe('ideas from the menu', () => {
+  const long = [dish('Tea', 20), dish('Soda', 40), dish('Coffee', 80), dish('Burger', 90), dish('Pizza', 150), dish('Pasta', 180), dish('Thali', 220), dish('Cake', 400), dish('Feast', 600)]
+
+  it('gives at most five big ones, each worth less than the menu price', () => {
+    const ideas = bigIdeas(long, [])
+    expect(ideas).toHaveLength(MAX_IDEAS)
+    for (const i of ideas) expect(prizeProblem(i, long, limits)).toBeNull()
+    expect(bigIdeas(long, [ideas[0]]).map((i) => prizeName(i, long))).not.toContain(prizeName(ideas[0], long))
+  })
+
+  it('gives small ones from the cheapest dishes until a big one is picked', () => {
+    expect(smallIdeas(long, [], 5).map((i) => prizeName(i, long))).toEqual(['Tea', 'Soda', 'Coffee', 'Burger', 'Pizza'])
+    expect(smallIdeas(menu, [combo], 5)).toEqual([safeIdea([combo], menu, 5)])
+  })
+
+  it('never offers another size of the same dish as the free one', () => {
+    const sizes = [dish('m~h', 60), dish('m~f', 110), dish('Tea', 100)]
+    for (const i of bigIdeas(sizes, [])) expect(i.items.map((x) => x.productId.split('~')[0])).toHaveLength(new Set(i.items.map((x) => x.productId.split('~')[0])).size)
   })
 })

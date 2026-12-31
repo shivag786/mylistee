@@ -11,7 +11,7 @@ import { formatRupees } from '@/features/wallet/coinMoney'
 import { useBackSteps } from '@/hooks/useBackSteps'
 import { toast } from '@/utils/toast'
 import { prizeLine } from '../gameLooks'
-import { draftsFrom, normalPrice, prizeKey, prizeName, safeIdea } from '../prizeDraft'
+import { bigIdeas, draftsFrom, normalPrice, prizeKey, prizeName, smallIdeas } from '../prizeDraft'
 import type { GameKey, GamePage, PrizeDraft } from '../types'
 import { useOwnerGameActions } from '../useOwnerGames'
 import { CustomerPreview } from './CustomerPreview'
@@ -101,7 +101,13 @@ export function GameSetupForm({ page }: { page: GamePage }) {
                 onSwitch={(on) => setOff(on ? off.filter((x) => x !== at) : [...off, at])}
                 prizes={all.filter((p) => p.at === at)}
                 max={choices.maxPrizes}
-                idea={at === null ? null : safeIdea(big, menu, at)}
+                ideas={
+                  at === null
+                    ? bigIdeas(menu, big)
+                    : all.some((p) => p.at === at)
+                      ? []
+                      : smallIdeas(menu, big, at)
+                }
                 menu={menu}
                 onNew={(kind) => setOpen({ kind, at, edit: null })}
                 onAdd={(p) => put(p)}

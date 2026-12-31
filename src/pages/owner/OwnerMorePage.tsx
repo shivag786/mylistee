@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ChevronDown, Lock, Search, Star } from 'lucide-react'
+import { ChevronDown, Lock, Star } from 'lucide-react'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { GstMonthCard } from '@/features/owner/components/GstMonthCard'
+import { OwnerSearchBox, OwnerSearchResults } from '@/features/owner/components/OwnerSearch'
 import { ShopSetupCard } from '@/features/owner/components/ShopSetupCard'
 import { bottomTabs } from '@/features/owner/dailyMenu'
 import { useOwnerMenu } from '@/features/owner/hooks/useOwnerMenu'
@@ -26,7 +26,7 @@ export function OwnerMorePage() {
   const reduce = useReducedMotion()
   const [query, setQuery] = useState('')
   const [toolsOpen, setToolsOpen] = useState(false)
-  const q = query.trim().toLowerCase()
+  const q = query.trim()
 
   // On a phone the daily pages without a tab, and the starred ones, come first.
   const tabs = new Set(bottomTabs(menu).map((t) => t.to))
@@ -35,19 +35,14 @@ export function OwnerMorePage() {
   const fixed = new Set([...menu.daily, ...Object.values(menu.inside).flat()].map((i) => i.to))
   const starred = new Set(menu.starred.map((i) => i.to))
 
-  const everything: ArrangedNavGroup[] = [
-    { id: 'found', title: 'Pages', items: [...menu.daily, ...Object.values(menu.inside).flat(), ...menu.more.flatMap((g) => g.items)] },
-  ]
-  const groups = (q ? everything : [everyDay, ...menu.more.filter((g) => !g.folded)])
-    .map((g) => ({ ...g, items: g.items.filter((i) => i.label.toLowerCase().includes(q)) }))
-    .filter((g) => g.items.length > 0)
-  const tools = q ? undefined : menu.more.find((g) => g.folded)
+  const groups = [everyDay, ...menu.more.filter((g) => !g.folded)].filter((g) => g.items.length > 0)
+  const tools = menu.more.find((g) => g.folded)
 
   const row = (item: ArrangedNavItem) => (
     <MoreRow
       key={item.to}
       item={item}
-      hint={q ? undefined : menu.inside[item.to]?.map((i) => i.label).join(', ')}
+      hint={menu.inside[item.to]?.map((i) => i.label).join(', ')}
       fixed={fixed.has(item.to)}
       starred={starred.has(item.to)}
     />
@@ -60,18 +55,15 @@ export function OwnerMorePage() {
           <h1 className="text-title font-bold text-foreground">More</h1>
           <p className="text-caption text-text-secondary">Tap the star to keep a page in your daily menu.</p>
         </div>
-        <div className="relative w-full sm:w-80">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-text-muted" aria-hidden />
-          <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a page" aria-label="Find a page" className="pl-12" />
-        </div>
+        <OwnerSearchBox query={query} onQuery={setQuery} className="w-full sm:w-80" />
       </div>
 
-      {!q && <ShopSetupCard />}
-      {!q && <GstMonthCard />}
-
-      {groups.length === 0 && (
-        <p className="py-8 text-center text-body text-text-secondary">No page with that name. Try a shorter word.</p>
-      )}
+      {q ? (
+        <OwnerSearchResults query={q} />
+      ) : (
+        <>
+      <ShopSetupCard />
+      <GstMonthCard />
 
       <motion.div
         initial={reduce ? false : { opacity: 0, y: 8 }}
@@ -120,6 +112,8 @@ export function OwnerMorePage() {
             )}
           </AnimatePresence>
         </Card>
+      )}
+        </>
       )}
     </div>
   )

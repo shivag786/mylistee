@@ -22,10 +22,10 @@ import {
   limitsValues,
   type PrizeLimits,
 } from '@/features/owner/prizeTime'
-import type { Product } from '@/features/owner/productTypes'
 import { HOW_OFTEN, type HowOften } from '@/features/owner/spinBuilder'
 import {
   LOW_PROFIT_SHARE,
+  comboGiftPrize,
   comboPrize,
   comboStartPrice,
   dishPrice,
@@ -46,7 +46,10 @@ import { SpinnerWheel } from '@/features/spinner/components/SpinnerWheel'
 import { wheelSlices } from '@/features/spinner/wheel'
 import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
+import { splitSizedId, type SizedProduct } from '@/features/owner/sizes'
 import { DishPicker, type DishCount } from '../DishPicker'
+import { GiftPicker } from '../GiftPicker'
+import { SizeTag } from '../SizeTag'
 import { PickSteps, PickedBar, focusSheet, type PickStep } from '../PickSteps'
 import { GiveLine } from './SpinIdeas'
 import { PrizeWhen } from './PrizeWhen'
@@ -55,8 +58,19 @@ import { rupees } from './growTime'
 const SELECT =
   'h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-2.5 text-caption font-semibold text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20'
 const EMPTY: SpinDraft = { target: '', win: 'off', amount: '', gift: '', often: 'sometimes' }
-const WIN_LABEL: Record<SpinWin, string> = { off: '₹ off', percent: '% off', free: 'Free dish' }
+const WIN_LABEL: Record<SpinWin, string> = { off: '₹ off', percent: '% off', free: 'Free item' }
 const SAVED = 'Your combos'
+
+const asDish = (p: SizedProduct): GameDish => ({
+  productId: p.id,
+  name: p.name,
+  dishName: p.dishName,
+  size: p.size,
+  category: p.categoryName,
+  imageUrl: p.imageUrl,
+  mrp: null,
+  price: dishPrice(p),
+})
 
 export type SpinPrizeOn = SpinTarget['kind']
 
@@ -69,7 +83,8 @@ interface SpinPrizeSheetProps {
   /** A prize already on the wheel, being changed. */
   edit?: PrizeParts | null
   targets: SpinTarget[]
-  products: Product[]
+  /** The menu, every size on its own. */
+  products: SizedProduct[]
   /** Prizes already on the wheel, for the preview. */
   onWheel: PublicOffer[]
   /** On the other step than the one it opened on; kept by the page, for Back. */
@@ -109,22 +124,18 @@ export function SpinPrizeSheet({
   const when = limitsProblem(limits) === null ? limitsValues(limits) : null
   const [draft, setDraft] = useState<SpinDraft>(edit?.draft ?? start ?? EMPTY)
   const [dishes, setDishes] = useState<DishCount[]>(edit?.dishes ?? [])
-  // The combo's price follows its dishes until the shop types one.
-  const [typed, setTyped] = useState<string | null>(edit?.price || null)
-  /** The combo's price is typed in ₹, or as % off its dishes. */
-  const [comboPercent, setComboPercent] = useState(false)
+  // The amount off follows the dishes until the shop types one.
+  const [typed, setTyped] = useState<string | null>(null)
+  /** A combo: ₹ off, % off, or something free with it. */
+  const [comboWin, setComboWin] = useState<SpinWin>(edit?.gift ? 'free' : 'off')
+  const [comboGift, setComboGift] = useState(edit?.gift ?? '')
+  /** The price a saved combo had, until the shop types a new amount. */
+  const [keptPrice, setKeptPrice] = useState(Number(edit?.price) || null)
   const [comboOften, setComboOften] = useState<HowOften | null>(edit?.often ?? null)
   const [saved, setSaved] = useState(0)
 
   const menu = useMemo<GameDish[]>(() => {
-    const own = products.filter(sellable).map((p) => ({
-      productId: p.id,
-      name: p.name,
-      category: p.categoryName,
-      imageUrl: p.imageUrl,
-      mrp: null,
-      price: dishPrice(p),
-    }))
+    const own = products.filter(sellable).map(asDish)
     if (on === 'product') return own
     // A combo already on the menu can be the prize too.
     const ready = targets
@@ -141,31 +152,47 @@ export function SpinPrizeSheet({
   }, [on, products, targets])
 
   const target = targets.find((t) => t.key === draft.target)
-  const gifts = target ? giftsFor(target, products) : []
   const parts = dishes.flatMap((d) => {
     const dish = menu.find((m) => m.productId === d.productId)
     return dish ? [{ ...dish, quantity: d.quantity }] : []
   })
   const total = Math.round(parts.reduce((sum, p) => sum + p.price * p.quantity, 0) * 100) / 100
   const startPrice = parts.length >= COMBO_DISHES.min ? comboStartPrice(total) : null
+  const gifts = target
+    ? giftsFor(target, products)
+    : parts.length >= COMBO_DISHES.min
+      ? giftsFor(
+          { price: total, contains: parts.map((p) => splitSizedId(p.productId).productId) },
+          products,
+        )
+      : []
+  const comboPercent = comboWin === 'percent'
   const comboInput =
     typed ??
     (startPrice === null
       ? ''
-      : String(comboPercent ? Math.max(1, Math.round((1 - startPrice / total) * 100)) : startPrice))
+      : comboPercent
+        ? String(Math.max(1, Math.round((1 - startPrice / total) * 100)))
+        : String(Math.ceil(total - (keptPrice ?? startPrice))))
   // Winners pay whole rupees.
-  const percentOk = Number.isInteger(Number(comboInput)) && Number(comboInput) > 0
-  const price = comboPercent
-    ? percentOk
-      ? Math.round(total - percentOf(total, Number(comboInput)))
-      : 0
-    : Number(comboInput) || 0
+  const amountOk = Number.isInteger(Number(comboInput)) && Number(comboInput) > 0
+  const price = !amountOk
+    ? 0
+    : Math.round(
+        comboPercent
+          ? total - percentOf(total, Number(comboInput))
+          : total - Number(comboInput),
+      )
+  const freeItem = gifts.find((g) => g.id === (target ? draft.gift : comboGift))
   const often = target
     ? draft.often
-    : (comboOften ?? oftenFor(Math.max(0, total - price)))
+    : (comboOften ??
+      oftenFor(comboWin === 'free' ? (freeItem ? dishPrice(freeItem) : 0) : Math.max(0, total - price)))
   const prize = target
     ? spinPrize(draft, targets, products)
-    : comboPrize(parts, price, often)
+    : comboWin === 'free'
+      ? comboGiftPrize(parts, freeItem, often)
+      : comboPrize(parts, price, often)
   const exists =
     prize !== null && onWheel.some((p) => p.title.toLowerCase() === prize.title.toLowerCase())
   const any = Boolean(target) || parts.length > 0
@@ -175,7 +202,9 @@ export function SpinPrizeSheet({
     setDraft(EMPTY)
     setDishes([])
     setTyped(null)
-    setComboPercent(false)
+    setKeptPrice(null)
+    setComboWin('off')
+    setComboGift('')
     setComboOften(null)
   }
 
@@ -189,7 +218,7 @@ export function SpinPrizeSheet({
       target: key,
       win: 'off',
       amount: String(amount),
-      gift: giftsFor(next, products)[0]?.id ?? '',
+      gift: '',
       often: oftenFor(amount),
     })
   }
@@ -212,7 +241,7 @@ export function SpinPrizeSheet({
 
   function pickWin(win: SpinWin) {
     if (!target || win === draft.win) return
-    const gift = gifts.find((g) => g.id === draft.gift) ?? gifts[0]
+    const gift = gifts.find((g) => g.id === draft.gift)
     const amount = String(win === 'percent' ? fairPercent(target) : fairOff(target))
     setDraft({
       ...draft,
@@ -240,16 +269,18 @@ export function SpinPrizeSheet({
   const problem = !any
     ? null
     : target
-      ? draft.win !== 'free' && !prize
+      ? draft.win === 'free' && !prize
+        ? 'Choose the free item.'
+        : !prize
         ? `Type a whole number from 1 to ${draft.win === 'percent' ? 99 : Math.ceil(target.price) - 1}.`
         : null
       : parts.length < COMBO_DISHES.min
         ? `Add ${COMBO_DISHES.min - parts.length} more dish to make a combo.`
         : prize
           ? null
-          : comboPercent
-            ? 'Type a whole number from 1 to 99.'
-            : `Type a whole price below ${rupees(total)}.`
+          : comboWin === 'free'
+            ? 'Choose the free item.'
+            : `Type a whole number from 1 to ${comboPercent ? 99 : Math.ceil(total) - 1}.`
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
@@ -392,8 +423,9 @@ export function SpinPrizeSheet({
                             <span className="flex h-9 items-center gap-1 rounded-full bg-primary-soft pl-3 text-caption font-semibold text-foreground">
                               <span className="max-w-36 truncate">
                                 {p.quantity > 1 && `${p.quantity}× `}
-                                {p.name}
+                                {p.dishName ?? p.name}
                               </span>
+                              <SizeTag size={p.size} />
                               <button
                                 type="button"
                                 aria-label={`Remove ${p.name}`}
@@ -413,32 +445,33 @@ export function SpinPrizeSheet({
                     </ul>
                   )}
 
-                  {target ? (
-                    <SegmentedControl<SpinWin>
-                      ariaLabel="What do they win?"
-                      size="sm"
-                      className={cn('grid w-full', gifts.length > 0 ? 'grid-cols-3' : 'grid-cols-2')}
-                      options={[
-                        { value: 'off', label: '₹ off' },
-                        { value: 'percent', label: '% off' },
-                        ...(gifts.length > 0 ? [{ value: 'free' as const, label: 'Free dish' }] : []),
-                      ]}
-                      value={draft.win}
-                      onChange={pickWin}
-                    />
-                  ) : (
-                    <SegmentedControl<'price' | 'percent'>
-                      ariaLabel="Set the combo price by"
-                      size="sm"
-                      className="grid w-full grid-cols-2"
-                      options={[
-                        { value: 'price', label: '₹ price' },
-                        { value: 'percent', label: '% off' },
-                      ]}
-                      value={comboPercent ? 'percent' : 'price'}
-                      onChange={(by) => {
-                        setComboPercent(by === 'percent')
-                        setTyped(null)
+                  <SegmentedControl<SpinWin>
+                    ariaLabel="What do they win?"
+                    size="sm"
+                    className="grid w-full grid-cols-3"
+                    options={(['percent', 'off', 'free'] as const).map((value) => ({
+                      value,
+                      label: WIN_LABEL[value],
+                    }))}
+                    value={target ? draft.win : comboWin}
+                    onChange={(win) => {
+                      if (target) return pickWin(win)
+                      setComboWin(win)
+                      setTyped(null)
+                    }}
+                  />
+                  {(target ? draft.win : comboWin) === 'free' && (
+                    <GiftPicker
+                      gifts={gifts.map(asDish)}
+                      value={(target ? draft.gift : comboGift) || null}
+                      onPick={(id) => {
+                        if (!target) return setComboGift(id)
+                        const gift = gifts.find((g) => g.id === id)
+                        setDraft({
+                          ...draft,
+                          gift: id,
+                          often: gift ? oftenFor(dishPrice(gift)) : draft.often,
+                        })
                       }}
                     />
                   )}
@@ -450,31 +483,11 @@ export function SpinPrizeSheet({
                         {rupees(target?.price ?? total)}
                       </p>
                     </div>
-                    <div className="min-w-0 space-y-1">
-                      <Label htmlFor="spin-price">
-                        {target ? WIN_LABEL[draft.win] : comboPercent ? '% off' : 'Combo price'}
-                      </Label>
-                      {target && draft.win === 'free' ? (
-                        <select
-                          id="spin-price"
-                          className={SELECT}
-                          value={draft.gift}
-                          onChange={(e) => {
-                            const gift = gifts.find((g) => g.id === e.target.value)
-                            setDraft({
-                              ...draft,
-                              gift: e.target.value,
-                              often: gift ? oftenFor(dishPrice(gift)) : draft.often,
-                            })
-                          }}
-                        >
-                          {gifts.map((g) => (
-                            <option key={g.id} value={g.id}>
-                              {g.name} · {rupees(dishPrice(g))}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
+                    {(target ? draft.win : comboWin) !== 'free' && (
+                      <div className="min-w-0 space-y-1">
+                        <Label htmlFor="spin-price">
+                          {WIN_LABEL[target ? draft.win : comboWin]}
+                        </Label>
                         <Input
                           id="spin-price"
                           type="number"
@@ -494,8 +507,8 @@ export function SpinPrizeSheet({
                               : setTyped(e.target.value)
                           }
                         />
-                      )}
-                    </div>
+                      </div>
+                    )}
                     <div className="min-w-0 space-y-1">
                       <Label htmlFor="spin-often">Comes</Label>
                       <select
@@ -521,7 +534,7 @@ export function SpinPrizeSheet({
                     {problem ? (
                       <p className="text-caption font-medium text-destructive">{problem}</p>
                     ) : (
-                      prize && target && <GiveLine prize={prize} />
+                      prize && (target || prize.gift) && <GiveLine prize={prize} />
                     )}
                     {prize && prize.share > LOW_PROFIT_SHARE && (
                       <p className="flex items-start gap-1.5 text-small font-semibold text-destructive">
@@ -529,7 +542,7 @@ export function SpinPrizeSheet({
                         Careful: you give away {prize.share}% of the full price.
                       </p>
                     )}
-                    {!target && !problem && (
+                    {!target && !problem && !prize?.gift && (
                       <p className="text-small text-text-secondary">
                         Whoever wins this can buy the combo from you for{' '}
                         <b className="text-foreground">{rupees(prize?.pays)}</b> instead of{' '}

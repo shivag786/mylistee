@@ -10,6 +10,7 @@ import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { OrderCard } from '@/features/owner/components/OrderCard'
+import { CompleteAllOrders } from '@/features/owner/components/CompleteAllOrders'
 import { OrderListHeader, OrderListRow } from '@/features/owner/components/OrderListRow'
 import { useOwnerOrders, useOrderStatus } from '@/features/owner/hooks/useOrders'
 import { ownerOrderService, type OrderFilters, type OrderSummary } from '@/features/owner/services/orderService'
@@ -242,6 +243,8 @@ export function OrdersPage() {
         <p className="text-caption text-text-secondary">
           {isLive ? 'Open orders right now. New ones appear by themselves.' : 'Every bill, filtered your way. Tap one for the whole order.'}
         </p>
+        <div className="flex flex-wrap items-center gap-2">
+        <CompleteAllOrders orders={isLive ? queue : (live.data ?? [])} />
         <Button
           variant="outline"
           size="sm"
@@ -252,6 +255,7 @@ export function OrdersPage() {
           <span className="hidden sm:inline">Customer order sound {soundOn ? 'on' : 'off'}</span>
           <span className="sm:hidden">Sound {soundOn ? 'on' : 'off'}</span>
         </Button>
+        </div>
       </div>
 
       <OrderAlertsBanner />

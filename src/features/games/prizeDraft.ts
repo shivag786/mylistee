@@ -1,4 +1,5 @@
 import { NO_LIMITS } from '@/features/owner/prizeTime'
+import { splitSizedId } from '@/features/owner/sizes'
 import type { GameDish, GameRun, PrizeDraft } from './types'
 
 /** What the dishes of a prize cost today; null when one has left the menu. */
@@ -46,6 +47,8 @@ export function prizeProblem(
   return null
 }
 
+/** How much less a suggested big prize costs, in percent. */
+const IDEA_PERCENT = 20
 /** How much less the suggested small prize costs, in percent. */
 export const SAFE_PERCENT = 10
 
@@ -62,6 +65,44 @@ export function safeIdea(prizes: PrizeDraft[], menu: GameDish[], at: number): Pr
         price: priceAt(dish.price, SAFE_PERCENT),
       }
     : null
+}
+
+/** Enough to choose from without a long list. */
+export const MAX_IDEAS = 5
+
+/**
+ * Ready big prizes from the menu, mixed: a dish for less, and the cheapest
+ * item free with a dish. Those already there are left out.
+ */
+export function bigIdeas(menu: GameDish[], have: PrizeDraft[]): PrizeDraft[] {
+  const there = new Set(have.map((p) => prizeName(p, menu)))
+  const small = [...menu].sort((a, b) => a.price - b.price)
+  // The middle of the menu: worth winning, and not the shop's dearest dish.
+  const main = small.slice(Math.floor(small.length / 3)).filter((d) => d.price > small[0].price)
+  const one = (d: GameDish) => ({ productId: d.productId, quantity: 1 })
+  return main
+    .flatMap((d, i): PrizeDraft[] => {
+      const gift = small.find(
+        (g) => g.price < d.price && splitSizedId(g.productId).productId !== splitSizedId(d.productId).productId,
+      )
+      const base = { ...NO_LIMITS, at: null }
+      return i % 2 === 1 && gift
+        ? [{ ...base, kind: 'combo', items: [one(d), one(gift)], price: d.price }]
+        : [{ ...base, kind: 'product', items: [one(d)], price: priceAt(d.price, IDEA_PERCENT) }]
+    })
+    .filter((p) => !there.has(prizeName(p, menu)))
+    .slice(0, MAX_IDEAS)
+}
+
+/** Small prizes for the layers on the way: from the big ones, else the cheapest dishes. */
+export function smallIdeas(menu: GameDish[], big: PrizeDraft[], at: number): PrizeDraft[] {
+  const idea = safeIdea(big, menu, at)
+  if (idea) return [idea]
+  return [...menu]
+    .sort((a, b) => a.price - b.price)
+    .flatMap((d) => safeIdea([{ ...NO_LIMITS, at, kind: 'product', items: [{ productId: d.productId, quantity: 1 }], price: 0 }], menu, at) ?? [])
+    .filter((p) => p.price < (normalPrice(p, menu) ?? 0))
+    .slice(0, MAX_IDEAS)
 }
 
 /** The last run's prizes, ready to start again; the ones that no longer fit the menu are left out. */

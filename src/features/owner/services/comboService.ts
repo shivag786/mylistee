@@ -27,6 +27,7 @@ function toFormData(values: Partial<ComboFormValues>): FormData {
 
   items?.forEach((item, i) => {
     form.append(`items[${i}][product_id]`, item.product_id)
+    if (item.variant) form.append(`items[${i}][variant]`, item.variant)
     form.append(`items[${i}][quantity]`, String(item.quantity))
   })
 
