@@ -51,6 +51,7 @@ import {
 } from '@/features/owner/hooks/useProducts'
 import { useCombos } from '@/features/owner/hooks/useCombos'
 import { useOrderStatus, useOwnerOrders } from '@/features/owner/hooks/useOrders'
+import { sizePrice } from '@/features/owner/sizes'
 import type { Product } from '@/features/owner/productTypes'
 import { cancelKotWaiting, type Order, type OrderChannel, type OrderStatusKey, type PaymentInput, type PaymentMethodKey } from '@/features/owner/orderTypes'
 import { CHANNEL_META } from '@/features/owner/orderStage'
@@ -3058,7 +3059,7 @@ function ItemEntry({
           type: 'product',
           id: p.id,
           name: v ? `${p.name} (${v.name})` : p.name,
-          unitPrice: v ? v.sellingPrice : (p.effectivePrice ?? p.sellingPrice),
+          unitPrice: v ? sizePrice(v) : (p.effectivePrice ?? p.sellingPrice),
           imageUrl: p.imageUrl,
           variant: v?.id,
           quantity,

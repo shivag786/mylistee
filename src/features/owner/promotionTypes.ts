@@ -1,4 +1,5 @@
 /** Promotion engine types (Phase 7.2b, 07A). */
+import { withSizes } from './sizes'
 
 export type PromotionTypeKey =
   | 'percentage'
@@ -21,6 +22,12 @@ export interface Promotion {
   productId: string | null
   productName: string | null
   productImage: string | null
+  /** Sizes it is on, by id; empty = the whole dish. Absent on an older API. */
+  variants?: string[]
+  /** Those sizes by name; empty too when they are off the menu now. */
+  sizeNames?: string[]
+  /** Every size of the dish. */
+  productSizes?: { id: string; label: string; price: number }[]
   discountType: 'percentage' | 'flat' | null
   value: number | null
   buyQty: number | null
@@ -41,6 +48,8 @@ export interface PromotionFormValues {
   promotion_type: PromotionTypeKey
   name: string
   product_id?: string | null
+  /** Only on these sizes; empty = the whole dish. */
+  variants?: string[]
   discount_type?: 'percentage' | 'flat' | null
   value?: number | null
   buy_qty?: number | null
@@ -91,6 +100,13 @@ export function promotionRunsOn(p: Pick<Promotion, 'startsAt' | 'endsAt' | 'crea
   const from = new Date(p.startsAt ?? p.createdAt ?? 0).getTime()
   const to = p.endsAt ? new Date(p.endsAt).getTime() : Infinity
   return from <= end.getTime() && to >= start.getTime()
+}
+
+/** What it is on: "Momos", "Momos (Full)" or "All products". */
+export function promotionItem(p: Pick<Promotion, 'productName' | 'variants' | 'sizeNames'>): string {
+  if (!p.productName) return 'All products'
+  const gone = (p.variants?.length ?? 0) > 0 && !p.sizeNames?.length
+  return withSizes(p.productName, gone ? ['size no longer on the menu'] : (p.sizeNames ?? []))
 }
 
 /** "20% off", "₹50 off", "Buy 1 get 1", "… above 3 units", "… · 16:00–19:00". */

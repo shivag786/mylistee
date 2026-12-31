@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Minus, Plus, Search, UtensilsCrossed, X } from 'lucide-react'
+import { sizePrice } from '@/features/owner/sizes'
 import type { Product, ProductCategory } from '@/features/owner/productTypes'
 import type { Combo } from '@/features/owner/comboTypes'
 import { cn } from '@/utils/cn'
@@ -113,7 +114,7 @@ export function MobileMenu({
           type: 'product',
           id: p.id,
           name: v ? `${p.name} (${v.name})` : p.name,
-          unitPrice: v ? v.sellingPrice : (p.effectivePrice ?? p.sellingPrice),
+          unitPrice: v ? sizePrice(v) : (p.effectivePrice ?? p.sellingPrice),
           imageUrl: p.imageUrl,
           variant: v?.id,
           quantity,
@@ -338,7 +339,7 @@ function DishTile({
     title = p.name
     food = p.foodType
     price = p.variants.length
-      ? Math.min(...p.variants.map((v) => v.sellingPrice))
+      ? Math.min(...p.variants.map(sizePrice))
       : (p.effectivePrice ?? p.sellingPrice)
     from = p.variants.length > 1
     sizes = p.variants.map((v) => v.name).join(' / ')

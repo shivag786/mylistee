@@ -21,6 +21,7 @@ import { usePromotionActions, usePromotions } from '../hooks/usePromotions'
 import {
   isPromotionOver,
   PROMOTION_STATUS_TONE,
+  promotionItem,
   promotionRunsOn,
   promotionSummary,
   type Promotion,
@@ -188,7 +189,7 @@ export function ProductOffersPanel() {
                     </div>
                     <p className="text-caption font-semibold text-offer">{promotionSummary(p)}</p>
                     <p className="truncate text-small text-text-muted">
-                      {p.productName ?? 'All products'} · {runLabel(p)}
+                      {promotionItem(p)} · {runLabel(p)}
                     </p>
                     <div className="mt-auto flex items-center justify-end gap-1 pt-2">
                       {!over && (
@@ -279,7 +280,7 @@ function RepeatOfferDialog({
           {promotion && (
             <DialogDescription>
               {promotion.name} · {promotionSummary(promotion)}
-              {promotion.productName && ` on ${promotion.productName}`}
+              {promotion.productName && ` on ${promotionItem(promotion)}`}
             </DialogDescription>
           )}
         </DialogHeader>

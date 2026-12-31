@@ -1,20 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Check, Minus, Plus } from 'lucide-react'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils/cn'
 import type { CartItem } from '@/features/orders/cartStore'
 import type { PublicProduct, PublicVariant } from '../publicTypes'
 
-/**
- * A running promotion as a share of the price, so it can be shown on each size.
- * The server prices the order exactly; this only keeps the sheet's total honest.
- */
-function promoFactor(product: PublicProduct): number {
-  return product.activeOffer && product.effectivePrice != null && product.sellingPrice > 0
-    ? product.effectivePrice / product.sellingPrice
-    : 1
-}
+/** A size's price today. An offer can be on Full alone, so each size has its own. */
+const priceNow = (v: PublicVariant) => v.effectivePrice ?? v.sellingPrice
 
 const money = (n: number) => Math.round(n * 100) / 100
 
@@ -47,7 +41,6 @@ export function ProductOptionsSheet({
 
   const variants = product?.variants ?? []
   const addons = product?.addons ?? []
-  const factor = product ? promoFactor(product) : 1
   const variant = variants.find((v) => v.id === variantId) ?? null
 
   // Types ("Steam" / "Fried") are picked first, then a size within the type.
@@ -58,7 +51,7 @@ export function ProductOptionsSheet({
   const showSizes = sizes.length > 1 || Boolean(sizes[0]?.name)
   const base = product
     ? variant
-      ? money(variant.sellingPrice * factor)
+      ? priceNow(variant)
       : (product.effectivePrice ?? product.sellingPrice)
     : 0
   const extras = addons.filter((a) => addonIds.includes(a.id)).reduce((sum, a) => sum + a.price, 0)
@@ -116,7 +109,7 @@ export function ProductOptionsSheet({
                     {types.map((t) => {
                       const inType = variants.filter((v) => (v.type ?? '') === t)
                       const active = t === currentType
-                      const from = Math.min(...inType.map((v) => money(v.sellingPrice * factor)))
+                      const from = Math.min(...inType.map(priceNow))
                       return (
                         <button
                           key={t || 'regular'}
@@ -151,7 +144,7 @@ export function ProductOptionsSheet({
                   <div role="radiogroup" className="space-y-2">
                     {sizes.map((v) => {
                       const active = v.id === variantId
-                      const now = money(v.sellingPrice * factor)
+                      const now = priceNow(v)
                       return (
                         <button
                           key={v.id}
@@ -176,6 +169,9 @@ export function ProductOptionsSheet({
                             <span className="block text-body font-medium text-foreground">{v.name || v.type || 'Regular'}</span>
                             {v.qty && <span className="block text-small text-text-muted">{v.qty}</span>}
                           </span>
+                          {now < v.sellingPrice && (
+                            <Badge size="sm" className="offer-tag bg-offer-soft text-offer">Save ₹{money(v.sellingPrice - now)}</Badge>
+                          )}
                           <span className="text-body font-semibold text-foreground">₹{now}</span>
                           {v.price > now && <span className="text-small text-text-muted line-through">₹{v.price}</span>}
                         </button>

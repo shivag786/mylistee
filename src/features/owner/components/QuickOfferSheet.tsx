@@ -17,8 +17,8 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { cn } from '@/utils/cn'
 import type { Product } from '../productTypes'
-import { sizeLabel } from '../sizes'
-import { SizeTag } from './SizeTag'
+import { offerStart, sizeLabel, withSizes } from '../sizes'
+import { OfferSizes } from './OfferSizes'
 
 type Kind = 'percentage' | 'flat'
 interface Discount {
@@ -82,6 +82,7 @@ export function QuickOfferSheet({ product, onOpenChange, onAdvanced }: QuickOffe
   const [custom, setCustom] = useState('')
   const [customKind, setCustomKind] = useState<Kind>('percentage')
   const [duration, setDuration] = useState<Duration>('3d')
+  const [picked, setPicked] = useState<string[]>([])
 
   useEffect(() => {
     if (!product) return
@@ -89,15 +90,18 @@ export function QuickOfferSheet({ product, onOpenChange, onAdvanced }: QuickOffe
     setCustom('')
     setCustomKind('percentage')
     setDuration('3d')
+    setPicked(offerStart(product.variants))
   }, [product])
 
-  const price = product?.sellingPrice ?? 0
+  const sizes = (product?.variants ?? []).map((v) => ({ id: v.id, label: sizeLabel(v), price: v.sellingPrice }))
+  const onSizes = sizes.filter((s) => picked.includes(s.id))
+  // The lowest price the offer is on: ₹ off must leave something to pay on every size.
+  const price = onSizes.length > 0 ? Math.min(...onSizes.map((s) => s.price)) : (product?.sellingPrice ?? 0)
+  const target = product ? withSizes(product.name, onSizes.length < sizes.length ? onSizes.map((s) => s.label) : []) : ''
   const customValue = Number(custom)
   const chosen: Discount | null = custom ? (customValue > 0 ? { kind: customKind, value: customValue } : null) : discount
-  const valid =
-    chosen !== null && (chosen.kind === 'percentage'
-      ? chosen.value < 100
-      : chosen.value < Math.min(price, ...(product?.variants ?? []).map((v) => v.sellingPrice)))
+  const amountOk = chosen !== null && (chosen.kind === 'percentage' ? chosen.value < 100 : chosen.value < price)
+  const valid = amountOk && (sizes.length === 0 || onSizes.length > 0)
   const after = chosen ? priceAfter(price, chosen) : price
 
   async function save() {
@@ -105,15 +109,16 @@ export function QuickOfferSheet({ product, onOpenChange, onAdvanced }: QuickOffe
     try {
       await create.mutateAsync({
         promotion_type: chosen.kind,
-        name: `${label(chosen)} on ${product.name}`,
+        name: `${label(chosen)} on ${target}`,
         product_id: product.id,
+        ...(sizes.length > 0 ? { variants: onSizes.map((s) => s.id) } : {}),
         discount_type: chosen.kind,
         value: chosen.value,
         ends_at: endFor(duration),
         auto_start: true,
         auto_stop: true,
       })
-      toast.success('Offer is live', `${product.name} now shows ₹${after}`)
+      toast.success('Offer is live', `${target} now shows ₹${after}`)
       onOpenChange(false)
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : MESSAGES.errors.generic)
@@ -142,7 +147,7 @@ export function QuickOfferSheet({ product, onOpenChange, onAdvanced }: QuickOffe
                 )}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-caption font-semibold text-foreground">{product.name}</p>
+                <p className="truncate text-caption font-semibold text-foreground">{target}</p>
                 <p className="flex items-baseline gap-2">
                   <span className="text-subtitle font-black text-success">₹{after}</span>
                   {after < price && <span className="text-caption text-text-muted line-through">₹{price}</span>}
@@ -155,20 +160,12 @@ export function QuickOfferSheet({ product, onOpenChange, onAdvanced }: QuickOffe
               )}
             </div>
 
-            {/* The offer is on the dish, so every size gets it: each one's new price. */}
-            {product.variants.length > 0 && (
-              <ul className="space-y-1.5" aria-label="Price of each size">
-                {product.variants.map((v) => (
-                  <li key={v.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted px-3 py-2">
-                    <SizeTag size={sizeLabel(v)} />
-                    <span className="flex items-baseline gap-2">
-                      {chosen && valid && <span className="text-small text-text-muted line-through">₹{v.sellingPrice}</span>}
-                      <span className="text-caption font-bold tabular-nums text-foreground">₹{chosen && valid ? priceAfter(v.sellingPrice, chosen) : v.sellingPrice}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <OfferSizes
+              sizes={sizes}
+              picked={picked}
+              onChange={setPicked}
+              after={(p) => (chosen && amountOk ? priceAfter(p, chosen) : null)}
+            />
 
             <div className="space-y-2">
               <Label>How much off?</Label>
@@ -211,7 +208,7 @@ export function QuickOfferSheet({ product, onOpenChange, onAdvanced }: QuickOffe
                   ))}
                 </div>
               </div>
-              {chosen && !valid && <p className="text-small text-destructive">That’s more than the price.</p>}
+              {chosen && !amountOk && <p className="text-small text-destructive">That’s more than the price.</p>}
             </div>
 
             <div className="space-y-2">

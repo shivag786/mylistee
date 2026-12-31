@@ -266,4 +266,6 @@ export interface PublicVariant {
   label?: string
   price: number
   sellingPrice: number
+  /** After today's offer on this size. */
+  effectivePrice?: number
 }

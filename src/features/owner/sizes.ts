@@ -20,6 +20,20 @@ export function splitSizedId(id: string): { productId: string; variant: string |
 export const sizeLabel = (v: Pick<ProductOption, 'type' | 'name' | 'qty'>) =>
   [v.type, v.name, v.qty].filter(Boolean).join(' · ')
 
+type Size = Product['variants'][number]
+
+/** What customers pay for a size today, offer included. */
+export const sizePrice = (v: Pick<Size, 'sellingPrice' | 'effectivePrice'>) => v.effectivePrice ?? v.sellingPrice
+
+/** "Momos (Full)", or just "Momos" when the offer is on every size. */
+export const withSizes = (name: string, sizes: string[]) => (sizes.length > 0 ? `${name} (${sizes.join(', ')})` : name)
+
+/** The sizes a new offer starts on: all of them, or those that have no offer yet. */
+export function offerStart(sizes: Size[]): string[] {
+  const free = sizes.filter((v) => sizePrice(v) >= v.sellingPrice)
+  return (free.length > 0 ? free : sizes).map((v) => v.id)
+}
+
 /** The size of a line from `bySize`, for its small tag; and the dish name without it. */
 export interface SizedProduct extends Product {
   size: string | null

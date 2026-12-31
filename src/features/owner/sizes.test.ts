@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Product } from './productTypes'
-import { bySize, sizedId, splitSizedId } from './sizes'
+import { promotionItem } from './promotionTypes'
+import { bySize, offerStart, sizedId, splitSizedId } from './sizes'
 
 const momos = {
   id: 'm', name: 'Momos', sellingPrice: 60, mrp: 70,
@@ -18,6 +19,19 @@ describe('sizes as dishes of their own', () => {
       ['m~f', 'Momos (Full)', 'Full', 99],
       ['t', 'Tea', null, 20],
     ])
+  })
+
+  it('starts a new offer on the sizes that have none yet', () => {
+    expect(offerStart(momos.variants)).toEqual(['h'])
+    expect(offerStart(momos.variants.map((v) => ({ ...v, effectivePrice: undefined })))).toEqual(['h', 'f'])
+    expect(offerStart(momos.variants.map((v) => ({ ...v, effectivePrice: 1 })))).toEqual(['h', 'f'])
+  })
+
+  it('says which size an offer is on', () => {
+    expect(promotionItem({ productName: 'Momos', variants: ['f'], sizeNames: ['Full'] })).toBe('Momos (Full)')
+    expect(promotionItem({ productName: 'Momos', variants: [], sizeNames: [] })).toBe('Momos')
+    expect(promotionItem({ productName: 'Momos', variants: ['x'], sizeNames: [] })).toBe('Momos (size no longer on the menu)')
+    expect(promotionItem({ productName: null })).toBe('All products')
   })
 
   it('puts the dish and the size together and apart', () => {
