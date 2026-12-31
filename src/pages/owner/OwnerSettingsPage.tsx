@@ -73,7 +73,7 @@ import {
 } from '@/features/owner/payMessage'
 import { SettingsHeader } from '@/features/owner/components/SettingsHeader'
 import { SettingsRow } from '@/features/owner/components/SettingsRow'
-import { ListeePaySwitch } from '@/features/owner/components/ListeePaySwitch'
+import { PayWays, RepeatOrderSetting } from '@/features/owner/components/PayWays'
 import { ShopPreviewDialog } from '@/features/owner/components/ShopPreviewDialog'
 import type { PreviewKind } from '@/features/store/shopPreview'
 import { useConnectedPrinter, usePrinterSettings } from '@/features/pos/printerStore'
@@ -319,6 +319,15 @@ export function OrderKotSettingsPage() {
             </SettingsRow>
           </Section>
 
+          {business && (
+            <Section id="pay-ways" title="How customers pay you">
+              <PayWays business={business} />
+            </Section>
+          )}
+          <Section id="same-bill" title="When a customer orders again">
+            <RepeatOrderSetting />
+          </Section>
+
           <Section id="final-bill" title="Final bill">
             <PayMessageRow />
             <LinkRow to={ROUTES.owner.settingsBill} icon={<ReceiptText className="size-5" />} title="Bill design: names, GST, address and logo" />
@@ -348,8 +357,8 @@ export function OrderKotSettingsPage() {
 
 /**
  * Where customers can order and pay by themselves: from the QR on their table,
- * from the online menu without scanning one, and online with Listee Pay. All
- * three are the owner's own switches and work at once. With either order switch
+ * or from the online menu without scanning one. Both
+ * are the owner's own switches and work at once. With either order switch
  * off, that menu still shows, without the Add button; the preview shows both.
  */
 function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
@@ -400,7 +409,6 @@ function CustomerOrdersSection({ business }: { business: OwnerBusiness }) {
           aria-label="Online menu orders"
         />
       </SettingsRow>
-      <ListeePaySwitch business={business} />
       {(tableOn || onlineOn) && business.closedUntil && (
         <p className="bg-warning-soft px-4 py-3 text-small font-medium text-foreground">
           Your shop is closed until {formatClosedUntil(business.closedUntil)}. Orders start after that.{' '}

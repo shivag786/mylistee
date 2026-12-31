@@ -43,7 +43,9 @@ import { cart, cartCoupon, cartSubtotal, lineKey, optionsLabel, useCart, useCart
 import { orderLines } from './orderLines'
 import { useOrderCheckout, isOrderPaymentCancelled } from './useOrderCheckout'
 import { waitForPageInteractive } from '@/features/payments/razorpay'
-import { defaultChoice, splitPayment, type PaymentChoice } from './paymentSplit'
+import { defaultChoice, paymentChoices, splitPayment, type PaymentChoice } from './paymentSplit'
+import { since } from '@/features/owner/orderStage'
+import { formatRupees } from '@/features/wallet/coinMoney'
 import { SignInDialog } from '@/features/auth/components/SignInDialog'
 import { ROUTES } from '@/constants/routes'
 import { useCartQuote } from '@/features/rewards/useRewards'
@@ -67,10 +69,11 @@ function pickupIso(hhmm: string): string | undefined {
   return at.toISOString()
 }
 
-function placeLabel(signedIn: boolean, chargedNow: number, stage: string, total: number): string {
+function placeLabel(signedIn: boolean, chargedNow: number, stage: string, total: number, byUpi: boolean): string {
   if (stage === 'paying') return 'Complete the payment…'
   if (stage === 'verifying') return 'Confirming payment…'
   if (!signedIn) return 'Sign in to order'
+  if (byUpi && total > 0) return `Place order and pay ₹${total}`
   return chargedNow > 0 ? `Pay ₹${chargedNow}` : `Place order · ₹${total}`
 }
 
@@ -115,8 +118,10 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
   const prepMinutes = service?.prepMinutes ?? null
   const isCounterShop = service?.layout === 'counter'
   // "Order more" on an order already placed: these items join it.
-  const addTo = current?.addTo ?? null
+  const chosenAddTo = current?.addTo ?? null
   const [adding, setAdding] = useState(false)
+  // Ordering again soon joins the open bill by itself, unless the customer wants another one.
+  const [separate, setSeparate] = useState(false)
 
   // "Order at shop" covers every counter / table mode; "Home delivery" is its own.
   const shopModes: ServiceType[] = modes.filter((m) => m !== 'delivery')
@@ -149,6 +154,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
         return
       }
       setUseCoins(false)
+      setSeparate(false)
       setNote('')
       // Scanned a table QR ⇒ default to dine-in; else the shop's preferred mode.
       const initial: ServiceType = preboundTableId ? 'dine_in' : service?.defaultMode ?? 'pickup'
@@ -205,6 +211,10 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
         }
       : null,
   )
+  const joins = quote?.joins ?? null
+  const addTo = chosenAddTo ?? (joins && !separate ? { id: joins.id, token: joins.token } : null)
+  // The open bill's own numbers, when the server worked them out for this one.
+  const joining = addTo && joins?.id === addTo.id ? joins : null
   const subtotal = quote?.subtotal ?? cartSubtotal(current)
   const savings = quote?.savings ?? 0
   const discounted = Math.max(0, subtotal - savings)
@@ -228,7 +238,9 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
   // The shop paused orders (or closed) — the menu stays browsable, checkout does not.
   const notTaking = quote?.acceptingOrders === false
   const split = splitPayment(payable, paymentChoice, payment)
-  const showPaymentPicker = Boolean(payment?.onlineAvailable && payment?.codAvailable)
+  const choices = paymentChoices(payment)
+  const showPaymentPicker = choices.length > 1
+  const byUpi = paymentChoice === 'upi'
 
   // Guard the toggle: alert instead of silently doing nothing when there's
   // nothing to apply.
@@ -285,6 +297,11 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
       cart.clear()
       cartCoupon.set(null)
       void queryClient.invalidateQueries({ queryKey: ['customer', 'orders'] })
+      if (byUpi && order.upiState) {
+        // Straight to the bill, with their UPI app one tap away.
+        navigate(ROUTES.billPay(order.id), { replace: true, state: { payNow: true } })
+        return
+      }
       toast.success(
         order.paidOnline ? `Paid! Your token is ${order.token}.` : `Order placed! Your token is ${order.token}.`,
       )
@@ -305,7 +322,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
     }
   }
 
-  /** "Order more": the cart joins the order already placed; paid at the counter. */
+  /** The cart joins the order already placed: one bill, and the kitchen gets only the new items. */
   async function addToOrder() {
     if (!current || !addTo) return
     if (!isAuthenticated) {
@@ -317,7 +334,7 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
       const order = await customerOrderService.addItems(addTo.id, orderLines(current))
       cart.clear()
       void queryClient.invalidateQueries({ queryKey: ['customer', 'orders'] })
-      toast.success(`Added to order ${order.token}. The shop has it. Pay the rest at the counter.`)
+      toast.success(`Added to order ${order.token}. The shop has it.`)
       navigate(ROUTES.orders, { replace: true })
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : MESSAGES.errors.generic)
@@ -429,10 +446,19 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                         <PlusCircle className="size-4 text-violet-600" aria-hidden /> These items join order {addTo.token}
                       </p>
                       <p className="text-text-secondary">
-                        The shop gets a kitchen ticket for them straight away. Pay for them at the counter when you collect.
+                        {joining?.placedAt
+                          ? `Ordered ${since(joining.placedAt)} ago, not paid yet: ${formatRupees(joining.total)}. One bill for both.`
+                          : 'The shop gets a kitchen ticket for them straight away. One bill for both.'}
                       </p>
-                      <button type="button" onClick={() => cart.stopAddTo()} className="text-caption font-semibold text-primary underline">
-                        Start a new order instead
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeparate(true)
+                          cart.stopAddTo()
+                        }}
+                        className="min-h-9 text-caption font-semibold text-primary underline"
+                      >
+                        Make it a separate order
                       </button>
                     </div>
                   )}
@@ -530,13 +556,26 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                   )}
 
                   {!addTo && showPaymentPicker && (
-                    <PaymentPicker value={paymentChoice} onChange={setPaymentChoice} serviceType={serviceType} />
+                    <PaymentPicker choices={choices} value={paymentChoice} onChange={setPaymentChoice} serviceType={serviceType} />
                   )}
 
                   {addTo && (
-                    <div className="flex items-center justify-between rounded-2xl border border-border bg-surface p-3.5 text-body font-extrabold text-foreground">
-                      <span>Adds about</span>
-                      <span className="tabular-nums">₹{subtotal}</span>
+                    <div className="space-y-1.5 rounded-2xl border border-border bg-surface p-3.5">
+                      {joining && (
+                        <>
+                          <BillRow label="Already on the bill" value={formatRupees(joining.total)} />
+                          <BillRow label="New items" value={formatRupees(joining.adds)} />
+                        </>
+                      )}
+                      <div
+                        className={cn(
+                          'flex items-center justify-between text-body-lg font-extrabold text-foreground',
+                          joining && 'border-t border-dashed border-border pt-2',
+                        )}
+                      >
+                        <span>{joining ? 'Bill will be' : 'Adds about'}</span>
+                        <span className="tabular-nums">{formatRupees(joining ? joining.totalAfter : subtotal)}</span>
+                      </div>
                     </div>
                   )}
 
@@ -593,11 +632,11 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
             </div>
 
             <SheetFooter className="flex-row gap-2 border-t border-border px-5 py-4">
-              <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={checkout.isPending}>
+              <Button variant="ghost" className="shrink-0 px-3" onClick={() => onOpenChange(false)} disabled={checkout.isPending}>
                 Add more
               </Button>
               <Button
-                className="flex-1"
+                className="min-w-0 flex-1 px-3"
                 onClick={() => void handlePlace()}
                 isLoading={checkout.isPending || adding}
                 disabled={!current || current.items.length === 0 || (!addTo && !addressReady) || notTaking}
@@ -605,8 +644,8 @@ export function CartSheet({ open, onOpenChange }: CartSheetProps) {
                 {notTaking
                   ? 'Not taking orders'
                   : addTo
-                    ? `Add to order ${addTo.token}`
-                    : placeLabel(isAuthenticated, split.chargedNow, checkout.stage, payable)}
+                    ? `Add to order ${addTo.token}${joining ? ` · ${formatRupees(joining.adds)}` : ''}`
+                    : placeLabel(isAuthenticated, split.chargedNow, checkout.stage, payable, byUpi)}
               </Button>
             </SheetFooter>
         </>

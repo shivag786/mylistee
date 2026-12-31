@@ -36,7 +36,14 @@ function paidLongAgo(order: Order, now = Date.now()): boolean {
 
 /** Still to pay: an accepted bill nobody has settled. */
 export function isUnpaid(order: Order): boolean {
-  return (order.status === 'placed' || order.status === 'confirmed') && !order.paidOnline
+  return (order.status === 'placed' || order.status === 'confirmed') && !order.paidOnline && !((order.upiPaid ?? 0) > 0 && (order.amountDue ?? 1) <= 0)
+}
+
+/** What an open bill says about its money. */
+export function unpaidLabel(order: Order): string {
+  if (order.upiState === 'waiting') return 'UPI, not confirmed'
+  if ((order.upiPaid ?? 0) > 0) return (order.amountDue ?? 0) > 0 ? 'Part paid by UPI' : 'Paid by UPI'
+  return order.upiState === 'missing' ? 'UPI not received' : 'Unpaid'
 }
 
 export const UNPAID_STAGE: Stage = { label: 'Unpaid', tone: 'serving', icon: Wallet }

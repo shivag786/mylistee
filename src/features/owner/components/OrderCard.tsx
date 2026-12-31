@@ -42,6 +42,8 @@ import {
   type PaymentInput,
   type PaymentMethodKey,
 } from '../orderTypes'
+import { useUpiAuto } from '../hooks/useUpiAuto'
+import { UpiCheck } from './UpiChecks'
 import { SERVICE_META } from '@/features/orders/serviceTypes'
 import { PaymentBreakdown } from '@/features/orders/PaymentBreakdown'
 import { PrintOrderButton } from '@/features/pos/PrintOrderButton'
@@ -56,6 +58,7 @@ import {
   dayIST,
   pickupLane,
   isUnpaid,
+  unpaidLabel,
   lastDigits,
   orderPhone,
   orderStage,
@@ -142,12 +145,15 @@ export function OrderCard({
 
 /** The amount left to collect and the main buttons' state, shared by both card sizes. */
 function moneyState(order: Order) {
+  // The shop's own UPI: what it said it received comes off what is due.
+  const byUpi = (order.upiPaid ?? 0) > 0
   // Only an advance leaves a specific sum to collect; a cash order has no
   // online share, so its due is just the total and the old labels still fit.
   const hasOnlineShare = (order.onlineAmount ?? 0) > 0
   return {
     due: hasOnlineShare ? (order.amountDue ?? null) : null,
-    fullyPrepaid: hasOnlineShare && Boolean(order.paidOnline) && (order.amountDue ?? 1) <= 0,
+    fullyPrepaid: (byUpi || (hasOnlineShare && Boolean(order.paidOnline))) && (order.amountDue ?? 1) <= 0,
+    byUpi,
     dueNow: order.amountDue ?? order.total,
     billFirst: order.serviceType === 'dine_in',
     billPrinted: Boolean(order.billPrintedAt),
@@ -171,7 +177,7 @@ export function MainAction({
   flow,
   panel = false,
 }: Pick<OrderCardProps, 'order' | 'onAction' | 'busy' | 'prepDefault' | 'shopTimer' | 'lateRing' | 'flow'> & { panel?: boolean }) {
-  const { due, fullyPrepaid, dueNow, billFirst, billPrinted } = moneyState(order)
+  const { due, fullyPrepaid, byUpi, dueNow, billFirst, billPrinted } = moneyState(order)
   const print = usePrintOrder()
   const printPaid = usePrintPaid()
   const kitchen = useKitchenStatus()
@@ -210,9 +216,11 @@ export function MainAction({
     />
   )
   const toCollect = order.status === 'confirmed' && !fullyPrepaid
+  const upiAuto = useUpiAuto(order)
   if (making)
     return (
       <>
+        <UpiCheck order={order} />
         <div className="flex gap-2">
           {kotButton}
           <Button
@@ -251,10 +259,16 @@ export function MainAction({
           onReject={() => guard('cancel_orders', () => setCancelling(true))}
         />
       )}
+      <UpiCheck order={order} />
+      {order.status === 'confirmed' && upiAuto && (
+        <Button size="sm" fullWidth variant="success" className="h-10 font-extrabold" leftIcon={<CheckCheck className="size-4" />} onClick={() => guard('settle_bills', () => onAction(order.id, 'paid', 'upi'))} disabled={busy}>
+          Complete · ₹{dueNow} by UPI
+        </Button>
+      )}
       <TimerPanel order={order} lateRing={lateRing} compact />
       {order.status === 'confirmed' && fullyPrepaid && (
-        <Button size="sm" fullWidth variant="success" leftIcon={<CheckCheck className="size-4" />} onClick={() => onAction(order.id, 'paid', 'online')} disabled={busy}>
-          Paid online
+        <Button size="sm" fullWidth variant="success" leftIcon={<CheckCheck className="size-4" />} onClick={() => onAction(order.id, 'paid', byUpi ? 'upi' : 'online')} disabled={busy}>
+          {byUpi ? 'Paid by UPI · Complete' : 'Paid online'}
         </Button>
       )}
       {order.status === 'confirmed' && !fullyPrepaid && (
@@ -263,7 +277,7 @@ export function MainAction({
           {billFirst && !billPrinted ? (
             <FinalBillButton order={order} main className="h-10 flex-1" />
           ) : (
-            <Button size="sm" variant="success" className={cn('h-10 flex-1 font-extrabold', panel && 'h-12 text-body')} leftIcon={<Wallet className="size-4" />} onClick={() => guard('settle_bills', () => setPaying(true))} disabled={busy}>
+            <Button size="sm" variant={upiAuto ? 'outline' : 'success'} className={cn('h-10 flex-1 font-extrabold', panel && 'h-12 text-body')} leftIcon={<Wallet className="size-4" />} onClick={() => guard('settle_bills', () => setPaying(true))} disabled={busy}>
               Collect ₹{due ?? dueNow}{panel && pickupLane(order) === 'ready' ? ' & hand over' : ''}
             </Button>
           )}
@@ -394,8 +408,9 @@ function FullOrderCard({
   const placedAt = order.placedAt ?? order.createdAt
   const phone = orderPhone(order)
   const printPaid = usePrintPaid()
-  const mergeable = order.status === 'confirmed' && !order.paidOnline && openBills.length > 0
-  const splittable = order.status === 'confirmed' && !order.paidOnline && lineCount > 1
+  const upiMoney = order.upiState === 'waiting' || (order.upiPaid ?? 0) > 0
+  const mergeable = order.status === 'confirmed' && !order.paidOnline && !upiMoney && openBills.length > 0
+  const splittable = order.status === 'confirmed' && !order.paidOnline && !upiMoney && lineCount > 1
   const { can, guard } = useAccess()
   const cancellable = can('cancel_orders') && order.status === 'confirmed'
   // Lines grouped by KOT (1, 2, 3…) once more food went in; cancelled food stays, struck out.
@@ -451,7 +466,7 @@ function FullOrderCard({
               {order.paymentLabel}
             </span>
           ) : (
-            stage.tone !== 'new' && stage.tone !== 'paid' && isUnpaid(order) && <span className="font-semibold text-warning">Unpaid</span>
+            stage.tone !== 'new' && stage.tone !== 'paid' && isUnpaid(order) && <span className={cn('font-semibold', order.upiState === 'waiting' ? 'text-violet-700 dark:text-violet-300' : 'text-warning')}>{unpaidLabel(order)}</span>
           )}
           {placedAt && (
             <span className="inline-flex items-center gap-1" title="Order time (IST)">

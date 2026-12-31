@@ -13,6 +13,9 @@ export type OrderStatusKey =
 /** cod = cash, credit = put on the customer's khata (udhaar). */
 export type PaymentMethodKey = 'cod' | 'online' | 'upi' | 'card' | 'credit'
 
+/** waiting: the shop has to check its bank · received · missing: it was not there. */
+export type UpiState = 'waiting' | 'received' | 'missing'
+
 /** One part of a bill paid in parts. */
 export interface PaymentPart {
   method: PaymentMethodKey
@@ -143,6 +146,14 @@ export interface Order {
   paidOnline?: boolean
   /** What the shop still collects in person. */
   amountDue?: number
+  /** Paying the shop's own UPI: the shop checks its bank and says so. */
+  upiState?: UpiState | null
+  /** What was asked for now, and what the shop received so far. */
+  upiAmount?: number
+  upiPaid?: number
+  upiAskedAt?: string | null
+  /** Customer side: this bill can be paid by UPI now. */
+  canPayUpi?: boolean
   coinsEarned: number
   note: string | null
   items: OrderItemLine[]

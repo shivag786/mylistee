@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Bell, ChefHat, Clock, CreditCard, Globe, Image, MessageCircle, Percent, Printer, QrCode, ReceiptText, Store, Truck, Volume2 } from 'lucide-react'
+import { Bell, ChefHat, Clock, CreditCard, Globe, Image, MessageCircle, Percent, Printer, QrCode, ReceiptText, Store, Truck, Volume2, Wallet } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import type { OwnerModuleId } from './ownerNav'
 
@@ -21,11 +21,13 @@ export interface OwnerSetting {
 /** Parts of a page that open straight from the search; `part` is the id on the page. */
 export const OWNER_SETTINGS: OwnerSetting[] = [
   { to: R.gst, part: 'upi', label: 'UPI ID and QR', page: 'GST billing & UPI', icon: QrCode, words: 'upi qr code gpay google pay phonepe paytm bhim payment scan paisa vpa' },
+  { to: R.settingsOrders, part: 'pay-ways', label: 'Ways to pay: Listee Pay, cash, your UPI', page: 'Order & KOT', icon: Wallet, module: 'orders', words: 'payment cash upi listee pay pay now pay later paid by itself received auto paisa online' },
+  { to: R.settingsOrders, part: 'same-bill', label: 'Second order on the same bill', page: 'Order & KOT', icon: ReceiptText, module: 'orders', words: 'repeat order again same bill join add hours second order dobara' },
   { to: R.gst, part: 'gst', label: 'GST number and rate', page: 'GST billing & UPI', icon: Percent, words: 'gst gstin tax cgst sgst invoice fssai rate percent' },
   { to: R.settingsBill, label: 'Bill design and logo', page: 'Settings', icon: ReceiptText, module: 'orders', words: 'bill design logo franchise shop name address footer thank you print receipt invoice' },
   { to: R.settingsOrders, part: 'final-bill', label: 'Bill print and WhatsApp bill', page: 'Order & KOT', icon: MessageCircle, module: 'orders', words: 'final bill print auto automatic whatsapp send bill message' },
   { to: R.settingsOrders, part: 'kot', label: 'Kitchen ticket (KOT)', page: 'Order & KOT', icon: ChefHat, module: 'orders', words: 'kot kitchen ticket rasoi print accept cook' },
-  { to: R.settingsOrders, part: 'customer-orders', label: 'Table QR, online orders and Listee Pay', page: 'Order & KOT', icon: Globe, module: 'orders', words: 'online order table qr on off switch customer order listee pay cash payment band chalu' },
+  { to: R.settingsOrders, part: 'customer-orders', label: 'Table QR and online orders', page: 'Order & KOT', icon: Globe, module: 'orders', words: 'online order table qr on off switch customer order band chalu' },
   { to: R.printer, label: 'Connect a printer', page: 'Settings', icon: Printer, module: 'orders', words: 'printer bluetooth usb paper size 2 inch 3 inch 58mm 80mm thermal connect auto print cut' },
   { to: R.settingsAlerts, part: 'sound', label: 'New order sound', page: 'Notifications', icon: Volume2, words: 'sound ring ringtone awaaz bell tone volume alarm new order mute' },
   { to: R.settingsAlerts, label: 'Order notifications', page: 'Settings', icon: Bell, words: 'notification alert push permission message' },

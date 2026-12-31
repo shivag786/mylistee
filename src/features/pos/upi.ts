@@ -33,6 +33,7 @@ export interface BillingSettings {
   invoicePrefix: string | null
   /** The shop's own last words on the bill, over this device's. */
   billFooter?: string | null
+  /** Changed only with the owner's login PIN: see SetUpiDialog. */
   upiId: string | null
   upiName: string | null
   upiQrOnBill: boolean

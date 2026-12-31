@@ -10,6 +10,7 @@ import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { OrderCard } from '@/features/owner/components/OrderCard'
+import { UpiChecksPanel } from '@/features/owner/components/UpiChecks'
 import { CompleteAllOrders } from '@/features/owner/components/CompleteAllOrders'
 import { OrderListHeader, OrderListRow } from '@/features/owner/components/OrderListRow'
 import { useOwnerOrders, useOrderStatus } from '@/features/owner/hooks/useOrders'
@@ -259,6 +260,7 @@ export function OrdersPage() {
       </div>
 
       <OrderAlertsBanner />
+      <UpiChecksPanel claims={!isLive} />
 
       <div className="space-y-2.5 rounded-2xl border border-border bg-surface p-3">
         <div className="flex flex-wrap items-center gap-2">

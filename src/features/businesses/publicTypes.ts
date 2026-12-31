@@ -93,6 +93,8 @@ export interface PublicCombo {
 export interface PublicPaymentOptions {
   onlineAvailable: boolean
   codAvailable: boolean
+  /** Pay the shop's own UPI from the order page (absent on an older API). */
+  upiAvailable?: boolean
   paymentMode: 'full' | 'partial'
   partialPercent: number
   /** Convenience fee on the online share, in percent. */

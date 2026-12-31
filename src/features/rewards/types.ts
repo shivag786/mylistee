@@ -169,6 +169,18 @@ export interface QuoteTax {
   roundOff: number
 }
 
+/** An order placed a little while ago, not paid and not complete. */
+export interface JoinableBill {
+  id: string
+  token: string
+  serial: number | null
+  placedAt: string | null
+  total: number
+  /** What these items add to it, and what it comes to then. */
+  adds: number
+  totalAfter: number
+}
+
 /** The server's price for a cart (POST /orders/quote). Coins come off `total`. */
 export interface CartQuote {
   subtotal: number
@@ -190,6 +202,8 @@ export interface CartQuote {
   /** GST / service charge on this cart, when the shop bills with them. */
   tax?: QuoteTax | null
   coupons: (PublicCoupon & { minBillMet: boolean; saves: number })[]
+  /** The customer's open bill these items can go on (absent on older servers). */
+  joins?: JoinableBill | null
   /** What this order earns for next time. */
   next?: { comeback: ShopPerks['comeback']; loyalty: ShopPerks['loyalty'] }
 }

@@ -5,6 +5,7 @@ import { Store, Coins, Clock, Star, ReceiptText, PlusCircle, ChefHat } from 'luc
 import { cart } from './cartStore'
 import { ROUTES } from '@/constants/routes'
 import { mmss, useNow } from '@/features/owner/timer'
+import { timeIST } from '@/features/owner/orderStage'
 import { cn } from '@/utils/cn'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -15,6 +16,7 @@ import { SERVICE_META, SERVICE_TONE } from './serviceTypes'
 import { PaymentBreakdown } from './PaymentBreakdown'
 import { OrderInvoiceDialog } from './OrderInvoiceDialog'
 import { WaitSuggestions } from './WaitSuggestions'
+import { UpiBillState } from './UpiBillState'
 
 const STATUS_LABEL: Record<OrderStatusKey, string> = {
   awaiting_payment: 'Awaiting payment',
@@ -130,7 +132,9 @@ export function OrderHistoryCard({ order }: { order: Order }) {
   const navigate = useNavigate()
   const [reviewOpen, setReviewOpen] = useState(false)
   // Still new or being made: the customer can add more to it.
-  const canAddMore = (order.status === 'placed' || order.status === 'confirmed') && Boolean(order.businessSlug)
+  const canAddMore = (order.status === 'placed' || order.status === 'confirmed') && Boolean(order.businessSlug) && order.upiState !== 'waiting'
+  // More food later: each part under its own time, one bill for all.
+  const rounds = new Set(order.items.map((i) => i.kotNo ?? 1)).size > 1
   const [billOpen, setBillOpen] = useState(false)
   const tax = order.tax ?? null
   const when = formatWhen(order.createdAt ?? order.placedAt)
@@ -189,14 +193,21 @@ export function OrderHistoryCard({ order }: { order: Order }) {
             navigate(ROUTES.businessProfile(order.businessSlug!))
           }}
         >
-          Order more on this order
+          Order more on this bill
         </Button>
       )}
 
       {/* Items */}
       <ul className="space-y-1 border-t border-border pt-2 text-caption">
         {order.items.map((item, i) => (
-          <li key={i} className="flex items-baseline justify-between gap-2 text-text-secondary">
+          <li key={i} className="text-text-secondary">
+            {rounds && (i === 0 || (order.items[i - 1].kotNo ?? 1) !== (item.kotNo ?? 1)) && (
+              <p className={cn('text-small font-bold text-foreground', i > 0 && 'mt-2 border-t border-dashed border-border pt-2')}>
+                {i === 0 ? 'First order' : 'Added'}
+                {item.addedAt || (i === 0 && order.placedAt) ? `, ${timeIST(item.addedAt ?? order.placedAt)}` : ''}
+              </p>
+            )}
+            <span className="flex items-baseline justify-between gap-2">
             <span className="min-w-0 truncate">
               <span className="font-medium text-foreground">{item.quantity}×</span> {item.name}
               {item.addons && item.addons.length > 0 && (
@@ -204,6 +215,7 @@ export function OrderHistoryCard({ order }: { order: Order }) {
               )}
             </span>
             <span className="shrink-0 tabular-nums">₹{item.lineTotal}</span>
+            </span>
           </li>
         ))}
       </ul>
@@ -242,6 +254,7 @@ export function OrderHistoryCard({ order }: { order: Order }) {
       </div>
 
       <PaymentBreakdown order={order} />
+      <UpiBillState order={order} />
 
       {/* Rewards */}
       {order.coinsEarned > 0 && (

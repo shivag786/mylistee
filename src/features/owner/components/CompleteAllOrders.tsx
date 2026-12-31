@@ -56,7 +56,8 @@ function CompleteAllDialog({ orders, fresh, onClose }: { orders: Order[]; fresh:
   const [off, setOff] = useState<Set<string>>(new Set())
   const [all, setAll] = useState<PayWay | null>(null)
   const [own, setOwn] = useState<Record<string, PayWay>>({})
-  const wayOf = (o: Order) => own[o.id] ?? all
+  // A customer who chose UPI in the cart starts on UPI.
+  const wayOf = (o: Order) => own[o.id] ?? (o.upiState === 'waiting' ? 'upi' : all)
 
   const picked = useMemo(() => list.filter((o) => !off.has(o.id)), [list, off])
   const total = Math.round(picked.reduce((s, o) => s + dueOf(o), 0) * 100) / 100
@@ -131,7 +132,7 @@ function CompleteAllDialog({ orders, fresh, onClose }: { orders: Order[]; fresh:
                     {due > 0 ? formatRupees(due) : <span className="text-caption text-success">Already paid</span>}
                   </span>
                 </label>
-                {on && due > 0 && all && (
+                {on && due > 0 && (all || o.upiState === 'waiting') && (
                   <PayWayTiles
                     small
                     ways={QUICK_WAYS}

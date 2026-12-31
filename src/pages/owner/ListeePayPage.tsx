@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/feedback/Spinner'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { ListeePaySwitch } from '@/features/owner/components/ListeePaySwitch'
+import { WhyListeePay } from '@/features/owner/components/WhyListeePay'
 import { useOwnerBusiness } from '@/features/owner/hooks/useOwner'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { apiClient } from '@/services/apiClient'
@@ -133,6 +134,7 @@ export function ListeePayPage() {
           <ListeePaySwitch business={business} />
         </Card>
       )}
+      {business?.listeePay && (!business.listeePay.on || business.listeePay.blocker) && <WhyListeePay business={business} />}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <BoxCard label="Today" box={s.today} />

@@ -8,7 +8,8 @@ import { ApiError } from '@/types/api'
 import { MESSAGES } from '@/constants/messages'
 import { toast } from '@/utils/toast'
 import { cn } from '@/utils/cn'
-import { saveBillingSettings, UPI_ID_PATTERN, type BillingSettings } from './upi'
+import { SetUpiDialog } from './SetUpiDialog'
+import { saveBillingSettings, type BillingSettings } from './upi'
 
 /**
  * The shop's UPI ID and the pay-by-UPI QR switch — saved on the server, for
@@ -24,28 +25,21 @@ export function UpiSettings({
   onSaved?: (b: BillingSettings) => void
 }) {
   const qc = useQueryClient()
-  const [upiId, setUpiId] = useState(billing?.upiId ?? '')
   const [upiName, setUpiName] = useState(billing?.upiName ?? '')
   const [onBill, setOnBill] = useState(billing?.upiQrOnBill ?? false)
   const [withAmount, setWithAmount] = useState(billing?.upiQrWithAmount ?? true)
   const [saving, setSaving] = useState(false)
+  const [setting, setSetting] = useState(false)
 
   useEffect(() => {
-    setUpiId(billing?.upiId ?? '')
     setUpiName(billing?.upiName ?? '')
     setOnBill(billing?.upiQrOnBill ?? false)
     setWithAmount(billing?.upiQrWithAmount ?? true)
   }, [billing])
 
-  const id = upiId.trim().toLowerCase()
-  const error =
-    id && !UPI_ID_PATTERN.test(id)
-      ? 'Enter a UPI ID like shopname@okaxis'
-      : onBill && !id
-        ? 'Add your UPI ID to print the QR'
-        : null
+  const id = billing?.upiId ?? null
+  const error = onBill && !id ? 'Add your UPI ID to print the QR' : null
   const changed =
-    id !== (billing?.upiId ?? '') ||
     upiName.trim() !== (billing?.upiName ?? '') ||
     onBill !== (billing?.upiQrOnBill ?? false) ||
     withAmount !== (billing?.upiQrWithAmount ?? true)
@@ -54,7 +48,6 @@ export function UpiSettings({
     setSaving(true)
     try {
       const saved = await saveBillingSettings({
-        upiId: id || null,
         upiName: upiName.trim() || null,
         upiQrOnBill: onBill,
         upiQrWithAmount: withAmount,
@@ -79,17 +72,15 @@ export function UpiSettings({
         <Switch checked={onBill} onCheckedChange={setOnBill} aria-label="Print UPI QR on unpaid bills" />
       </label>
       <div className="space-y-1.5">
-        <Label htmlFor="pr-upi">Your UPI ID</Label>
-        <Input
-          id="pr-upi"
-          value={upiId}
-          autoComplete="off"
-          placeholder="e.g. shopname@okaxis"
-          aria-invalid={Boolean(error)}
-          onChange={(e) => setUpiId(e.target.value.replace(/\s/g, ''))}
-        />
+        <p className="text-caption font-semibold">Your UPI ID</p>
+        <div className="flex items-center gap-2 rounded-xl bg-surface-muted py-1.5 pl-3 pr-1.5">
+          <span className={cn('min-w-0 flex-1 truncate text-caption', id ? 'font-bold text-foreground' : 'text-text-secondary')}>{id ?? 'Not set yet'}</span>
+          <Button size="sm" variant="outline" onClick={() => setSetting(true)}>
+            {id ? 'Change' : 'Set your UPI'}
+          </Button>
+        </div>
         <p className={cn('text-small', error ? 'text-destructive' : 'text-text-secondary')}>
-          {error ?? 'Written under your PhonePe / Paytm / GPay QR sticker.'}
+          {error ?? 'Changing it needs your login PIN.'}
         </p>
       </div>
       <div className="space-y-1.5">
@@ -109,6 +100,7 @@ export function UpiSettings({
       <Button size="sm" className="w-full" disabled={!changed || Boolean(error)} isLoading={saving} onClick={() => void save()}>
         Save UPI settings
       </Button>
+      {setting && <SetUpiDialog upiId={id} upiName={billing?.upiName ?? null} shopName={shopName} onClose={() => setSetting(false)} />}
     </div>
   )
 }
