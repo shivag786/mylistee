@@ -24,6 +24,7 @@ import {
   STATUS_TONE,
   sampleFor,
   type GreetingAudience,
+  type GreetingOne,
   type GreetingPreview,
   type GreetingSlot,
   type GreetingState,
@@ -105,12 +106,14 @@ export function GreetingsTab({ state, onChange }: GreetingsTabProps) {
     },
   })
   const test = useMutation({
-    mutationFn: async () => {
-      for (const t of [main, request.plainTemplate ? plain : undefined]) {
-        if (t) await apiClient.post(`admin/whatsapp/templates/${t.id}/test`, { phone })
-      }
+    mutationFn: () => apiClient.post<GreetingOne>('admin/whatsapp/broadcasts/one', { ...request, phone }),
+    onSuccess: (res) => {
+      toast.success(
+        res.name ? `Sent to ${res.name}` : 'Sent',
+        res.inGroup ? 'This is the real message. They are left out when you send to all.' : 'This number is not in the list, so it got a sample name.',
+      )
+      void qc.invalidateQueries({ queryKey: KEY })
     },
-    onSuccess: () => toast.success('Test sent', 'Check WhatsApp on that phone.'),
     onError: fail,
   })
 
@@ -211,7 +214,7 @@ export function GreetingsTab({ state, onChange }: GreetingsTabProps) {
 
             {main && (
               <div className="space-y-1.5 border-t border-border pt-3">
-                <Label htmlFor="greeting-test">Try it on your own phone first</Label>
+                <Label htmlFor="greeting-test">{audience === 'shops' ? 'Send to one shop first' : 'Send to one customer first'}</Label>
                 <div className="flex gap-2">
                   <Input id="greeting-test" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Mobile number" />
                   <Button

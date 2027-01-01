@@ -115,6 +115,12 @@ export interface GreetingState {
 }
 
 /** GET /admin/whatsapp/broadcasts/preview */
+/** The answer after a greeting went to one number. `inGroup`: it was that person's real message. */
+export interface GreetingOne {
+  name: string | null
+  inGroup: boolean
+}
+
 export interface GreetingPreview {
   recipients: number
   /** Get the chosen message / the one without a name. */
