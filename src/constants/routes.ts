@@ -174,7 +174,7 @@ export const ROUTES = {
     settings: '/admin/settings',
     aiUsage: '/admin/ai',
     whatsapp: '/admin/whatsapp',
-    /** One WhatsApp section: wallet, shop-billing, shops, messages, inbox, templates, auto, connection. */
+    /** One WhatsApp section: wallet, greetings, shop-billing, shops, messages, inbox, templates, auto, connection. */
     whatsappTab: (tab = ':tab') => `/admin/whatsapp/${tab}`,
     /** Shop payouts (Razorpay Route). */
     payouts: '/admin/payouts',

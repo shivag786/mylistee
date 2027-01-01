@@ -72,11 +72,59 @@ export interface WaPreset {
   category: 'MARKETING' | 'UTILITY' | 'AUTHENTICATION'
   forShops: boolean
   event?: string
+  /** A greeting from Listee itself: who it is written for. */
+  greeting?: GreetingSlot
   header: { format: 'TEXT'; text: string; var?: TemplateVar } | null
   body: string
   bodyVars: TemplateVar[]
   footer: string | null
   buttons: TemplateButton[]
+}
+
+export type GreetingAudience = 'customers' | 'shops'
+export type GreetingSlot = 'customers' | 'customersPlain' | 'shops'
+
+/** GET /admin/whatsapp/broadcasts */
+export interface GreetingState {
+  active: boolean
+  groups: {
+    key: GreetingAudience
+    label: string
+    total: number
+    withMobile: number
+    withName: number
+    withoutName: number
+    stopped: number
+  }[]
+  /** Approved templates a greeting can send as they are. */
+  templates: (WaTemplate & { usesName: boolean; price: number })[]
+  recent: {
+    id: string
+    template: string | null
+    audience: string
+    recipients: number
+    estimatedCost: number
+    cost: number
+    sent: number
+    delivered: number
+    read: number
+    failed: number
+    status: 'sending' | 'done' | 'stopped'
+    createdAt: string | null
+  }[]
+}
+
+/** GET /admin/whatsapp/broadcasts/preview */
+export interface GreetingPreview {
+  recipients: number
+  /** Get the chosen message / the one without a name. */
+  first: number
+  second: number
+  skippedNoName: number
+  alreadyGot: number
+  cost: number
+  spendable: number
+  affordable: boolean
 }
 
 export type WaCategory = 'marketing' | 'utility' | 'authentication'

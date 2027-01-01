@@ -44,6 +44,7 @@ import { WhatsAppPreview } from '@/features/whatsapp/components/WhatsAppPreview'
 import { TemplateEditorSheet } from '@/features/whatsapp/components/TemplateEditorSheet'
 import { TemplateSetupSheet } from '@/features/whatsapp/components/TemplateSetupSheet'
 import { ShopBalancesTab, ShopBillingTab } from '@/features/whatsapp/components/ShopBillingTabs'
+import { GreetingsTab } from '@/features/whatsapp/components/GreetingsTab'
 import { ROUTES } from '@/constants/routes'
 import { WhatsAppInbox } from '@/features/whatsapp/components/WhatsAppInbox'
 import {
@@ -82,7 +83,7 @@ function copy(text: string) {
  * send them for approval, pick which template each automatic message uses,
  * and see every message with what it cost.
  */
-const TAB_KEYS = ['wallet', 'shop-billing', 'shops', 'messages', 'inbox', 'templates', 'auto', 'connection'] as const
+const TAB_KEYS = ['wallet', 'greetings', 'shop-billing', 'shops', 'messages', 'inbox', 'templates', 'auto', 'connection'] as const
 type WaTab = (typeof TAB_KEYS)[number]
 
 export function AdminWhatsAppPage() {
@@ -153,8 +154,9 @@ export function AdminWhatsAppPage() {
 
       <Tabs value={tab} onValueChange={(v) => navigate(v === 'wallet' ? ROUTES.admin.whatsapp : ROUTES.admin.whatsappTab(v), { replace: true })}>
         {/* On big screens the sidebar's WhatsApp menu does this job. */}
-        <TabsList className="h-auto flex-wrap lg:hidden">
+        <TabsList className="h-auto! flex-wrap lg:hidden">
           <TabsTrigger value="wallet">Meta wallet</TabsTrigger>
+          <TabsTrigger value="greetings">Greetings</TabsTrigger>
           <TabsTrigger value="shop-billing">Shop prices & packs</TabsTrigger>
           <TabsTrigger value="shops">Shop balances</TabsTrigger>
           <TabsTrigger value="messages">Messages</TabsTrigger>
@@ -172,6 +174,9 @@ export function AdminWhatsAppPage() {
         </TabsList>
         <TabsContent value="wallet" className="mt-4">
           <WalletTab state={data} onSaved={setState} />
+        </TabsContent>
+        <TabsContent value="greetings" className="mt-4">
+          <GreetingsTab state={data} onChange={setState} />
         </TabsContent>
         <TabsContent value="shop-billing" className="mt-4">
           <ShopBillingTab />
@@ -718,7 +723,7 @@ function TemplatesTab({ state, onChange, approved }: { state: WaAdminState; onCh
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="text-caption font-semibold text-foreground">{p.title}</span>
-                  <Badge tone={p.forShops ? 'primary' : 'info'}>{p.forShops ? 'For shops' : p.category === 'AUTHENTICATION' ? 'Login' : 'Auto'}</Badge>
+                  <Badge tone={p.forShops ? 'primary' : 'info'}>{p.forShops ? 'For shops' : p.category === 'AUTHENTICATION' ? 'Login' : p.greeting ? 'Greeting' : 'Auto'}</Badge>
                 </span>
                 <span className="mt-1.5 line-clamp-3 block whitespace-pre-line text-small text-text-muted">{p.body}</span>
               </button>
@@ -948,6 +953,7 @@ const MESSAGE_TONE: Record<WaMessage['status'], 'neutral' | 'info' | 'success' |
 
 const PURPOSE_LABEL: Record<string, string> = {
   campaign: 'Shop offer',
+  broadcast: 'Greeting from Listee',
   otp: 'Login code',
   test: 'Test',
   order_placed_owner: 'New order → shop',
