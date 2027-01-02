@@ -196,7 +196,7 @@ const CH = Object.fromEntries(
   }),
 ) as Record<RunnerKey, Runner>
 
-const picture = (src: string) =>
+export const loadPicture = (src: string) =>
   new Promise<HTMLImageElement>((done, fail) => {
     const i = new Image()
     i.onload = () => done(i)
@@ -208,9 +208,9 @@ const picture = (src: string) =>
 export async function loadRig(): Promise<HTMLImageElement> {
   const keys = Object.keys(PICTURES) as RunnerKey[]
   const [plate, vehicle, ...bodies] = await Promise.all([
-    picture(thali),
-    picture(CAR_SVG),
-    ...keys.map((k) => picture(PICTURES[k])),
+    loadPicture(thali),
+    loadPicture(CAR_SVG),
+    ...keys.map((k) => loadPicture(PICTURES[k])),
   ])
   keys.forEach((k, i) => (CH[k].img = bodies[i]))
   carPicture = vehicle

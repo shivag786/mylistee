@@ -9,6 +9,7 @@ import { toggleSpinFeedback, useSpinFeedback } from '@/features/spinner/spinFeed
 import { armBeep } from '@/utils/beep'
 import { cn } from '@/utils/cn'
 import { toast } from '@/utils/toast'
+import { mayFeelTurns, watchHeading } from '../engine/heading'
 import { createLootGame, PLAY_SECONDS, type LootGame } from '../engine/lootGame'
 import { lootService } from '../lootService'
 import { lootSound } from '../lootSound'
@@ -20,6 +21,8 @@ type Step = 'intro' | 'play' | 'pot' | 'result'
 const KNOCKS = 3
 /** The last seconds are heard. */
 const HURRY = 10
+/** A finger that moved less than this has tapped. */
+const TAP = 12
 /** How long the note about the camera stays. */
 const NOTE = 5
 
@@ -31,7 +34,7 @@ interface LootStageProps {
 }
 
 /**
- * One minute of Listee Loot over the whole screen, in the phone's camera or in a
+ * One minute of hide and seek over the whole screen, in the phone's camera or in a
  * drawn street. A trial: it says so, and gives no prize.
  */
 export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
@@ -43,10 +46,15 @@ export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
   const stream = useRef<MediaStream | null>(null)
   const game = useRef<LootGame | null>(null)
   const gone = useRef(false)
+  const unwatch = useRef<(() => void) | null>(null)
+  const finger = useRef<{ id: number; x: number; y: number; way: number } | null>(null)
   const [lang, setLang] = useState(language)
   const [ready, setReady] = useState(false)
   const [step, setStep] = useState<Step>('intro')
   const [level, setLevel] = useState(1)
+  const [seen, setSeen] = useState(false)
+  /** The phone tells its turns; else a finger or the arrow keys turn. */
+  const [turns, setTurns] = useState(false)
   const [seconds, setSeconds] = useState(PLAY_SECONDS)
   const [result, setResult] = useState<LootResult | null>(null)
   const [knocks, setKnocks] = useState(0)
@@ -69,14 +77,17 @@ export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
       {
         words: (line) => now.current.t.lines[line],
         bang: (n) => (n > 1 ? now.current.t.inARow(n) : now.current.t.bang),
+        behind: (somebody) => (somebody ? now.current.t.found : now.current.t.empty),
         onLine: lootSound.say,
         onLevel: setLevel,
+        onSight: setSeen,
         onSeconds: (left) => {
           setSeconds(left)
           if (left > 0 && left <= HURRY) lootSound.tick()
         },
         onThrow: lootSound.throw,
         onHit: lootSound.hit,
+        onKnock: lootSound.thud,
         onMiss: lootSound.miss,
         onStep: lootSound.step,
         onEnd: (end) => {
@@ -99,6 +110,8 @@ export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
     return () => {
       stale = true
       gone.current = true
+      unwatch.current?.()
+      unwatch.current = null
       game.current?.destroy()
       game.current = null
       stream.current?.getTracks().forEach((track) => track.stop())
@@ -110,6 +123,7 @@ export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
   async function begin(withCamera: boolean) {
     armBeep()
     setRefused(false)
+    const turning = mayFeelTurns()
     if (withCamera && !stream.current) {
       try {
         const got = await navigator.mediaDevices.getUserMedia({
@@ -128,6 +142,12 @@ export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
         setRefused(true)
       }
     }
+    if ((await turning) && !unwatch.current && !gone.current)
+      unwatch.current = watchHeading((heading) => {
+        setTurns(true)
+        game.current?.turnTo(heading)
+      })
+    if (gone.current) return
     game.current?.setCamera(withCamera && stream.current ? video.current : null)
     setResult(null)
     setStep('play')
@@ -153,7 +173,11 @@ export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
       lang={lang}
       showCloseButton={false}
       onKeyDown={(e) => {
-        if (e.code === 'Space' && !e.repeat && step === 'play' && !(e.target as HTMLElement).closest('button')) {
+        if (step !== 'play') return
+        if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+          e.preventDefault()
+          game.current?.turnBy(e.code === 'ArrowLeft' ? 60 : -60)
+        } else if (e.code === 'Space' && !e.repeat && !(e.target as HTMLElement).closest('button')) {
           e.preventDefault()
           game.current?.throwAhead()
         }
@@ -166,9 +190,29 @@ export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
         aria-label={t.canvas}
         onPointerDown={(e) => {
           e.preventDefault()
+          if (finger.current) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          finger.current = { id: e.pointerId, x: e.clientX, y: e.clientY, way: 0 }
+        }}
+        onPointerMove={(e) => {
+          const f = finger.current
+          if (f?.id !== e.pointerId) return
+          const dx = e.clientX - f.x
+          const tapping = f.way < TAP
+          f.way += Math.hypot(dx, e.clientY - f.y)
+          f.x = e.clientX
+          f.y = e.clientY
+          if (!tapping) game.current?.turnBy(dx)
+        }}
+        onPointerUp={(e) => {
+          const f = finger.current
+          if (f?.id !== e.pointerId) return
+          finger.current = null
+          if (f.way >= TAP) return
           const box = e.currentTarget.getBoundingClientRect()
           game.current?.throwAt(e.clientX - box.left, e.clientY - box.top)
         }}
+        onPointerCancel={() => (finger.current = null)}
         className={cn('absolute inset-0 size-full touch-none select-none', step === 'play' && 'cursor-crosshair')}
       />
       {/* Drawn on the canvas; it has to be in the page to play on iPhones. */}
@@ -216,7 +260,7 @@ export function LootStage({ slug, language, onClose, onMenu }: LootStageProps) {
               />
             </div>
             <span className="text-caption font-extrabold tabular-nums text-foreground">{t.seconds(seconds)}</span>
-            <span className="rounded-full bg-gold px-3 py-1 text-small font-bold text-gold-foreground">{t.hints[level - 1]}</span>
+            <span className="rounded-full bg-gold px-3 py-1 text-small font-bold text-gold-foreground">{seen ? t.hints[level - 1] : turns ? t.turnPhone : t.swipe}</span>
           </div>
         )}
         {step === 'play' && refused && seconds > PLAY_SECONDS - NOTE && (

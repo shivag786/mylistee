@@ -9,7 +9,7 @@ import type { LineKey } from './engine/lootGame'
  */
 const recordings = import.meta.glob<string>('@/assets/loot/voices/*.mp3', { eager: true, query: '?url', import: 'default' })
 const voices = new Map(Object.entries(recordings).map(([path, url]) => [path.split('/').at(-1)!.replace('.mp3', ''), url]))
-const PITCH: Record<string, number> = { samosa: 620, pair: 560, chai: 470, burger: 240 }
+const PITCH: Record<string, number> = { samosa: 620, pair: 560, chai: 470, burger: 300, car: 240 }
 
 const play = (...tune: [freq: number, delay: number, length: number, volume: number, slideTo?: number][]) => {
   if (soundOn()) tune.forEach((n) => note(...n))
@@ -40,6 +40,8 @@ export const lootSound = {
     play([900, 0, 0.35, 0.2, 380], [150, 0, 0.14, 0.4, 50])
     buzz(40)
   },
+  /** A plate against crates, pots or a cart. */
+  thud: () => play([190, 0, 0.16, 0.3, 80]),
   miss: () => play([260, 0, 0.3, 0.14, 110]),
   tick: () => play([1250, 0, 0.05, 0.14]),
   knock(n: number) {

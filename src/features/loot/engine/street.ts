@@ -25,12 +25,15 @@ const STREET =
 export function createStreet() {
   const img = new Image()
   img.src = STREET
-  return (g: CanvasRenderingContext2D, W: number, H: number, ground: number, K: number) => {
+  /** `pan` is how far the look has turned and `round` the whole circle, both in pixels. */
+  return (g: CanvasRenderingContext2D, W: number, H: number, ground: number, K: number, pan: number, round: number) => {
     const h = H * 0.72
-    const w = (h * 1400) / 520
+    // A whole number of houses in the circle, so that it closes.
+    const w = round / Math.max(1, Math.round(round / ((h * 1400) / 520)))
+    const rest = (by: number, every: number) => ((by % every) + every) % every
     g.fillStyle = '#f7b65a'
     g.fillRect(0, 0, W, H)
-    if (img.complete) for (let x = 0; x < W; x += w) g.drawImage(img, x, 0, w + 1, h)
+    if (img.complete) for (let x = -rest(pan, w); x < W; x += w) g.drawImage(img, x, 0, w + 1, h)
     const floor = g.createLinearGradient(0, H * 0.7, 0, H)
     floor.addColorStop(0, '#b98250')
     floor.addColorStop(0.25, '#c9935d')
@@ -44,9 +47,11 @@ export function createStreet() {
     g.lineWidth = 2
     const top = H * 0.722
     const slab = 240 * K
+    // So that the floor under their feet goes with the houses.
+    const slide = rest(pan / 0.75, slab)
     g.beginPath()
     for (let i = -14; i < 16 + W / slab; i++) {
-      const x = W / 2 + (i - 1) * slab
+      const x = W / 2 + (i - 1) * slab - slide
       g.moveTo(W / 2 + (x - W / 2) * 0.45, top)
       g.lineTo(W / 2 + (x - W / 2) * 1.28, H)
     }
