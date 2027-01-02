@@ -24,6 +24,7 @@ import { ShopContact } from '@/features/businesses/components/ShopContact'
 import { ShopFront } from '@/features/businesses/components/ShopFront'
 import { ShopHero } from '@/features/businesses/components/ShopHero'
 import { GameWindow } from '@/features/games/components/GameWindow'
+import { LootCard } from '@/features/loot/components/LootCard'
 import { useShopSeo } from '@/features/seo/useShopSeo'
 import { SpinSection } from '@/features/spinner/components/SpinSection'
 import { LoyaltyRewardsSection } from '@/features/wallet/components/LoyaltyRewardsSection'
@@ -216,6 +217,7 @@ export function BusinessProfilePage() {
               <SpinSection business={business} spin={spinState} tableId={tableParam} />
             </ShopHero>
           )}
+          {data.loot && <LootCard slug={business.slug} language={data.loot.language} onMenu={showMenu} />}
 
           {/* Owner closed the shop for a while, or paused orders. */}
           {business.closedUntil ? (

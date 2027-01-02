@@ -39,6 +39,7 @@ import {
   Plug,
   ListTree,
   FerrisWheel,
+  Crosshair,
   type LucideIcon,
 } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
@@ -78,6 +79,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { to: ROUTES.admin.listeePay, label: 'Listee Pay settlements', icon: BadgeIndianRupee, group: 'Sales & money' },
   { to: ROUTES.admin.aiUsage, label: 'AI usage & packs', icon: Sparkles, group: 'Sales & money' },
   { to: ROUTES.admin.plays, label: 'Spins & games', icon: FerrisWheel, group: 'Marketing' },
+  { to: ROUTES.admin.loot, label: 'Listee Loot', icon: Crosshair, group: 'Marketing' },
   { to: ROUTES.admin.offers, label: 'Offers', icon: Tag, group: 'Marketing' },
   { to: ROUTES.admin.broadcast, label: 'Push notifications', icon: Megaphone, group: 'Marketing' },
   { to: ROUTES.admin.banners, label: 'Home banners', icon: GalleryHorizontalEnd, group: 'Marketing' },

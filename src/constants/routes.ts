@@ -153,6 +153,8 @@ export const ROUTES = {
     offers: '/admin/offers',
     /** The wheel and the games of every shop; `?shop=` opens one. */
     plays: '/admin/plays',
+    /** Listee Loot: which shops show it, and its language. */
+    loot: '/admin/loot',
     reviews: '/admin/reviews',
     plans: '/admin/plans',
     revenue: '/admin/revenue',

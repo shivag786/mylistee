@@ -1,4 +1,5 @@
 import type { ShopGame } from '@/features/games/types'
+import type { LootLanguage } from '@/features/loot/types'
 import type { ShopPerks } from '@/features/rewards/types'
 /** Customer-facing (public) business profile + spin types — mirror the Laravel
  * PublicBusinessResource / RewardResource. */
@@ -212,6 +213,8 @@ export interface PublicBusinessResponse {
   spin: SpinState
   /** Food Tower games running now. Absent on an older API. */
   games?: ShopGame[]
+  /** Listee Loot, where the admin turned it on; null = not offered. Absent on an older API. */
+  loot?: { language: LootLanguage } | null
   /** The shop has the games, running or not: its page opens with the shop front. */
   gameZone?: boolean
   /** The festival the shop front wears today (features/businesses/festivals.ts). */
